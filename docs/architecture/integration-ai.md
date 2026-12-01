@@ -168,7 +168,7 @@ No hook in logistics is needed. If an immediate start is wanted, the engine's co
 | 1.1 / 1.2 computer players, profiles, race multipliers, strategy table | `Ai.start`, `PROFILES`, `WEIGHT_FACTOR`, `COOLDOWN_FACTOR` |
 | 1.3 planner phases, arrays A/B/C | `runPlanner`, `AiTown.A/B/C` |
 | 1.4 building targets (N = 1..4, porter shortage, normal table, house rule, outposts, urgent need 1/30) | `buildTargets`, `houseWanted`, `urgentNeed` |
-| 1.5 build queue (priorities, one per type, menu state 1, large-house substitution 2/3), anchors (outposts, watchtowers, warehouses from the forest/stone lists, outposts or centre + jitter, the outpost used rotated to the back of its own list), padding (mirrored: 1 cell on the maximum side), mountain and unit mask, padded corner blocks in the territory, ring search | `queueBuild`, `placeOne`, `Ai.list` / `Ai.moveToBack` |
+| 1.5 build queue (priorities, the "already queued" test for the requested type, menu state 1, large-house substitution 2/3), anchors (outposts, watchtowers, warehouses from the forest/stone lists, outposts or centre + jitter, the outpost used rotated to the back of its own list), padding (1 cell on the maximum side), mountain and unit mask, the territory blocks of the padded rectangle, the ring search (rings with 2h below the radius), the site created without a further test | `queueBuild`, `placeOne`, `siteCells`, `siteFits`, `Territory.ownsCorners`, `Logistics.placeSite`, `Ai.list` / `Ai.moveToBack` |
 | 1.6 essential workers per race (scholar substitute), want formula, unit priorities | `trainingNeeds` |
 | 1.7 training execution (gate: a free group-0 porter and a non-empty porter gang; first non-site building of the list passing the order check, the request consumed even at 5 orders, the building moved to the back of its list; school flush) | `trainOne`, `flushSchools` |
 | 1.10 porter gang (group 50; the only haulers of a computer town) | `porterGang`, `Logistics.haulGroup` |
@@ -200,15 +200,17 @@ sensibly:
    works for the Amazons (indexing bug), which would leave Pimmon and Sajiki towns building
    nothing but a house. Kept deliberately: maintainer decision of 2026-11-22 after the
    fidelity audit (`fidelity-audit.md`), although the bug is confirmed in the exe and the Mac build.
-3. **Placement (1.5, 7 item 2):** candidate cells are our building anchors (footprint at
-   x - sizeX + 1 .. x). The padded rectangle has a 1-cell margin left and top and 1..3 cells
-   right and bottom. Every padded cell must be free and not a mountain (except mine and outposts);
-   for buildings with mask flag 0x800 (not the mine, harbour, shipyard) the four corner blocks of
-   the padded rectangle must lie in the town's own territory; the slope ring is the ring just
-   outside the padded rectangle, and the mine needs every padded cell above the mountain height.
-   Since November 2026 (batch 8a, audit A16) there is no second test with the real footprint
-   (`logistics.canPlace` before), as in the original; the add-on harbour and shipyard keep their
-   shore test. Rings have half-size 0 .. radius / 2. Explicit anchors (outposts, watchtowers,
+3. **Placement (1.5):** as in the original since December 2026 (item 27). The candidate cell Q
+   is the maximum corner of the padded rectangle and the building stands at Q - (1, 1): one free
+   cell on the maximum side, 1..3 on the minimum side. Every padded cell must be free and not a
+   mountain (except mine and outposts), and the mine needs every padded cell above the mountain
+   height; the slope ring is the ring just outside the padded rectangle; for buildings with mask
+   flag 0x800 (not the mine, harbour, shipyard) the blocks Q div 2 and Q div 2 - padded size
+   div 2 of both axes must be the town's (`siteFits`, `Territory.ownsCorners`). The walk covers
+   the anchor and the rings with 2h below the radius (`siteCells`: 81 cells for radius 10, 2,401
+   for 50). The site is created without any further test (`Logistics.placeSite`). The add-on
+   harbour and shipyard keep their shore test and the simulation's placement test
+   (`placeBuilding`; the Gold planner was not re-read). Explicit anchors (outposts, watchtowers,
    warehouses) are computed when the request is queued (`anchor`), the outpost / tower sign drawn
    before the menu-state and "already queued" tests. Snapping (spec 1.5, `snap`) moves every
    anchor, inside or outside the territory, to the nearest of its border blocks (the stone cell;
@@ -285,7 +287,12 @@ sensibly:
     a laboratory made active by the map loader, before the computer player exists, gets its
     activation pick when `Ai.start` creates the player (the original's order at load is not
     known). Saves before version 20 took "started" as some progress or selected now, and a town
-    left waiting for the old 50-tick poll gets its choice on load.
+    left waiting for the old 50-tick poll gets its choice on load. Since December 2026 the
+    cursor is not taken from a save: every restored world starts with all cursors at 0
+    (`Ai.restore`, `Ai.resetCursors`), as in the original, whose savegame holds progress and
+    marks only (1.11 "The cursor is not saved"). A save and load is therefore not neutral for
+    the research order: the next completion scans the table from 0. The snapshot format is
+    unchanged (the field is still written and ignored at restore).
 14. **The human for 2.4** is the first human player in race order (deterministic in
     multiplayer). No human: no attacks.
 15. **Housing H (1.4)** counts the type lists, sites included, as in the original (fixed in the
@@ -298,6 +305,18 @@ sensibly:
     each time. Large AI towns plateau with full stone and iron stocks and no wood for new
     buildings. If that is too weak in play, the cheapest lever is the conversion threshold,
     which is spec behaviour, so it is left unchanged here.
+    Re-checked against the executable in December 2026 (goods supply: production, request
+    lists, dispatcher, transport, harvest; `units-and-jobs.md` 5.1, 5.3, 7.1.2, 8.2), all
+    **original behaviour that our build has**: one unit per gatherer trip and 100 work ticks per
+    unit; a staffed mine never pauses, not for a full iron store either (its iron is collected
+    and lost at the clamp), and uses 2 wood per 330 ticks; its open wood requests grow without
+    bound while wood arrives late; the dispatcher serves every open request whose good is in
+    stock at its next pass and reserves nothing for construction or for the planner's
+    build-menu test. A computer town with mines and fewer woodcutters than they can feed (two
+    mines take up to 73 wood per 6,000 ticks; three woodcutters 16 to 20 cells from the store
+    bring about 35) therefore sees a wood stock of 0, also in the original, and its planner
+    queues nothing that costs wood. Only the gatherer's trip timing differed (2 ticks per trip,
+    25 ticks per tree for the second and third woodcutter): fixed, no effect on the balance.
 18. Not implemented: the job +0x34 flag (7 item 10, never read). Mentor lines are not used,
     because computer players have no advisor.
 19. **Intruder records (2.2)**: exact since November 2026. `World.stepTo` (every cell step of a
@@ -345,6 +364,40 @@ sensibly:
     shipyard present) and every other type, warships included, into the first school. Still
     different: an ending army's member inside a building or ship gets no walk home (the original
     gives it one from inside, effect not traced).
+
+26. **Research, gangs and the idle army (December 2026, second AI look).** Re-read at
+    instruction level and found equal to our build: the research pick and its overrides, the
+    gang demand (1.8: population and race only, the stock plays no part), the free goods and the
+    iron conversion, and profile 2's attack tests (2.4, with the strength measure of 2.1). The
+    original's research dead ends are reproduced as they are (1.11): an invention replaced by a
+    laboratory activation or left by a destroyed town stays marked and is never picked again,
+    and with two researching towns the scan can reach the end of the table with inventions open,
+    after which research rests until a laboratory becomes active again. One change: the cursor
+    after a load (item 13). Not reproduced: the override "invention 30" of a race whose
+    woodcutter or stonemason is disabled by the mission (effect in the original unknown, 1.11);
+    ours has no override there. Tests: `test/ai-research2.test.ts`.
+27. **Town planner (December 2026, second AI look).** The planner (`ai-diplomacy-trade.md` 1.3 to
+    1.7) and the map routines of its site search were re-read at instruction level. Every
+    building target, the house rule, the outpost rule, the anchors, the queue order, the gates,
+    the unit demand and the training step are as specified and as built. Corrected, now as in
+    the original:
+    - **territory test of a site** (1.5 step 5): the planner hands the area scan its candidate
+      cell and the padded size as they are, so the tested blocks are Q div 2 and Q div 2 -
+      padded size div 2. Ours had applied the player's click form (cursor + 1, size + 2) to the
+      padded size, which asked for one block more on each axis;
+    - **reach of the walk**: rings with 2h below the radius (4 for radius 10, 24 for 50); ours
+      walked one ring more;
+    - **no second test**: `placeBuilding` re-ran the simulation's placement rule (menu state, the
+      slope ring of the real footprint) on the accepted cell and the run placed nothing when it
+      failed; the original creates the building at once;
+    - **large-house requests** can be queued next to each other (the "already queued" test is
+      made before the house substitution, for the house only);
+    - **unit list order**: `dv.odb` file order, so 33 before 32 for Amazons and Pimmons.
+
+    Unchanged on purpose: the porter-shortage targets (item 2). Still different: the training
+    gate counts the living group-50 porters, the original reads its gang list (equal except
+    between a gang porter's death and the next resize, 1.7). Measured effect: section 7g.
+    Tests: `test/ai-sites.test.ts`.
 
 ## 7a. Audit against the original (2026-10): our build versus spec, ordered by impact
 
@@ -713,6 +766,28 @@ armed Sajiki unit left outside buildings (the landing party had killed them).
 
 Test: `test/ai-army.test.ts` (an idle member 45+ cells from the target point gets its attack job
 at the army run; a walking one that far is left alone).
+
+## 7g. Second AI look (2026-12): a computer town that stopped building
+
+Play-tester's free-play save (256 x 256, research level 12, Amazons human, Pimmons profile 1,
+Sajiki profile 2), tick 76,007: the Sajiki town (population 79, 34 buildings, no warehouse,
+capacity 25, two staffed mines on the mountain next to it, 93,310 gold) queues nothing, places
+nothing, researches nothing and its 30 fighters stand idle. Three areas were re-read at
+instruction level (items 17, 26, 27):
+
+| symptom | cause | original? |
+|---|---|---|
+| wood stock 0, every building at build-menu state 3 | two mines (2 wood per 330 ticks each, never paused by a full iron store) eat more than three woodcutters bring; the dispatcher serves their open requests first | yes (item 17) |
+| queued requests placed rarely or never | lone town-hall territory (1,492 cells), outposts only from 73 buildings, padded rectangles, slope limit; explicit anchors (warehouse, watchtower) on a covered or sloping border | yes; our site test asked for one block more per axis and re-tested the footprint (item 27, fixed) |
+| research stopped with 2 inventions open | two towns researched at once; the scan passed both while a prerequisite was in progress | yes (item 26); after a load the original scans from 0 again (fixed, item 13) |
+| idle army | profile 2 attacks only when its strength is above 1.5 x the human's (990 against 2,420) | yes (item 26) |
+
+Measured effect of the planner fix, a fresh game on the same map record with an idle human
+(buildings incl. sites, tick 10,000 / 20,000 / 30,000 / 40,000; one run, so the random paths
+differ after the first changed placement): Sajiki town 1 before 16 / 21 / 31 / 33, after 16 /
+28 / 34 / 40; Pimmon town 0 before 15 / 22 / 27 / 36 and never a warehouse, after 14 / 23 / 28 /
+35 with a warehouse site at 35,000 and two warehouses at 40,000. On the save itself nothing
+changes: the wood stock stays at 0 (the mines), which is original.
 
 ## 8. Tests and cost
 

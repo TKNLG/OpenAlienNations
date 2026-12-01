@@ -163,7 +163,8 @@ function buildTargets(ai: Ai, t: Town, s: AiTown, c: Census): void {
   // no free porter, or (a free builder, P < 70 and at most 19 free places in both the stone and the
   // wood store) (1.4 house rule)
   const houseRule = () => houseWanted(H, P, c.porters, c.freePorters, c.freeBuilders, t.capacity - t.stock[STONE], t.capacity - t.stock[WOOD]);
-  if (N <= 1) tg[B.School] = 1;
+  // N is compared with 1, 2, 3 and 4 only; 0 (never seen in a living town) takes the last branches
+  if (N === 1) tg[B.School] = 1;
   else if (N === 2) { tg[B.School] = 1; tg[B.House] = 1; }
   else if (N === 3) { tg[B.School] = 1; tg[B.House] = 1; s.C[B.Lab] = 1; }
   else if (N === 4) { tg[B.School] = 1; tg[B.House] = 2; }
@@ -232,14 +233,20 @@ function urgentNeed(ai: Ai, t: Town): number {
   return th !== undefined && th < t.population ? first : -1;
 }
 
-/** the race's buildable types in type order (made in the build menu) */
+/**
+ * The race's building list and unit list (1.4, 1.6): the records of the race in `dv.odb` **file
+ * order** (the rule table keeps it). Shipped data: buildings 37..61 in type order; units 9..36 in
+ * type order for the Sajiki, with 33 before 32 for Amazons and Pimmons. Records that are not made
+ * in a building (town hall, criminal) are in the original's lists too, but their targets and
+ * wants are never above their counts, so they are left out here.
+ */
 function buildingTypes(ai: Ai, race: number): number[] {
   return [...ai.w.rules.values()].filter(r => r.group === race && r.kind === KIND_BUILDING && r.madeAt >= 37 && r.type < ai.w.typeWidth)
-    .map(r => r.type).sort((a, b) => a - b);
+    .map(r => r.type);
 }
-function unitTypes(ai: Ai, race: number): number[] {
+export function unitTypes(ai: Ai, race: number): number[] {
   return [...ai.w.rules.values()].filter(r => r.group === race && r.kind === KIND_UNIT && r.madeAt >= 37 && r.type < ai.w.typeWidth && r.type !== U.Criminal)
-    .map(r => r.type).sort((a, b) => a - b);
+    .map(r => r.type);
 }
 
 /**
@@ -290,8 +297,12 @@ export function anchor(ai: Ai, t: Town, ty: number, count: number, sign: number)
   return snap(ai, t, x, y);
 }
 
-/** queue a build request (1.5 "Queue"): sorted by priority, newest first among equals, one per type */
-function queueBuild(ai: Ai, t: Town, s: AiTown, c: Census, type: number): void {
+/**
+ * Queue a build request (1.5 "Queue"): sorted by priority, newest first among equals. The
+ * "already queued" test is made for the requested type only, before the house substitution, so
+ * large-house requests can pile up next to each other and next to a house request.
+ */
+export function queueBuild(ai: Ai, t: Town, s: AiTown, c: { all: number[] }, type: number): void {
   const lg = ai.w.logistics;
   // outposts and watchtowers draw their sign before the menu-state and "already queued" tests (1.5)
   const sign = type === B.SmallOutpost || type === B.LargeOutpost || type === B.Watchtower ? (ai.rand() % 2 === 0 ? 1 : -1) : 1;
@@ -299,7 +310,6 @@ function queueBuild(ai: Ai, t: Town, s: AiTown, c: Census, type: number): void {
   let ty = type;
   // house substitution: a large house with chance 2/3
   if (type === B.House && lg.menuState(t, B.LargeHouse) === 1 && t.population > 20 && ai.rand() % 3 !== 0) ty = B.LargeHouse;
-  if (ty !== type && s.build.some(r => r[0] === ty)) return;
   const fixed = ty === B.SmallOutpost || ty === B.LargeOutpost || ty === B.Watchtower || ty === B.Warehouse ? 1 : 0;
   const [x, y] = fixed ? anchor(ai, t, ty, c.all[ty], sign) : [t.x, t.y];
   // the AI build queue asks the build-menu check, which tops a shipyard's goods up (addon.md 3.5)
@@ -311,6 +321,47 @@ function queueBuild(ai: Ai, t: Town, s: AiTown, c: Census, type: number): void {
   const i = s.build.findIndex(r => r[1] >= prio);
   const req = [ty, prio, fixed, x, y];
   if (i < 0) s.build.push(req); else s.build.splice(i, 0, req);
+}
+
+/**
+ * The cells of the planner's site search around an anchor, in test order (1.5 step 5): the
+ * anchor, then the square rings of half-size h while 2 x h is below the radius (radius 10: h up
+ * to 4, 81 cells; radius 50: h up to 24, 2,401 cells). The original also tests each ring's start
+ * corner a second time and the corner of the first ring beyond, whose result it throws away;
+ * neither changes the outcome, so they are not walked here.
+ */
+export function* siteCells(ax: number, ay: number, radius: number): Generator<[number, number]> {
+  for (let h = 0; 2 * h < radius; h++) yield* ring(ax, ay, h);
+}
+
+/**
+ * The planner's site test at a candidate cell Q (1.5 steps 4 and 5): the rectangle of padX x padY
+ * cells whose maximum corner is Q holds no unit, building, nature object or water, no height
+ * above the mountain limit (except for the mine and the two outposts) and, for the mine, only
+ * such heights; the heights of the one-cell border around that rectangle differ by at most 64;
+ * and, for every type with the territory flag (not the mine), the blocks Q div 2 and
+ * Q div 2 - pad div 2 of both axes are the town's.
+ */
+export function siteFits(ai: Ai, t: Town, type: number, qx: number, qy: number, padX: number, padY: number): boolean {
+  const w = ai.w;
+  const mountainsOk = type === B.Mine || type === B.SmallOutpost || type === B.LargeOutpost;
+  const x0 = qx - padX + 1, y0 = qy - padY + 1;
+  for (let dy = 0; dy < padY; dy++) for (let dx = 0; dx < padX; dx++) {
+    const x = x0 + dx, y = y0 + dy;
+    if (w.occupied(x, y) || !w.motion.free(x, y)) return false;
+    const h = w.heightAt(x, y);
+    if (!mountainsOk && h > w.mountain) return false;
+    if (type === B.Mine && h <= w.mountain) return false;
+  }
+  let lo = Infinity, hi = -Infinity;
+  for (let dy = -1; dy <= padY; dy++) for (let dx = -1; dx <= padX; dx++) {
+    if (dy > -1 && dy < padY && dx > -1 && dx < padX) continue;
+    const h = w.heightAt(x0 + dx, y0 + dy);
+    if (h < lo) lo = h;
+    if (h > hi) hi = h;
+  }
+  if (hi - lo > 64) return false;
+  return !needsTerritory(type, w.addon) || w.territory.ownsCorners(t.id, ai.mask(qx), ai.mask(qy), padX, padY);
 }
 
 /** place at most one building (1.5 placement step, `0046c1a0`); true if a site was created */
@@ -335,43 +386,19 @@ function placeOne(ai: Ai, t: Town, s: AiTown, c: Census): boolean {
     ax += 4 - (ai.rand() % 9);
     ay += 4 - (ai.rand() % 9);
   }
-  const mountainsOk = type === B.Mine || type === B.SmallOutpost || type === B.LargeOutpost;
-  const shore = w.addon && (type === HARBOUR || type === SHIPYARD);
-  const ter = w.territory, area = needsTerritory(type, w.addon);
   // Q is the padded rectangle's maximum corner; the building's anchor (its footprint's maximum
   // corner) is Q - (1, 1): one free cell on the maximum side, 1..3 on the minimum side (1.5 steps 5, 6)
-  const fits = (qx: number, qy: number): boolean => {
+  const shore = w.addon && (type === HARBOUR || type === SHIPYARD);
+  for (const [qx, qy] of siteCells(ax, ay, radius)) {
     const bx = ai.mask(qx - 1), by = ai.mask(qy - 1);
-    // the four corner blocks of the padded rectangle in the town's own territory (flag 0x800, economy.md 11.7)
-    if (area && !ter.inTown(t.id, ai.mask(qx), ai.mask(qy), padX, padY)) return false;
-    // harbour / shipyard: the shore site test with the padded rectangle (addon.md 3.1, 8.1)
-    if (shore) return w.logistics.canPlaceShore(t, r, bx, by, [padX, padY]) && w.logistics.canPlace(t, r, bx, by);
-    const x0 = qx - padX + 1, y0 = qy - padY + 1;
-    for (let dy = 0; dy < padY; dy++) for (let dx = 0; dx < padX; dx++) {
-      const x = x0 + dx, y = y0 + dy;
-      // buildings, nature, water and (mask bit 0x02) units block; mountains except for mine and
-      // outposts; the mine's mask (0x67E) forbids the two lower height bands: mountains only
-      if (w.occupied(x, y) || !w.motion.free(x, y)) return false;
-      const h = w.heightAt(x, y);
-      if (!mountainsOk && h > w.mountain) return false;
-      if (type === B.Mine && h <= w.mountain) return false;
+    if (shore) {
+      // harbour / shipyard: the shore site test with the padded rectangle (addon.md 3.1, 8.1)
+      if (!(w.logistics.canPlaceShore(t, r, bx, by, [padX, padY]) && w.logistics.canPlace(t, r, bx, by))) continue;
+      return !!w.logistics.placeBuilding(t, type, bx, by);
     }
-    // the slope ring just outside the padded rectangle (the area test `00447cd0` with the padded
-    // sizes); no test with the real footprint (1.5 step 5)
-    let lo = Infinity, hi = -Infinity;
-    for (let dy = -1; dy <= padY; dy++) for (let dx = -1; dx <= padX; dx++) {
-      if (dy > -1 && dy < padY && dx > -1 && dx < padX) continue;
-      const h = w.heightAt(x0 + dx, y0 + dy);
-      if (h < lo) lo = h;
-      if (h > hi) hi = h;
-    }
-    return hi - lo <= 64;
-  };
-  for (let k = 0; k <= radius >> 1; k++) {
-    for (const [x, y] of ring(ax, ay, k)) {
-      if (!fits(x, y)) continue;
-      return !!w.logistics.placeBuilding(t, type, ai.mask(x - 1), ai.mask(y - 1));
-    }
+    if (!siteFits(ai, t, type, qx, qy, padX, padY)) continue;
+    // created as it is: nothing is tested again between the search and the creation (step 6)
+    return !!w.logistics.placeSite(t, type, bx, by);
   }
   return false;
 }

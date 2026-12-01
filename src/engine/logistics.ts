@@ -1215,6 +1215,23 @@ export class Logistics {
   placeBuilding(t: Town, type: number, x: number, y: number): Entity | null {
     const r = this.w.rules.get(((t.race << 16) | type) >>> 0);
     if (!r || r.kind !== Kind.Building || !this.canPlaceSite(t, r, x, y)) return null;
+    return this.createSite(t, r, x, y);
+  }
+
+  /**
+   * The computer planner's site (ai-diplomacy-trade.md 1.5 step 6): the building is created at
+   * (x, y) right after the planner's own search, with **no** test: not the menu state, not the
+   * simulation's placement rule of 6.1 (the real footprint's slope ring). Everything after the
+   * creation is a player placement.
+   */
+  placeSite(t: Town, type: number, x: number, y: number): Entity | null {
+    const r = this.w.rules.get(((t.race << 16) | type) >>> 0);
+    if (!r || r.kind !== Kind.Building) return null;
+    return this.createSite(t, r, x, y);
+  }
+
+  private createSite(t: Town, r: ObjectRule, x: number, y: number): Entity {
+    const type = r.type;
     if (this.shipyardTopUp(type)) this.topUp(t, r);
     const b = this.w.spawn({ cls: 1, group: t.race, type, owner: t.mapId, x, y, z: 0 });
     b.town = t.id; b.complete = false; b.hp = Math.floor(r.hp / 10); b.buildFrame = 0;
@@ -1731,23 +1748,29 @@ export class Logistics {
     let n = this.w.get(d[HV.Target]);
     if (n) { const [x, y] = this.cellOf(n); d[HV.TX] = x; d[HV.TY] = y; }
     const phase = d[HV.Phase];
+    // a delivery is under way: its transport created (DeliverGo), walking or at the door (3), dropped (4)
+    const delivering = phase === 3 || phase === 4 || phase === HVP.DeliverGo;
     // the target was removed (7.1): with auto-continue the next-object search around its last
-    // cell (7.1.1); a delivery under way goes on either way (phases 3, 4); phase 2 still settles
-    // the work on the old target
+    // cell (7.1.1); a delivery under way goes on either way; phase 2 still settles the work on
+    // the old target
     if (!n && d[HV.Target] !== NONE && phase !== 2) {
       n = (d[HV.Auto] ? this.nextTarget(u, d) : null) ?? undefined;
       d[HV.Target] = n ? n.id : NONE;
       if (n) {
         const [x, y] = this.cellOf(n); d[HV.TX] = x; d[HV.TY] = y;
-        if (phase !== 3 && phase !== 4) d[HV.Phase] = 0;
+        if (!delivering) {
+          // empty hands: the running child is dropped and the approach is made in this run
+          if (u.path && phase === 1) this.w.stopWalk(u);
+          d[HV.Phase] = 0;
+        }
       }
     }
-    if (!n && phase !== 2 && phase !== 3 && phase !== 4) {
+    if (!n && phase !== 2 && !delivering) {
       if (u.path && phase === 1) this.w.stopWalk(u);   // the go-to child is dropped with the job
       return 0;
     }
     switch (d[HV.Phase]) {
-      case 0: // approach (7.1 phase 0): a living animal is hunted first (attack, combat.md 14)
+      case 0: // approach (7.1 phase 0, its own run): a living animal is hunted first (attack, combat.md 14)
         d[HV.Spot] = 0; d[HV.Trips] = 0;
         // add-on: a living fish is the fishing boat's prey the same way (addon.md 6.3, harvest-bug mode)
         if (n!.alive && (this.w.isShip(u) ? this.rule(n!)?.cls === 15 : this.rule(n!)?.cls === NC.Animal)) {
@@ -1756,7 +1779,12 @@ export class Logistics {
           d[HV.Phase] = 7;
           return 1;
         }
-        d[HV.Phase] = 1;
+        // the go-to to the object is created; its first run comes 1 tick later (7.1.2)
+        d[HV.Phase] = HVP.GoTo;
+        return 1;
+      case HVP.GoTo: // the go-to's first run: the goal cell beside the object, the walk plans 1 tick later
+        if (u.inside >= 0 && this.exitCurrent(u, 5)) return 5;   // not outside yet (the job is normally held until then)
+        d[HV.Phase] = 1; d[HV.Spot] = 0;
         if (!this.goEntity(u, n!)) {
           if (this.w.isShip(u)) return 0;
           // no path: the walk ends without success after its plans; then the arrival test (7.1.1 ours 2)
@@ -1785,8 +1813,12 @@ export class Logistics {
         if (!this.goCell(u, d[HV.Attack + 1], d[HV.Attack + 2])) return 0;
         d[HV.Phase] = 1;
         return 1;
-      case 1: { // the walk has ended (successful or not); start working
+      case 1: { // the walk has ended (successful or not): the arrival test (7.1 phase 1)
         if (u.path) return 1;
+        const [nx, ny] = this.cellOf(n!);
+        // arrived through the go-to (not after a walk to a spiral cell): the go-to first turns the
+        // unit toward the object, one turn call per run, from wherever its walk ended (4.2)
+        if (!d[HV.Spot] && !this.w.isShip(u)) { const t = this.w.turnToward(u, nx, ny); if (t) return t; }
         // usable test (7.1.1): nothing left that is not promised to another worker -> next object
         if (n!.amount - n!.reserved <= 0) {
           if (!d[HV.Auto]) return 0;
@@ -1800,55 +1832,46 @@ export class Logistics {
         if (this.w.isShip(u) ? !this.near(u, n!) : !this.adjacent(u, n!)) {
           if (this.w.isShip(u)) return 0;
           // not within one cell: walk to the first free cell of the spiral around the target (4.8;
-          // units count, the walker's own cell too) and test again after that walk, without limit
-          const [nx, ny] = this.cellOf(n!);
+          // units count, the walker's own cell too) and test again after that walk, without limit.
+          // A plain walk, no go-to: the turn toward the object then comes in the original's phase 6
           const c = this.w.freeSpiral(nx, ny, 24);
+          d[HV.Spot] = 1;
           if (!c || !this.goCell(u, c[0], c[1])) return WALK_FAILED;
           return 1;
         }
-        // phase 6 of the original: turn to face the target (4.6), one turn call per run
-        const [nx, ny] = this.cellOf(n!);
-        const t = this.w.isShip(u) ? (this.w.face(u, nx, ny), 0) : this.w.turnToward(u, nx, ny);
-        if (t) return t;
-        d[HV.Spot] = 0;
-        if (n!.standing) { this.setAction(u, Action.Work); d[HV.Phase] = 6; return 100; }
-        d[HV.Phase] = 5;
+        // phase 6 of the original is its own run, 1 tick after this test (7.1.2). After a walk to a
+        // spiral cell the test belongs to the run in which that walk ended, one tick before our
+        // poll, so its phase 6 is due now
+        if (d[HV.Spot]) return this.harvestFace(u, n!, d);
+        d[HV.Phase] = HVP.Face;
         return 1;
       }
-      case 6: // the tree falls (fall animation, 25 ticks)
-        if (n!.standing) { n!.standing = false; n!.action = Action.Work; n!.actionTick = this.w.tick; }
-        this.setAction(u, Action.Idle);
-        d[HV.Phase] = 5;
-        return 25;
-      case 5: { // work one unit (hunters take up to 4 at once)
-        const free = n!.amount - n!.reserved;
-        if (free <= 0) { d[HV.Phase] = 1; return 1; }   // taken meanwhile: the usable test again (7.1.1 ours 4)
-        const take = (u.oid & 0xffff) === U.Hunter ? Math.min(4, free) : 1;
-        n!.reserved += take; d[HV.Reserved] = take; d[HV.Amount] = take;
-        d[HV.Good] = n!.yieldGood;
-        if ((u.oid & 0xffff) === U.Hunter) { d[HV.Phase] = 2; return 1; }
-        this.setAction(u, Action.Work);
-        d[HV.Phase] = 2;
-        return 100;
-      }
-      case 2: { // the work ends: take the goods, deliver to the nearest store
-        if (n) {
-          n.reserved = Math.max(0, n.reserved - d[HV.Reserved]);
-          n.amount = Math.max(0, n.amount - d[HV.Amount]);
-          this.depleted(n);
+      case HVP.Face: return this.harvestFace(u, n!, d);
+      case 6: // the 100 felling ticks are over (the original's phase 5 with its standing test)
+        if (n!.standing) {
+          // the tree falls: fall animation, 25 ticks, then the work
+          n!.standing = false; n!.action = Action.Work; n!.actionTick = this.w.tick;
+          this.setAction(u, Action.Idle);
+          d[HV.Phase] = 5;
+          return 25;
         }
-        const took = d[HV.Amount];
-        if (took > 0) { u.carryGood = d[HV.Good]; u.carryAmount += took; }
-        d[HV.Reserved] = 0; d[HV.Amount] = 0;
-        // a hunter with no store at all ends the harvest still carrying the meat (7.3.4 step 7)
-        if (took > 0 && (u.oid & 0xffff) === U.Hunter && !this.anyStore(u)) return 0;
+        // another worker felled it meanwhile: this one goes on at once, without the 25 ticks
+        d[HV.Phase] = 5;
+        return this.harvestWork(u, n!, d);
+      case 5: return this.harvestWork(u, n!, d);
+      case 2: return this.harvestSettle(u, n, d);
+      case HVP.DeliverGo: { // the delivery's go-to, first run: the walk to the store plans 1 tick later
+        const s = this.w.get(d[HV.Store]);
+        // add-on: the go-to fails at once by the island test (a fishing boat, a store on another
+        // island): the delivery is over with the load kept (7.1 phase 3, addon.md 6.3)
+        if (!s || goLost(this.w, u, s) || !this.goEntity(u, s)) return this.deliveryFailed(u, d);
         d[HV.Phase] = 3;
-        return this.deliverStart(u, d);
+        return 1;
       }
-      case 3: return this.deliverStep(u, d);
-      case 4: { // delivered (or failed): continue, outside again
+      case 3: return this.deliverStep(u, n, d);
+      case 4: { // the delivery is over and the unit outside again (also: saves made before December 2026)
         if (u.inside >= 0 && this.exitCurrent(u, 5)) return 5;
-        if (u.carryAmount > 0) { d[HV.Trips]++; d[HV.Phase] = 3; d[HV.Store] = NONE; return Math.min(5 * d[HV.Trips], 25) + 2; }
+        if (u.carryAmount > 0) return this.deliveryFailed(u, d);
         // back to the target (replaced at the top of the run if it was removed); the usable test
         // comes on arrival (7.1 phase 3)
         if (!n) return 0;
@@ -1859,29 +1882,94 @@ export class Logistics {
     }
   }
 
+  /**
+   * The original's phase 6 (7.1): the turn toward the object, one turn call per run; then the work
+   * after 1 tick, or the felling of a standing tree (work animation, 100 ticks).
+   */
+  private harvestFace(u: Entity, n: Entity, d: number[]): number {
+    const [nx, ny] = this.cellOf(n);
+    const t = this.w.isShip(u) ? (this.w.face(u, nx, ny), 0) : this.w.turnToward(u, nx, ny);
+    if (t) { d[HV.Phase] = HVP.Face; return t; }
+    d[HV.Spot] = 0;
+    if (n.standing) { this.setAction(u, Action.Work); d[HV.Phase] = 6; return 100; }
+    d[HV.Phase] = 5;
+    return 1;
+  }
+
+  /** work one unit (7.1 phase 5): 100 ticks; a hunter takes up to 4 at once, with no work time */
+  private harvestWork(u: Entity, n: Entity, d: number[]): number {
+    const free = n.amount - n.reserved;
+    // taken meanwhile: the usable test again, from where he stands (7.1.1 ours 4)
+    if (free <= 0) { d[HV.Phase] = 1; d[HV.Spot] = 1; return 1; }
+    const hunter = (u.oid & 0xffff) === U.Hunter;
+    const take = hunter ? Math.min(4, free) : 1;
+    n.reserved += take; d[HV.Reserved] = take; d[HV.Amount] = take;
+    d[HV.Good] = n.yieldGood;
+    d[HV.Phase] = 2;
+    // the hunter's meat is taken and his delivery created in this same run (7.3.4 steps 6, 7)
+    if (hunter) return this.harvestSettle(u, n, d);
+    this.setAction(u, Action.Work);
+    return 100;
+  }
+
+  /**
+   * The work ends (7.1 phase 2): the goods are taken, the object is lowered (it may disappear), and
+   * the delivery is created. `n`: the target, undefined when it was removed during the work.
+   */
+  private harvestSettle(u: Entity, n: Entity | undefined, d: number[]): number {
+    if (n) {
+      n.reserved = Math.max(0, n.reserved - d[HV.Reserved]);
+      n.amount = Math.max(0, n.amount - d[HV.Amount]);
+      this.depleted(n);
+    }
+    const took = d[HV.Amount];
+    if (took > 0) { u.carryGood = d[HV.Good]; u.carryAmount += took; }
+    d[HV.Reserved] = 0; d[HV.Amount] = 0;
+    // a hunter with no store at all ends the harvest still carrying the meat (7.3.4 step 7)
+    if (took > 0 && (u.oid & 0xffff) === U.Hunter && !this.anyStore(u)) return 0;
+    return this.deliveryCreate(u, d);
+  }
+
   private anyStore(u: Entity): boolean {
     const t = this.town(u);
     const [x, y] = this.cellOf(u);
     return !!t && !!this.nearestStore(t, x, y);
   }
 
-  /** free deliveries go to the store nearest the gatherer (5.6) */
-  private deliverStart(u: Entity, d: number[]): number {
+  /**
+   * A free delivery is created (5.6; 7.1 phases 2 and 3): the store nearest the gatherer's cell is
+   * chosen now, and the transport's go-to has its first run min(5 x trips, 25) + 2 ticks later
+   * (2 after the work, more after failed deliveries). No store at all: phase 2 again after 100
+   * ticks, where nothing is left to settle and a store is looked for again; the trip counter stays.
+   */
+  private deliveryCreate(u: Entity, d: number[]): number {
     const t = this.town(u);
     const [x, y] = this.cellOf(u);
     const s = t ? this.nearestStore(t, x, y) : null;
-    if (!s) { d[HV.Phase] = 4; return 100; }
-    d[HV.Store] = s.id;
-    // add-on: the delivery's go-to fails at once by the island test (a fishing boat, a store on
-    // another island): the delivery is over with the load kept, so phase 3's retry follows
-    // (trips + 1, min(5 x trips, 25) + 2 ticks; units-and-jobs.md 7.1, addon.md 6.3)
-    if (!this.goEntity(u, s)) { d[HV.Trips]++; d[HV.Store] = NONE; return Math.min(5 * d[HV.Trips], 25) + 2; }
-    this.setAction(u, Action.Walk);
-    return 1;
+    // the base action becomes carry when the goods are taken (7.1 phase 2)
+    if (u.carryAmount > 0) this.setAction(u, Action.Walk);
+    if (!s) { d[HV.Phase] = 2; d[HV.Store] = NONE; return 100; }
+    d[HV.Store] = s.id; d[HV.Phase] = HVP.DeliverGo;
+    return Math.min(5 * d[HV.Trips], 25) + 2;
   }
 
-  private deliverStep(u: Entity, d: number[]): number {
-    if (d[HV.Store] === NONE) return this.deliverStart(u, d);
+  /** a delivery ended with the load still carried (7.1 phase 3): trips + 1 and a new delivery */
+  private deliveryFailed(u: Entity, d: number[]): number {
+    d[HV.Trips]++;
+    return this.deliveryCreate(u, d);
+  }
+
+  /** the delivery's walk to the store and its door (7.1 phase 3, 7.1.2); `n`: the harvest target, if it still exists */
+  private deliverStep(u: Entity, n: Entity | undefined, d: number[]): number {
+    // a save made before December 2026 waiting for its retry: the store is chosen when the walk starts
+    if (d[HV.Store] === NONE) {
+      const r = this.deliveryCreate(u, d);
+      if (d[HV.Phase] !== HVP.DeliverGo) return r;
+      const s = this.w.get(d[HV.Store]);
+      if (!s || !this.goEntity(u, s)) return this.deliveryFailed(u, d);
+      d[HV.Phase] = 3;
+      return 1;
+    }
     if (goLost(this.w, u, this.w.get(d[HV.Store]))) { d[HV.Phase] = 4; return 1; }
     if (u.path) return 1;
     const s = this.w.get(d[HV.Store]);
@@ -1894,7 +1982,14 @@ export class Logistics {
       this.put(s, u.carryGood, u.carryAmount);
       u.carryAmount = 0; u.carryGood = NONE;
     }
-    d[HV.Phase] = 4;
+    // The delivery ends in this run, and with empty hands and a target the approach is made here
+    // too (7.1 phase 3, 7.1.2): the go-to back to the object exists from now on, and its first run
+    // is the job's first poll once the unit is outside. A living animal is approached by the
+    // attack of phase 0 instead; without a target the job ends at that poll (phase 4)
+    if (n && !(n.alive && (this.rule(n)?.cls === NC.Animal || this.rule(n)?.cls === 15))) {
+      d[HV.Spot] = 0; d[HV.Trips] = 0;
+      d[HV.Phase] = HVP.GoTo;
+    } else d[HV.Phase] = n ? 0 : 4;
     // ejected at once; the harvest goes on behind the leave job, 10 ticks blocked (4.10)
     return this.exitCurrent(u, 10) ? 10 : 1;
   }
@@ -3118,6 +3213,14 @@ export const AnimalMode = { Wander: 0, Idle: 1, Eat: 2 } as const;
 const TR = { Phase: 0, Dest: 1, Source: 2, Requester: 3, Fetch: 4, Output: 5, Size: 8 } as const;
 /** harvest job data; Attack: a hunter's attack state (combat.ts initAttack, 12 slots; 6 before snapshot version 9) */
 export const HV = { Phase: 0, Target: 1, Good: 2, Amount: 3, Trips: 4, Auto: 5, Class: 6, Type: 7, Reserved: 8, Store: 9, TX: 10, TY: 11, Spot: 12, Attack: 13, Size: 25 } as const;
+/**
+ * Harvest phases added in December 2026 (7.1.2), next to 0 approach, 1 arrival test, 2 work ends,
+ * 3 delivery walk and door, 4 delivery over, 5 work, 6 felling, 7 hunt, 8 / 9 the carcass go-to:
+ * `DeliverGo` the delivery exists and its go-to has its first run next; `Face` the original's
+ * phase 6 (turn toward the object); `GoTo` the approach was made and the go-to to the object has
+ * its first run next. `Spot` (HV) is 1 while the walk under way is one to a spiral cell.
+ */
+export const HVP = { DeliverGo: 10, Face: 11, GoTo: 12 } as const;
 /** hunting-ground job data (7.3): the child running, the spot, then the harvest child's state (HV) */
 export const HG = { Child: 0, SX: 1, SY: 2, Harvest: 3, Size: 3 + HV.Size } as const;
 export const HuntChild = { None: 0, Harvest: 1, Walk: 2 } as const;

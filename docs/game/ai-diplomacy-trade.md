@@ -195,6 +195,10 @@ All targets start at 0, then, by number of completed buildings N (town +0x4C):
 | 5 or more, and porters x 10 < town +0x48 | "porter shortage": each building type's target is set to its current count (sites included), then the house target is raised by 1. Town +0x48 is a second population counter that is changed together with +0x44 on every birth, death, type change and move found (C, `00460830`, `00464350`, `00464840`, `00464ba0`, `00464c30`), so the test is **porters < P / 10**. The copy is indexed by the record's **id** (group << 16 \| type) and skipped when the id is 62 or more, so it only works for Amazons (group 0). For Pimmons and Sajiki all targets stay 0 and the house target becomes 1: nothing is built except a first house if the town has none (C, `0x46b6fa..0x46b748`; an original bug). For Amazons the shortage builds one house after another and **no school** (school target = its current count) until births bring the porters back above P / 10 |
 | 5 or more otherwise | the table below |
 
+The code tests N against 1, 2, 3 and 4 only; every other value, 0 included, takes the last two
+rows (C, `0x46b683..0x46b6f8`). A living town always has its completed town hall, so N = 0 does
+not occur *(I)*.
+
 Normal targets (N >= 5):
 
 | type | target | notes |
@@ -216,7 +220,7 @@ Normal targets (N >= 5):
 | 60 watchtower | P / 20 | |
 | 43 creature yard | 1 if P > 40 and the town id is odd | |
 | 56 mage tower / alchemist / cult site | 1 if P > 40 and the town id is even | |
-| 52 / 53 outposts | current + 1 of the large outpost if it can be built, else of the small one, when the town area (cells) < (buildings + sites) x 20 + 40 | town area = 4 x the number of half-resolution area points (`0044e270`) |
+| 52 / 53 outposts | current + 1 of the large outpost if it can be built (menu state 1, so also the goods), else of the small one, when the town area (cells) < (buildings + sites) x 20 + 40 | town area = 4 x the number of half-resolution area points (`0044e270`: the territory record's block count, `economy.md` 11.1, 11.5). A lone town hall has 373 blocks = 1,492 cells, so the rule asks for the first outpost only from **73 buildings and sites** on (20 x 73 + 40 = 1,500); with one large outpost more (up to 2,984 cells) from 148 (C for the formula, `0x46b74d..0x46b7a3`; the numbers follow) |
 | most urgent need (tavern, news stand, police, temple, culture) | current + 1, with chance 1/30 per evaluation, only if every existing building of that type is active (state 2; a site or an unstaffed building fails) | rand() is drawn whenever there is an urgent need, **before** the "all active" test |
 
 House rule: a new house is wanted only if H < 150 and O > 50 % (O >= 51), and then if any of:
@@ -237,6 +241,17 @@ raised by the extra-want array C. If the current count is below the target and *
 that type is still a construction site**, a build request is queued (one site per type at a
 time). (C)
 
+The **race's building list** and its **unit list** (1.6) are filled when `dv.odb` is read
+(`0040e770`): every record of the race's group with kind 1 (buildings) or kind 0 (units) is
+appended in **file order**, whatever its other fields say (the town hall and the criminal are in
+the lists; their targets and wants stay 0). In the shipped file the buildings come in type
+order 37..61 for all three races. The units come in type order 9..36 for the Sajiki, and with
+**33 before 32** for Amazons and Pimmons (C for the loader; the order is read from the file).
+
+Everything else in this section was re-read in December 2026 (every target, condition and
+draw of `0046b490`, branches confirmed in the listing): no other difference to the tables
+above was found.
+
 ### 1.5 Build queue and placement (C)
 
 **Queue.** Requests are kept sorted by a priority number (lower first); a new request is inserted
@@ -245,6 +260,15 @@ A type that is already queued is not queued again (`0046ab30`, `0046aac0`, `0046
 is only queued if the build menu would allow the type (menu state 1, `00459b60`: researched, not
 unique-and-present, enough goods 0..4 in stock).
 
+The menu-state test (C, `00459b60`, re-read December 2026 at instruction level,
+`0x459b82..0x459c1a`) is the same function for the player's build menu and for the planner and
+reads nothing about the player being a computer: state -1 when the record is not made in a
+building (+0xE8 below 37); 2 when the record names an invention that is not completed; 4 when the
+record is unique (+0xB8 bit 0x02) and the town's list of that type is not empty (sites count);
+3 when for any of the goods 0..4 the record's cost is above the **town stock** (town +0x88 + 4 x
+good); else 1. There is no exception, no rounding and no other source of goods: a computer town
+whose stock lacks one unit of wood queues nothing of that type.
+
 Priorities (table `004afee8`, also used for units in 1.6):
 
 | type | 55 school | 46 lab | 37/38 houses | 41 warehouse | 54 police | 61 armoury | 39 barracks | 45 farm | 50 mine | 48 market | 52/53 outposts | 43, 49, 56 | 42, 44, 57, 60 | 47 library | 51, 58, 59 |
@@ -252,7 +276,13 @@ Priorities (table `004afee8`, also used for units in 1.6):
 | priority | 2 | 4 | 5 | 7 | 7 | 7 | 8 | 9 | 11 | 12 | 12 | 13 | 14 | 15 | 16 |
 
 **House substitution.** When a house (37) is queued, the large house (38) is buildable, P > 20 and
-rand() mod 3 != 0, the request is changed to a large house (chance 2/3) (`0046ab30`).
+rand() mod 3 != 0, the request is changed to a large house (chance 2/3) (`0046ab30`). The order
+inside the routine is: menu state of the house, "is a house already queued", then the
+substitution (menu state of the large house, P, the draw), then the insert. The "already queued"
+test is made **only for the house**, before the substitution; the large house that results is not
+tested again. So the queue can hold several large-house requests, and a house request next to
+large-house requests, when requests wait (sites above the number of builders, or more urgent
+requests in front) (C, quirk).
 
 **Where.** Requests carry either a fixed anchor ("explicit") or "anywhere in town":
 
@@ -271,7 +301,8 @@ the border stones are drawn from, `0044e7c0`; `economy.md` 11.4), converted to i
 territory also moves out to the border. Distance: wrapped max + min/2 between the anchor and
 that cell; strict "<", so the first border block in list order wins ties. A town with no
 territory record gives the anchor (-1, -1). Consequence: outposts, watchtowers and warehouses
-are searched around a point **on the town's border** (radius 10: rings up to half-size 5), and
+are searched around a point **on the town's border** (radius 10: the anchor and rings of
+half-size 1..4, 81 cells, step 5), and
 since the padded footprint's corner blocks must lie in the territory (step 5), they end up
 just inside the border, on the side facing the forest / stone region (warehouses) or the
 +-50 direction (outposts, towers). The rand() draws for the sign are made before the menu-state
@@ -282,28 +313,100 @@ Placement step (`0046c1a0`, once per run):
 1. Only if the queue is not empty and sites <= builders (+ queued builders).
 2. The first request is taken out of the queue (it is discarded even if no site is found; the
    next target evaluation queues it again).
-3. Footprint padding: each side length is the record's size + 2 + rand() mod 3 (first the
-   dimension at record +0x0C, then +0x10). rand() order per placement: these two, then (for
-   "anywhere" requests) the outpost coin when small outposts exist, then the two jitters.
+3. Footprint padding: each side length is the record's size + 2 + rand() mod 3. The first draw
+   pads the dimension at record +0x0C (the y extent, pad_y), the second the one at +0x10 (the x
+   extent, pad_x) (`0x46c234..0x46c26d`, `0x46c481..0x46c4b2`). rand() order per placement:
+   these two, then (for "anywhere" requests) the outpost coin when small outposts exist, then
+   the two jitters (x, then y).
 4. Forbidden cell mask: the type's normal mask (`units-and-jobs.md` 6.1) **plus 0x100 (height
-   above 250, mountains) for everything except the mine and the two outposts**. The normal mask
-   0x87E contains 0x02: **a unit standing in the rectangle blocks it**, as for the player.
-5. Site search (`00449840`): test the anchor; then walk square rings outward around it. The ring
-   step is 2 cells because the padded footprint is at least 2 x 2, which means ring k has half-size
-   k and the walk covers half-sizes up to radius / 2 (5 cells for radius 10, 25 cells for radius
-   50). Each ring starts at its (+k, -k) corner and goes +y, then -x, then -y, then +x.
-   The test at a position Q (C, `00447cd0`, the same click test as the player's, called with the
-   padded sizes instead of the record sizes): the rectangle of padded size whose **maximum corner
-   is Q** must have no cell with a flag of the mask; the slope flag 0x40 is added when the heights
-   on the ring of cells just outside that rectangle differ by more than 64; with flag 0x800 in the
-   mask (all but the mine and, in the add-on, harbour and shipyard), the four corner blocks of that
-   rectangle, computed as in `economy.md` 11.7 with the padded sizes, must lie in the AI town's
-   own territory.
+   above 250, mountains) for everything except the mine and the two outposts**
+   (`0x46c39c..0x46c3b3`, `0x46c4b6..0x46c4cd`):
+
+   | type | mask | a cell of the padded rectangle rejects the site when it holds |
+   |---|---|---|
+   | everything not listed below | 0x97E | a unit, a building, a nature object, water, a height above 250; plus slope and territory (step 5) |
+   | 45 farm | 0x97E | the same (its normal mask already has 0x100) |
+   | 52 / 53 outposts | 0x87E | a unit, a building, a nature object, water; plus slope and territory. **Mountains are allowed** |
+   | 50 mine | 0x67E | a unit, a building, a nature object, water, **a height of 250 or less** (bands 0x200 and 0x400: every cell of the padded rectangle must be mountain); plus slope. **No territory test** |
+
+   What puts a flag on a cell (C, `00447f20`; `units-and-jobs.md` 4.7 and 6.1): each cell holds
+   one object index. 0x02: the index of a unit, i.e. a unit standing there, or the cell a walking
+   unit is stepping onto (the index moves at the start of each step); units inside buildings
+   are not on the map. 0x04: the index of a building, written into every cell of the record's
+   own footprint when the object is created, so construction sites and collapsing buildings
+   count, the levelled ring around the footprint and the door cell do not. 0x10: the index of
+   any nature object (record kind 2): trees, bushes, crops, stones, rubble, goods piles,
+   animals alive or dead. 0x20: a water tile. 0x100 / 0x200 / 0x400: the
+   cell's height above 250 / 130..250 / below 130. 0x08 (index 0xF000..0xF00F) is tested but no
+   code in AN.exe writes such an index *(I: unused)*. 0x40 and 0x800 are not cell flags; step 5
+   computes them.
+5. Site search (C, `00449840`, re-read December 2026 at instruction level; the walk is the
+   area search of `world-populate.md` 2.3): the anchor is wrapped and tested. If it fails, the
+   walk goes over square rings around it, one cell at a time, wrapping after every step. Ring h
+   (h = 1, 2, ...) starts at the corner (+h, -h), then takes 2h steps in +y, 2h in -x, 2h in -y
+   and 2h in +x, which ends on the start corner again (that corner is tested twice); then one
+   diagonal step leads to the corner of ring h + 1. Every cell stepped on is tested, and the
+   first cell that passes is the result. The ring counter grows by 2 per ring (by 1 when a
+   padded side is below 2, which never happens here), and the search **fails as soon as the
+   counter has reached the radius**, both after a failed test and after a passed one
+   (`0x4498d9`, `0x4499ce`). So the rings with 2h < radius are walked completely, the corner of
+   the next ring is still tested, but its result is thrown away:
+
+   | radius | rings walked | cells that can be accepted |
+   |---|---|---|
+   | 10 (outposts, watchtowers, warehouses) | 1..4 | 81: the anchor +-4 in x and y |
+   | 50 (2 x the town hall's 25; everything else) | 1..24 | 2,401: the jittered anchor +-24 |
+
+   The test at a cell Q (C, `00447cd0`; the player's click test, 6.1, calls the same routine
+   with the cursor cell + 1 and the record sizes + 2; the planner passes Q itself and the
+   padded sizes, `0x4498cc`, `0x4499c1`):
+   - **Cells.** The rectangle Qx - pad_x + 1 .. Qx by Qy - pad_y + 1 .. Qy (Q is its **maximum
+     corner**) must have no cell with a flag of the mask.
+   - **Slope.** Flag 0x40 is added when the highest and the lowest height among the cells of
+     the **one-cell border around that rectangle** (Qx - pad_x .. Qx + 1 by Qy - pad_y .. Qy + 1
+     without the rectangle itself, corners included) differ by **more than 64**. The heights
+     are the cells' current heights, so the levelled grounds of earlier buildings count
+     (`units-and-jobs.md` 6.6). The heights inside the rectangle are not compared.
+   - **Territory.** Only when the flags above leave nothing of the mask and the mask has 0x800
+     (all but the mine and, in the add-on, harbour and shipyard): the four blocks
+     (Qx div 2, Qy div 2), (Qx div 2 - pad_x div 2, Qy div 2), (Qx div 2, Qy div 2 - pad_y div 2)
+     and (Qx div 2 - pad_x div 2, Qy div 2 - pad_y div 2), wrapped in block coordinates, must
+     all be owned by the planner's own town (`0044e610`, `0x44e62e..0x44e740`). This is the
+     rule of `economy.md` 11.7 for the building that will stand at Q - 1, with the padded size
+     **in place of** "size + 2": relative to that building's maximum corner X = Qx - 1 the
+     blocks are (X + 1) div 2 and (X + 1) div 2 - pad_x div 2. (Corrected December 2026: the
+     earlier text, "as in 11.7 with the padded sizes", read as a further + 1 and + 2, which
+     asks for one block more on each axis.) pad div 2 is 1 for a padded side of 3 (the
+     Pimmons' 1 x 1 watchtower with a draw of 0), 2 for 4 or 5, 3 for 6 or 7 and 4 for 8 (a
+     4-wide building with a draw of 2), so the two tested blocks of an axis lie 2, 4, 6 or 8
+     cells apart, whatever the parity of Q.
 6. The building is created with its maximum corner at Q minus one cell in x and y as a
    construction site (`0045f0d0`) and its construction job is started (`0045f410`), exactly like a
    player placement (no money, goods delivered later). So the footprint sits in the padded
    rectangle with **one free cell on its maximum side** (+x, +y) and **1..3 free cells on its
-   minimum side** (the random padding).
+   minimum side** (the random padding). **Nothing is tested again** between the search and the
+   creation (`0x46c3eb..0x46c659`, `0x46c4f3..0x46c659`): not the menu state (a request queued
+   with the goods in stock is placed although they were used since), not the slope around the
+   real footprint, not the simulation's placement test of 6.1.
+
+A request for which the search fails is dropped like one that was placed (step 2). Nothing
+remembers the failure, no other anchor or padding is tried in that run, and the next target
+evaluation (up to 100 ticks later) queues the type again with new draws.
+
+**How much room a town has (consequences, C for the rules, the numbers follow).** Every building
+needs a free, nearly level rectangle of (size + 2..4) squared cells whose tested blocks are the
+town's. A lone town hall's territory is a disc of 373 blocks (1,492 cells, about 21 cells
+from the hall). Nothing widens it before the outpost rule of 1.4 (73 buildings and sites), and
+no routine removes a building or tries a smaller padding. On an even slope the border's
+heights differ by (padded side + 1) x the slope per cell, so no site passes above 64 / (padded
+side + 1) per cell: above 12.8 for a padded side of 4, above 8 for 7. So a computer town on a
+slope, or between water and mountains, fills its level part and then goes on evaluating
+targets and dropping requests every run; this is the original's behaviour, not a rebuild
+artefact. For the explicit anchors the walk only reaches 4
+cells from a border cell: at a border that faces -x or -y the tested blocks must lie 4 cells
+(padded side 4 or 5) or 6 cells (6 or 7) inside, so a padded side of 6 or more on that axis
+finds nothing there, and at a border that faces +x or +y almost every cell of the walk has
+its blocks inside *(I, from the block formula)*.
 
 ### 1.6 Unit training needs (phase 1, `0046b0f0`) (C)
 
@@ -337,11 +440,18 @@ First the porter gang is resized (1.10). Then:
    of type t of the town, whatever its group, inside or outside; queued(t) is the town's count of
    training orders already placed in buildings (town +0x39C). If want(t) > 0 and t is not in the
    planner's training queue, t is queued with its priority from the table (the race's unit list
-   is walked in record order; priorities sort the queue, newest first among equals):
+   is walked in record order; priorities sort the queue, newest first among equals). Record
+   order is the `dv.odb` file order of 1.4: for Amazons and Pimmons type 33 is evaluated
+   **before** 32 (both priority 14, so a 32 request ends up in front of a 33 request queued in
+   the same run); for the Sajiki the order is 9..36:
 
    | unit | 9 porter | 11 builder | 19 woodcutter, 27 stonemason | 14 farmer | 23 scholar | 13 diplomat, 25 weaponsmith | 17 hunter, 21 police | 29 archer | 15, 16, 18, 20, 22, 24, 28, 30..36 | 10 founder, 26 saboteur |
    |---|---|---|---|---|---|---|---|---|---|---|
    | priority | 1 | 2 | 3 | 5 | 6 | 10 | 12 | 13 | 14 | 15 |
+
+Re-read in December 2026 (the whole of `0046b0f0`; the essential-worker chains of the three
+races, the scholar substitute, the priority-0 stop and the want formula confirmed in the
+listing): no difference to the rules above apart from the record order now stated.
 
 ### 1.7 Training execution (every run, `0046c670`) (C)
 
@@ -367,6 +477,14 @@ First the porter gang is resized (1.10). Then:
   already in the defence group 52 is not free for it). This is the **only** way AI outposts get
   their garrison: the military job's refill branch never fires (2.2), and a garrison archer that
   dies or leaves is not replaced unless a new request is filed.
+
+Re-read in December 2026 (the whole of `0046c670`): confirmed as written. "A non-empty porter
+gang" and "fewer than 2" read the planner job's own gang list count (job +0x334), "not a
+construction site" is building state other than 1, and the flush counts a school's occupants
+(+0x5C) minus the order count of its training job. The refill (`0046cfd0`) is called in every
+phase-0 run of the military job (`0x46da03`), but its test "occupants below the record's
+resident places" (`0x46d195..0x46d19e`, `0x46d265..0x46d26e`, unsigned) cannot pass for a
+record with 0 resident places, which all six outpost records of `dv.odb` (base and Gold) have.
 
 ### 1.8 Economy job (kind 0x33, every 50 ticks, `0046ecd0`) (C)
 
@@ -400,8 +518,31 @@ economy job (+0x24 wood, +0x28 stone, +0x2C iron, +0x30 food) are always 1 (`004
 
 with g = 2 if P >= 16, else 1, and race factors f_wood / f_stone: Amazons 4 / 2, Pimmons 2 / 4,
 Sajiki 3 / 3. Result: Amazons 2 woodcutters and 1 stonemason below population 16, 4 and 2 from
-16 on; Pimmons the reverse; Sajiki 1 and 1, then 3 and 3. (`0046e960` also has a "stock below 10 %
-of capacity" minimum of 1, which the max(1, ...) in `0046ebc0` makes redundant.)
+16 on; Pimmons the reverse; Sajiki 1 and 1, then 3 and 3.
+
+The demand in detail (C, instruction level, `0046e960` and its caller `0046ebc0`, re-read
+December 2026):
+
+- Inputs of `0046e960`: the good asked for (1 wood, 2 stone; any other good gives 0), the town's
+  population P (town +0x44), the stock of that good (town +0x8C wood, +0x90 stone), the storage
+  capacity (town +0x54) and the race.
+- It first computes the fill level, stock x 100 / capacity (integer division; nothing guards a
+  capacity of 0, which Gold avoids by skipping the whole job, `addon.md` 10.4). Then the race
+  factor f of the table above (a race outside 0..2 gives 0 and the result 0). Then g: 2 when
+  P > 15; otherwise 1 when P > 8 or f > 1, else 0. f is 2, 3 or 4, so g is 1 for every P up to
+  15. n = f x g / 2, rounded down.
+- The fill level is used in one place only: when it is **below 10 and n is 0**, the result is 1
+  instead of 0. n is never 0 (the smallest is 2 x 1 / 2 = 1), so **the stock never changes the
+  result**. An empty wood store does not add a woodcutter and a full one does not remove one:
+  a Sajiki town of 16 or more people wants exactly 3 woodcutters and 3 stonemasons, whatever it
+  has in store.
+- The caller raises a result below 1 to 1 (never needed either), resizes the gang lists in the
+  order woodcutters, stonemasons, hunters (P / 10, at most 3), bush porters (P / 5, at most 2,
+  only when the hunter list's count is 0 after its resize, else 0), and then writes the
+  woodcutter, stonemason and hunter numbers to A[19], A[27] and A[17]. The bush-porter number is
+  not written to A.
+- *Our build: the same numbers for every race and population (`gangs` in `ai-town.ts`); the two
+  safeguards that can never act are not coded.*
 
 **Gathering orders (phase 0, `0046e6b0`, `0046e260`).** For wood (trees, class 8), stone (class
 13) and food (animals class 7 for hunters, bushes class 9 for porters), when the stock is more than
@@ -477,6 +618,18 @@ no top-up for a building the planner wants, no school exception. The gift is sma
 race's school (`dv.odb`: Amazons 4 wood + 2 stone, Pimmons 2 wood + 4 stone, Sajiki 3 wood +
 3 stone), see 1.15.
 
+Order and tests of the phase, read once more at instruction level (C, `0046e6b0`, December
+2026): (1) wood: only when capacity - stock > 5: the tree search; the gift only when that search
+returned "nothing found" **and** the stock is exactly 0; (2) stone the same; (3) food, only when
+capacity - stock > 5: the hunters' search, then the bush porters' search (both are always made),
+the gift when neither found anything; (4) iron: capacity - stock > 5, then wood >= 2, then the
+woodcutter list's count not 0, then "the wood gift did not fire in this run", and only when all
+four hold one rand(), the conversion on rand() mod 10 != 0. The search result is "found" as soon
+as an object was found, whether or not a member took a job. So **a town whose woodcutters do
+find a tree never gets the wood gift**, however long its wood stock stays at 0 (for example
+because other consumers take every unit that arrives), and a town whose iron stock is within 5
+of its capacity converts nothing and draws no rand().
+
 ### 1.9 Sliders: motivation and research (phase 0, `0046e180`) (C)
 
 - Motivation spending (town +0x3C) is always set to 0. (AI towns have no happiness anyway,
@@ -546,6 +699,85 @@ Details (C, fidelity audit 2026-11):
   missing, the woodcutter's comes first (the stonemason's follows at the next completion through
   the override). The override does not test "started". No override and an empty pick: the
   town's project becomes -1 and its research job ends.
+
+Cursor and "started" in full (C, instruction level, December 2026: every reference to the
+per-race set table `004b50c8` and every caller of `00410490`, `0045a570` and `0045a730` was
+read):
+
+- **The pick's tests** (`00410490` in pick mode). The cursor is raised by one **before** each
+  entry is examined. An entry is returned when its "started" byte is 0, its progress is below its
+  cost, and each of its three prerequisite slots is either empty (-1) or names an invention whose
+  progress has reached its cost. A prerequisite that is only started (being researched in
+  another town) does **not** count: the entry is passed. A prerequisite index outside the table
+  fails the entry.
+- **Who writes the cursor.** The set's constructor (0); the pick (one per entry examined); the
+  laboratory activation of a computer town (0); and the human's research and history panels (0,
+  then a full listing run), which only touch the set of the local human race (`004af3cc`).
+  Nothing else: a completion does not reset it, and the destruction of a town or of a laboratory
+  does not touch it.
+- **The cursor is not saved.** The set's save and load routines (`00410650`, `004106d0`) carry
+  two things per invention: the progress and the "started" byte. Loading a game builds every
+  nation's set anew (`0045e4b0`, at `0x45e88f`), so **after every load the cursor of every race
+  is 0**. Loading makes no pick: saved buildings come back with their stored state
+  (`004016c0`); the activation routine has only direct callers (map loader `00411200`, completion
+  `004602d0`, operator entering `00460ed0`, free-play start `00485a30`) and none of them runs for
+  a saved building. The town's project (+0x58) and its research job are saved with the town
+  (`0045bb00`). So a load changes nothing at once, but the **next completion** of that race scans
+  the table from 0 again and finds entries an earlier scan had passed (a pick lost to an
+  override, an entry skipped while its prerequisite was still in progress).
+  *Our build: as described since December 2026: a restored world starts with every cursor at 0
+  (`Ai.restore`; the value still written into the save is ignored), so a loaded game can go on
+  differently from the same game played without saving, as in the original. Before, the cursor
+  was saved and restored and a passed entry stayed lost until the next laboratory activation.*
+- **Who writes "started".** Set by every selection (`0045a570`), by the research level
+  (`004105b0`: every invention up to the level, which is finished in the same step) and for the
+  invention of a disabled object (constructor; also finished). Cleared only by the stop command
+  (`0045a730`; its one caller is the human's stop message `00450960`) and by the human research
+  panel for the local race. It is saved and loaded. Nothing clears it for a computer race.
+  *Our build: `AiPlayer.started` holds the selections; inventions finished at the start are not
+  in it, which changes nothing because the pick skips finished entries anyway.*
+- **A disabled woodcutter or stonemason (mechanism C, effect U).** For every object a mission
+  disables, the set's constructor (`004100f0`, at `0x4102b6..0x410303`) replaces the object's
+  required-invention field (+0xE4) by the table size (30), also when the field was "none" (the
+  "none" case only skips the marking and jumps to the same write). The "is it invented" test
+  (`0045a770`: an index at or past the table size is "not invented") answers
+  no for that index, so a computer race whose woodcutter (19) or stonemason (27) is disabled
+  gets the override "invention 30" at every completion: one entry past the end of the table.
+  What the original then does depends on the memory behind the table and is not known. Shipped
+  data: Pimmons mission 7 disables the woodcutter of the computer Amazons. *Our build: the
+  record's field is left as it is, so such a race has no override and takes the cursor pick.*
+- **What the events do**, for a computer race:
+
+  | event | cursor | "started" marks | the town's project |
+  |---|---|---|---|
+  | a project completes | not reset (the follow-up pick advances it) | unchanged; the finished invention keeps its mark | the follow-up, or -1 |
+  | a laboratory of any town of the race becomes active (first, second, rebuilt, operator back) | 0, then the pick | the pick is marked | the pick **replaces** a project running in that town; no pick: nothing changes |
+  | a laboratory is destroyed or loses its operator | unchanged | unchanged | stays selected; its job goes on running every 30 ticks without a step (`economy.md` 4.4) |
+  | a town is destroyed (`00459400`, at `0x4599ae`) | unchanged | unchanged | the research job is cancelled with the town's other jobs; the invention keeps its mark and its progress |
+  | a game is loaded | 0 | as saved | as saved |
+
+- **Orphaned inventions (quirk).** An invention that was selected and not finished keeps its
+  mark for the rest of the game when its town is destroyed, or when a laboratory activation in
+  its town replaces it (the pick skips the running project because it is marked, so an
+  activation that finds any other open entry always replaces it). The cursor pick never returns
+  it, so the race can no longer research it, nor anything that needs it. Only the stonemason's
+  and the woodcutter's inventions can come back, through the override. Two towns never get the
+  same cursor pick; they can get the same override invention (the override does not test the
+  mark), and then both add to the one progress value.
+- **Research that ends early (quirk; C by consequence).** With two researching towns the cursor
+  can reach the end of the table while inventions are still open. Example with the Sajiki table
+  and everything up to 12 known (free play, development "Mittel"): town A works through
+  13 .. 20. While A is on 20, town B's laboratory becomes active (cursor 0) and takes 21
+  (cursor 22). A finishes 20 and takes 22, then 23. At A's next completion the scan passes 24,
+  whose prerequisite 21 is still in progress in the slower town B, and takes 25; then 26 and 27;
+  then it passes 28 (which needs 24) and takes 29: the cursor is at 30. Both towns finish, both
+  follow-up picks are empty, both projects become -1. Inventions 24 and 28 were never started
+  and nothing is selected. From here research stays stopped: the sliders keep research spending
+  at 0 (1.9), and the only events that pick are a completion (none can come) and a laboratory
+  activation. It resumes only when a laboratory of that race becomes active again (the
+  laboratory of a new town, a destroyed laboratory rebuilt, an operator replaced). Loading a
+  game sets the cursor to 0 but picks nothing, so it does not resume research that has already
+  ended; it does repair a scan that is still running (above).
 
 ### 1.12 Founding new towns (C, `00468cc0`, `00467f80`, `00467e10`)
 
@@ -757,7 +989,12 @@ strength(player) = 500 + sum over the player's towns of
 where count is the length of the town's list of that type and maxDamage is the "max" field
 (`dv.wdb` +0x10) of the weapon of the **first** unit in that list. Example: a Pimmon archer
 (KampfBogen, max 20) adds 20; a saboteur (bomb, max 600) adds 600. Used by diplomacy (3.5) and
-attack decisions (2.4).
+attack decisions (2.4). The lists are the towns' own unit lists (town +0x214 + 12 x (t - 29),
+hunters +0x184, saboteurs +0x1F0; counts 4 bytes behind each), over every entry of the nation's
+town list (C, re-read at instruction level December 2026). Hit points, rank and the number of
+units of other types play no part (C). Since a unit stays in its town's list whatever it does,
+every unit of the type counts: in the defence group, in an army, in an outpost, inside a
+building (I, from how the lists are kept, `economy.md` 2.2).
 
 Army power for a fight (tactic 0, 2.5): for each unit with a weapon (priests excluded),
 HP x 100 + maxDamage x 500 / cooldown (weapon +0x20), integer division. (C, `00466020`)
@@ -931,6 +1168,31 @@ Notes:
   a founder, until he founds his town) is passed over and the loop goes on to the next race.
   The tick divisors are 2000 x 15 = 30000 (profiles 0, 2) and 2000 x 10 = 20000 (profile 1)
   (`004afecc` = 2000).
+- **Profile 2, test by test** (C, instruction level `0x4699cf..0x469c06`, December 2026). With
+  no army, the routine `00469840` creates one only when all of these hold, tested in this order;
+  the first that fails ends the attempt for this think, and none of them draws rand():
+
+  | # | test | constant |
+  |---|---|---|
+  | 1 | candidate count (2.3, the nation's free group-0 hunters and soldiers) > min(20, tick / 30000) | divisor 2000 x 15, cap 20; unsigned "greater than" |
+  | 2 | tick - last army run > cooldown (signed "greater than") | the cooldown of 1.2, not re-read here: 15 x the race's factor = Amazons 22, Pimmons 30, Sajiki 15; the stored tick of the last army run starts at 0 (I) |
+  | 3 | candidate count not 0 | |
+  | 4 | the local human player exists | |
+  | 5 | the relation entry (human race, own race) exists and its value is 0 or 1 | no entry, 2 or 3: no attack |
+  | 6 | own strength > 1.5 x the human's strength (2.1) | float compare, strictly greater; `004a6950` = 1.5 |
+  | 7 | the known-town set is not empty and one of its ids is a town in the human's town list | walked in id order; the first such town is the target |
+
+  Then the tactic (rand() & 1), the join (every candidate, no draw) and the first run after
+  rand() mod 50 ticks. Test 6 uses the strength measure of 2.1, which counts **weapon maxima
+  per head**, not unit numbers. Example: a computer player with 20 hunters and archers (weapon
+  maximum 20 each) and 10 basic swordsmen (10) is worth 500 + 400 + 100 = 1000; a human with 20
+  units of a weapon maximum of 50 is worth 1500, so the computer would need more than 2250.
+  **A profile-2 player whose strength is not above 1.5 times the human's never attacks**,
+  however many idle soldiers it has; they stay free in group 0 and stand in the town. Its
+  offensive troop wants do not grow to close the gap (K = (P - 8) / 8, 2.3), and nothing else
+  makes it attack. *Our build: the same tests with the same constants and draws
+  (`considerAttack`); only the "human exists" test is made first, with nothing drawn in
+  between.*
 - No other condition exists: no minimum army size beyond the candidate count, no test of the
   own town's buildings, population or stock, and no further cooldown (C). What makes the first
   raid wait for the economy is where the candidates come from: **free** group-0 hunters and

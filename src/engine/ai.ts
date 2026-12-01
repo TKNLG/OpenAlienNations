@@ -78,7 +78,10 @@ export interface AiPlayer {
    * of this player stepped into, any race, in id order; destroyed towns leave it
    */
   discovered: number[];
-  /** research cursor of the race's invention table (1.11) */
+  /**
+   * research cursor of the race's invention table (1.11). Not part of a saved game in the
+   * original: every load starts with 0 (`restore`), so the next completion scans the table anew
+   */
   cursor: number;
   /** inventions ever selected by a town of the race ("started", invention byte +0x3C, 1.11), sorted */
   started: number[];
@@ -228,6 +231,11 @@ export class Ai {
   private invent(ps: AiPlayer, t: Town, i: number): void {
     if (!ps.started.includes(i)) { ps.started.push(i); ps.started.sort((a, b) => a - b); }
     this.w.economy.selectResearch(t, i);
+  }
+
+  /** what loading a game does to research (1.11): every race's cursor is 0 again; nothing is picked */
+  resetCursors(): void {
+    for (const ps of this.players) if (ps) ps.cursor = 0;
   }
 
   /**
@@ -1000,6 +1008,10 @@ export class Ai {
    * from the groups on first use, creation order), no "started" set (taken as: some progress, or
    * selected by a town of the race now), and research was chosen by polling (`labSeen`): a town
    * left waiting for that poll gets its choice now.
+   *
+   * The research cursor is not restored (spec 1.11 "The cursor is not saved"): the original saves
+   * progress and the "started" marks only and builds the invention table anew at a load, so every
+   * race's cursor is 0 afterwards. Nothing is picked here; the next completion scans from 0.
    */
   restore(s: AiSnapshot | undefined, v = 20): void {
     if (!s) { this.players = [null, null, null]; this.towns = []; return; }
@@ -1018,6 +1030,7 @@ export class Ai {
     }
     this.prerequisites = c.prerequisites; this.players = c.players; this.towns = c.towns;
     const eco = this.w.economy;
+    this.resetCursors();
     for (const ps of this.players) {
       if (!ps || ps.started) continue;
       const p = eco.players[ps.race];

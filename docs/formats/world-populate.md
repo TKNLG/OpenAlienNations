@@ -92,6 +92,22 @@ Differences between the users:
 
 On success a search returns the cell it stopped on (wrapped).
 
+**The extra corner cannot win** (C, December 2026, both searches at instruction level: site
+search `0x449d58..0x449d5c`, area search `0x4499ce..0x4499d2`). The stop rule is tested after
+a **passed** test as well: when the ring counter (`h*s`) has reached `R`, the search returns
+"nothing found" even though the cell just tested fits. That corner of the first ring with
+`h*s >= R` is therefore tested (the callback runs) but never returned. The cells that can be
+returned are the centre and the complete rings with `h*s < R`: R = 15 (s=1) rings 1..14; R = 20
+or 25 (s=2) rings 1..9 or 1..12; area search R = 35 (s=2) rings 1..17, R = 10 rings 1..4, R = 50
+rings 1..24, R = 2 with a 1x1 site (s=1) the centre and ring 1.
+
+*Our build (open, found by the December 2026 planner audit):* the computer planner's walk
+follows this rule (`ai-diplomacy-trade.md` 1.5). `src/world/populate.ts` (`search`),
+`src/world/island-populate.ts` and `Naval.siteSearch` (computer founding sites, unloading,
+the farmer's planting cell) still return that corner when it fits. Changing the populate
+searches changes generated worlds, which saves rebuild from the seed, so it needs a versioned
+switch.
+
 ### 2.4 Site tests (C)
 
 Both tests use a **square/rectangle whose maximum corner is the tested cell `(x, y)`**: the

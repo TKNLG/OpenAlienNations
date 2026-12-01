@@ -341,6 +341,8 @@ test('world: snapshot round trip, v4 migration, determinism', { skip }, () => {
   assert.ok(SNAPSHOT_VERSION >= 5);   // 6: door counters and enter sequences (units-and-jobs.md 4.10)
   const fresh = (w: World) => ({ ...w.terrain, height: w.terrain.height.slice(), cls: w.terrain.cls.slice(), tile: w.terrain.tile.slice() });
   const c = World.restore(fresh(a), snap, a.rules, a.weapons);
+  // a load leaves the computer players' research cursors at 0 (ai-diplomacy-trade.md 1.11)
+  a.ai.resetCursors();
   assert.equal(c.hash(), a.hash(), 'restored territory hashes the same');
   assert.deepEqual(c.territory.owner, a.territory.owner);
   for (let i = 0; i < 300; i++) { a.step(); c.step(); }

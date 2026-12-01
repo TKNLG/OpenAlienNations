@@ -119,8 +119,19 @@ export class Territory {
    * (X, Y) is the anchor cell (maximum corner of the footprint).
    */
   inTown(town: number, X: number, Y: number, sizeX: number, sizeY: number): boolean {
-    const x = (X + 1) >> 1, y = (Y + 1) >> 1;
-    const a = (sizeY + 2) >> 1, b = (sizeX + 2) >> 1;
+    return this.ownsCorners(town, X + 1, Y + 1, sizeX + 2, sizeY + 2);
+  }
+
+  /**
+   * The territory step of the area scan (units-and-jobs.md 6.1 "the area scan as a routine",
+   * `0044e610`): for the rectangle of w x h cells whose maximum corner is the cell (px, py), the
+   * blocks (px div 2, py div 2), (px div 2 - w div 2, py div 2), (px div 2, py div 2 - h div 2)
+   * and (px div 2 - w div 2, py div 2 - h div 2), wrapped, must all be `town`'s. The player's
+   * click passes the cursor cell + 1 and the record size + 2 (`inTown`); the computer planner
+   * passes its candidate cell and the padded size as they are (ai-diplomacy-trade.md 1.5 step 5).
+   */
+  ownsCorners(town: number, px: number, py: number, w: number, h: number): boolean {
+    const x = px >> 1, y = py >> 1, b = w >> 1, a = h >> 1;
     const o = this.owner;
     return o[this.block(x, y)] === town && o[this.block(x - b, y)] === town &&
       o[this.block(x, y - a)] === town && o[this.block(x - b, y - a)] === town;

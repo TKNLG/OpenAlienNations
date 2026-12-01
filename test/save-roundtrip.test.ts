@@ -96,6 +96,9 @@ test('savegame: a busy mid-game world survives structured clone (IndexedDB) and 
   const viaClone = structuredClone(save);
   const viaJson = JSON.parse(JSON.stringify(structuredClone(save))) as SaveGame;
   assert.deepEqual(viaJson, viaClone, 'JSON keeps everything structured clone keeps');
+  // the one thing a load does not bring back: the computer players' research cursors are 0
+  // afterwards, as in the original (ai-diplomacy-trade.md 1.11); compare from that state
+  w.ai.resetCursors();
   const h = w.hash();
   const a = restore(w, viaClone.snapshot), b = restore(w, viaJson.snapshot);
   assert.equal(a.hash(), h, 'restored from the structured clone');

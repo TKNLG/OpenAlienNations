@@ -148,6 +148,10 @@ test('determinism: same run twice, and snapshot/restore mid-run', { skip }, () =
   const c = World.restore({ ...t, height: t.height.slice(), cls: t.cls.slice(), tile: t.tile.slice() }, snap, a.w.rules, a.w.weapons);
   const cai = attach(c, null, false);
   if (!(c as unknown as { ai?: Ai }).ai) cai.restore(aiSnap);
+  // a load leaves every research cursor at 0, as the original does (ai-diplomacy-trade.md 1.11
+  // "The cursor is not saved"): the running game is compared from that same state
+  assert.ok(cai.players.every(p => !p || p.cursor === 0), 'cursors are 0 after the load');
+  a.ai.resetCursors();
   assert.equal(fullHash(c, cai), fullHash(a.w, a.ai), 'restored state hashes the same');
   for (let i = 0; i < 3000; i++) { a.w.step(); c.step(); }
   assert.equal(fullHash(c, cai), fullHash(a.w, a.ai), 'continues identically');

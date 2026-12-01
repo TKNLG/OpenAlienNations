@@ -1604,6 +1604,25 @@ What a building entry stands for is held in the building itself:
 - the needed-goods list (+0xC4): one entry per unit still to be brought;
 - the output list (+0xD0): one entry per produced unit to be collected.
 
+**No limit and no counting (C, by exhaustion, December 2026).** A list is a plain chain of
+entries. `00459c40` appends without any test (it only creates the dispatcher job when the town
+has none), and nothing in the executable compares the number of entries, or the number of needed
+goods of a building, with anything:
+
+- every caller of `00459c40`: `00474b70` (three branches: training goods to list 0 at `0x474ee5`,
+  construction goods to list 1 at `0x474d56`, production inputs to list 2 at `0x474cfe`),
+  `00476380` (`0x47656c`, list 2), `00476630` (`0x4766ac`, list 2), `00475990` (`0x475a71`,
+  list 1), `0047c160` (`0x47c1ff`, `0x47c239`, list 1), `0047c400` (`0x47c4fd`, list 1),
+  `0047ead0` (`0x47ebf7`, list 3), `0045f5a0` (`0x45f896`, list 3). None of them looks at what is
+  already filed;
+- every reader of a building's needed count (+0xCC): the dispatcher and the transport constructor
+  (only "is it 0?"), the resume of a paused site (6.8), the player's delivery order (3.2), the
+  constructor and save / load. The output count (+0xD8) is read the same way. The dispatcher's own
+  list counts are read by the dispatcher (does any request remain?) and by the pause of a site.
+
+How many requests of a building are open is therefore decided only by the jobs that file them.
+For a producing building that number has no upper bound (8.2).
+
 ### 5.2 Dispatcher, part A: worker requests (C, `0046fa10`)
 
 For each worker request, in this order (C, re-checked for batch 7):
@@ -1720,6 +1739,30 @@ Nature entry (list 3):
 
 The dispatcher returns 20 while any request (of either kind) remains. Otherwise it returns 0 and
 ends. **Requests are matched every 20 ticks.**
+
+**Goods that are short, and who comes first (C, instruction level `0x46ff03`..`0x470099`,
+`0x4700a2`..`0x4700d8`, `0x470250`..`0x47028a`; re-read December 2026).**
+
+- The stock test is "town stock of the good is not 0", made for the building's needed goods in
+  the order of its needed list. An entry whose needed goods are all at 0 and that has no output
+  waiting **stays where it is**: same list, same place, no porter sent, nothing filed or moved. It
+  is looked at again at every pass that still has a free porter when the walk reaches it. (A
+  computer town gets no advisor line; the test is the player's computer flag at `0x470034`.)
+- The town stock is lowered when a porter **picks up** (5.5), not when he is sent. As long as one
+  unit lies in the store, every entry reached in that pass that needs the good gets a porter,
+  until the free porters run out. Several porters therefore walk for the same unit; the first to
+  enter the store takes it, the others end their transport there empty-handed, and their needs
+  are filed again in list 1 (5.5).
+- **Nothing is reserved.** No rule keeps stock back for construction, for training or for the
+  build-menu test of a computer town's planner, which reads the town stock at that moment
+  (`ai-diplomacy-trade.md` 1.5). The only precedence is the order of the walk: all four lists are
+  walked in every pass, and with the 8 : 4 : 2 : 1 rule for the starting list, list 1 is walked
+  before list 2 in 13 of 15 passes (all but the two that start with list 2). Production inputs
+  that were filed again after an early end are in list 1 themselves (5.5), behind whatever was
+  filed there before them.
+- An output trip has **no room test**: the porter is sent to collect the product even when the
+  town store is full for that good (the door test of the store then says "stores full" and lets
+  him in, and the drop is clamped: `economy.md` 7).
 
 *Our build (batch 7, November 2026):* the free-porter list is town state (`Town.freePorters`,
 porter ids, saved since snapshot version 19); `logistics.ts` `runDispatcher`, `dispatchBuilding`,
@@ -1866,7 +1909,13 @@ building refuses entry. In every case the destructor runs:
 
    This happens **whether or not the porter had already picked the good up**: the requester gets
    its need back in both cases. The re-filed request always goes to list 1, even for production
-   inputs (list 2) and training materials (list 0) (quirk).
+   inputs (list 2) and training materials (list 0) (quirk; confirmed at instruction level,
+   `0x47c199`..`0x47c239`: the list argument is the constant 1, the good is inserted before the
+   first entry of its list). The entry is appended at the **end** of list 1, so such a need has
+   left its own list for good and now queues first in, first out with construction materials.
+   The number of open requests does not change: one entry was removed when the porter was sent,
+   one is filed here. A mine or armoury that waits for a good the town does not have therefore
+   ends up with most of its requests in list 1 (C, consequence).
 2. The references to destination, source and requester are released.
 
 The destructor never touches what the unit carries (+0x38/+0x3C):
@@ -2106,9 +2155,10 @@ Cell flags (`00447f20`):
 | bit | meaning |
 |---|---|
 | 0x01 | path flag (bit 0x01 of the cell's flags byte): paved by a foundation (6.6) or a worn path (4.5) |
-| 0x04 | building present |
-| 0x08 | special object id 0xF000..0xF00F |
-| 0x10 | nature object present |
+| 0x02 | a unit: the cell's object index (4.7) belongs to a unit, standing there or stepping onto the cell. Units inside buildings are not on the map |
+| 0x04 | building present: a cell of a building's own footprint, sites and collapsing buildings included; not the levelled ring around it, not the door cell |
+| 0x08 | special object id 0xF000..0xF00F (tested; no code writes such an index, *I: unused*) |
+| 0x10 | nature object present (any record of kind 2: tree, bush, crop, stone, rubble, goods pile, animal alive or dead) |
 | 0x80 | the cell's viewer counter is 0, i.e. not currently visible (`fog-of-war.md` 1.1) |
 | 0x100 | height > 250 |
 | 0x200 | height 130..250 |
@@ -2117,6 +2167,30 @@ Cell flags (`00447f20`):
 
 Slope rule: the ring of cells at distance 2 around the footprint is checked; if the highest and
 lowest heights differ by more than 64, flag 0x40 (too steep) is added.
+
+**The area scan as a routine** (C, `00447cd0`, re-read December 2026 at instruction level,
+`0x447cd0..0x447f16`). It takes a cell P, a size W (x extent) by H (y extent), a town and a
+mask, and works on the rectangle Px - W + 1 .. Px by Py - H + 1 .. Py (P is its maximum corner):
+
+1. the flags of all cells of that rectangle are OR-ed;
+2. flag 0x40 is added when the highest and lowest height among the cells of the one-cell
+   border around the rectangle (Px - W .. Px + 1 by Py - H .. Py + 1, corners included) differ
+   by more than 64;
+3. if the result has a bit of the mask, the scan fails with those bits;
+4. otherwise, with 0x800 in the mask and a town given: the blocks (Px div 2, Py div 2),
+   (Px div 2 - W div 2, Py div 2), (Px div 2, Py div 2 - H div 2) and
+   (Px div 2 - W div 2, Py div 2 - H div 2), wrapped, must all be the town's (`0044e610`), else
+   the scan fails with 0x800; with 0x1000 in the mask the four cells (Px, Py), (Px - H, Py),
+   (Px, Py - W), (Px - H, Py - W) must lie in no territory, else 0x1000 (`economy.md` 11.7).
+
+The callers differ only in what they pass:
+
+| caller | P | W x H |
+|---|---|---|
+| UI preview and click (`0x440C52..0x440C73`) | the cursor cell (the building's maximum corner) **+ 1** in x and y | record size **+ 2** each: the footprint grown by one, with the border at distance 2. This gives the rules of this section and the block formula of `economy.md` 11.7 |
+| simulation (`00451780`) | its own copy of steps 1 to 3 over the same cells (record size + 4, starting at the cursor cell + 2) | no step 4 |
+| computer planner (`0046c1a0` through the site search `00449840`) | the candidate cell Q **as it is**; the building is then created at Q - 1 | record size + 2 + rand() mod 3 each (the padded size), **without a further + 2** (`ai-diplomacy-trade.md` 1.5) |
+| farmer's planting (`0x47ed73..0x47eda0`), world setup | the candidate cell | 1 x 1, or the area searched for (`world-populate.md` 2.4) |
 
 Forbidden masks (`0045f0a0`):
 
@@ -2138,7 +2212,7 @@ The same area scan (`00447cd0`, Gold `0044bdb0`) runs in three places with diffe
 | **UI preview** (ghost colour, every cursor move) | type mask **+ 0x80** | every cell of the footprint grown by one must be **currently in sight** (viewer counter > 0) | 0x800 corner test (types with 0x800 in their mask), 0x1000 for the town hall | mask set once at placement start: `0x441E4B` call, `or al,0x80` at `0x441E57` (Gold `0x445ED7`); test `00441e80` call at `0x441F4B` (Gold `00445f00`, call at `0x445FCB`) |
 | **UI click** (the only sender of the build command 0x17 and of the found-town command 0x13) | the same stored mask (+0x80) | same | same | `004404a0`: `call 0x447cd0` at `0x440C73`, any non-zero result jumps over the command (`jne 0x440E25`); Gold `00444520`: `call 0x44bdb0` at `0x444CF7`, `jne 0x444EA9` |
 | **simulation** (command execution, also on every network peer) | type mask, **no 0x80** | **none** | **none** | `0x45196F`..`0x451984`: per-cell flags OR-ed, then `test` with the `0045f0a0` mask; Gold `0x4573FD`..`0x45740E` |
-| **computer player** site search | type mask + 0x100 (not mine / outposts), no 0x80 | none (computer players are omniscient) | 0x800 / 0x1000 as for the UI | `0046c39c`, `0046c4b6`; `ai-diplomacy-trade.md` 1.5 |
+| **computer player** site search | type mask + 0x100 (not mine / outposts), no 0x80 | none (computer players are omniscient) | 0x800 with the padded rectangle: blocks Q div 2 and Q div 2 - padded size div 2 on each axis (Q = the building's maximum corner + 1); the planner never places a town hall, so 0x1000 does not occur | `0046c39c`, `0046c4b6`; `ai-diplomacy-trade.md` 1.5 |
 
 Consequences:
 
@@ -2213,7 +2287,10 @@ type 40 (not original).
 town hall, used for both its ghost and its click; the sight test reads the vision layer even under
 MAGICEYE), simulation tests `Logistics.canPlaceSite` and `Logistics.canFound(..., false)` (no fog,
 no territory), territory in `Logistics.canPlace`; tests in `test/placement.test.ts` and
-`test/founding.test.ts`. The player report "mine, harbour and shipyard can be placed on
+`test/founding.test.ts`. The computer planner has its own test and walk since December 2026
+(`siteFits`, `siteCells` in `src/engine/ai-town.ts`, `Territory.ownsCorners` for the blocks of the
+routine form above, `Logistics.placeSite` for the creation without a second test; tests in
+`test/ai-sites.test.ts`). The player report "mine, harbour and shipyard can be placed on
 explored but fogged ground" does not match the code above; the remembered freedom is the
 territory exemption (plus ships and active mines giving sight).
 
@@ -2878,16 +2955,20 @@ job still holds a reference to it, so its last cell is known):
 
 | phase | action |
 |---|---|
-| 0 | approach (`00476930`): the trip counter (+0x34) is reset to 0. Living animal: attack job 0x08 (phase 7). Otherwise go to the object (0x07, phase 1). A unit that is carrying something in phase 0 ends the job |
-| 1 | the go-to has ended (whether or not the walk succeeded; the go-to does not report failure). **Usable test** first: the target must still have unreserved amount (7.1.1). If it has none: with auto-continue run the next-object search from the target's cell; if one is found, switch to it and go to phase 0 (1 tick); otherwise (or without auto-continue) the job ends. If usable and the unit is within 1 cell of the target on both axes: phase 6 (1 tick). Otherwise walk to the first free cell of the spiral around the target (4.8) and stay in phase 1, so this test repeats after **every** walk, **without any limit** |
-| 6 | turn to face the target. A standing tree (+0x4E) gets the work animation and 100 ticks (felling), then phase 5 |
-| 5 | standing tree: clear +0x4E, play the tree's fall animation, 25 ticks, phase 5 again. **Hunter (17)**: take min(4, unreserved) at once, then carry. **Others**: work animation, amount = 1, reserved +1, **100 ticks**, phase 2 |
-| 2 | the work ends: unreserve; remaining −= amount; the unit carries the good. Its base action becomes carry (4). The object's display is updated (it may disappear, 7.5). Then a transport to the nearest store (5.6), phase 3 |
-| 3 | delivery done. If still loaded (store full or missing): trips + 1, try again after min(5 × trips, 25) + 2 ticks, or wait 100 ticks if no store exists. If empty and the target still exists: back to phase 0, **even when the target has no unreserved amount left** (the usable test only comes on arrival, phase 1). If the target is gone: end |
+| 0 | approach (`00476930`): the trip counter (+0x34) is reset to 0. Living animal: attack job 0x08 (phase 7). Otherwise go to the object (0x07, phase 1). The approach only creates the child and returns 1; the child's first run is the next run. A unit that is carrying something in phase 0 ends the job |
+| 1 | the go-to has ended (whether or not the walk succeeded; the go-to does not report failure; it has turned the unit toward the object, 4.2), and this test is made in the same run. **Usable test** first: the target must still have unreserved amount (7.1.1). If it has none: with auto-continue run the next-object search from the target's cell; if one is found, switch to it and go to phase 0 (1 tick); otherwise (or without auto-continue) the job ends. If usable and the unit is within 1 cell of the target on both axes: phase 6 (1 tick). Otherwise walk to the first free cell of the spiral around the target (4.8) and stay in phase 1, so this test repeats after **every** walk, **without any limit** |
+| 6 | turn to face the target (its own run, 1 tick after the phase-1 test; a turn still to make costs its ticks here). Then phase 5: after 1 tick, or, for a **standing tree** (+0x4E), with the work animation after 100 ticks (felling) |
+| 5 | tree **still standing**: clear +0x4E, play the tree's fall animation, 25 ticks, phase 5 again. A tree that another worker felled during this worker's 100 felling ticks is no longer standing: this worker goes on at once, without the 25 ticks (`0x4771d2`). **Hunter (17)**: take min(4, unreserved) at once, then carry. **Others**: work animation, amount = 1, reserved +1, **100 ticks**, phase 2 |
+| 2 | the work ends: unreserve; remaining −= amount; the unit carries the good. Its base action becomes carry (4). The object's display is updated (it may disappear, 7.5). Then the nearest store to the unit's cell is chosen (4.3) and a transport to it is created (5.6), phase 3; the job returns **min(5 × trips, 25) + 2**, so the delivery's go-to has its first run 2 ticks after the work ended (`0x4771a2`..`0x4771c2`). No store at all: the phase stays 2 and the job returns 100 (the next run finds nothing left to settle and looks for a store again; the trip counter does not change) |
+| 3 | delivery done. If still loaded (the store died or refused; a full store never refuses, it clamps): trips + 1, the nearest store is chosen again and a new transport created, first run after min(5 × trips, 25) + 2 ticks; no store: phase 2, 100 ticks. If empty and the target still exists: the phase-0 approach **in this same run**, **even when the target has no unreserved amount left** (the usable test only comes on arrival, phase 1). If the target is gone: end |
 | 7 | the attack is over: run the phase-0 approach again. Killed (+0x4C cleared): approach the carcass with 0x07 (phase 1). Still alive (chase given up): a new attack (7.3.4) |
 
-**Yield per trip: 1 unit** (hunters up to 4). One unit takes 100 ticks of work, plus the walk
-to the store and back (C).
+**Yield per trip: 1 unit** (hunters up to 4; C at instruction level: the amount is the constant 1
+at `0x477564`, the 100 ticks at `0x4772e5`, the hunter test "unit type 17" at `0x4772f6`). One
+unit takes 100 ticks of work, plus the walk to the store and back; the exact cycle is in 7.1.2. A
+tree holds 4 or 6 units (7.2), so it is felled once (100 + 25 ticks for the worker who fells it)
+per 4 or 6 trips. A delivery to a store that is full for the good is not refused: the unit goes
+in, the stock is clamped (`0046e820`) and the load is lost; the gatherer goes back to work.
 
 #### 7.1.1 Moving on to the next object (`00462630`, `004635c0`) (C)
 
@@ -2978,6 +3059,74 @@ several gatherers on one object this happened within a few hundred ticks. Rules 
    as the original; saves in that state continue at their next plan. What remains is original:
    a cell with no free neighbour at all (all eight blocked) can never be reached, and a gatherer
    sent there keeps retrying (rule 2); seen with computer woodcutters on a tree deep in a forest.
+
+#### 7.1.2 One trip, tick by tick (C for the runs and their delays: `00476a70`, `00476930`, `0047bee0`, `0047c2b0`, `0047ac90`, `00460ed0`, `00460be0`; the tick R is derived from the scheduler rules of 1.1, I)
+
+The harvest job is the unit's top-level job; the transport, the go-to, the walk and the enter job
+are children run inside its slot (1.2). The ledger below is for a gatherer that is not a hunter
+(woodcutter on a felled tree, stonemason, porter on a bush), with a store, nobody ahead at the
+door and no blocked step. k and k' are the turn ticks of 4.6 (0 when the unit already faces the
+target or is 45° off).
+
+| tick | what runs |
+|---|---|
+| T | phase 2: the 100 work ticks are over. Goods taken, the object lowered, the nearest store chosen, the transport child created. Returns 2 (7.1) |
+| T + 2 | the transport's go-to, first run: goal cell at the store's entrance (4.8), walk child created. Returns 1 |
+| T + 3 | the walk's first run: plan, returns 3 (4.1) |
+| T + 6 | first turn or step; then one run per step, at the step delays of 4.1 |
+| E | the run in which the walk ends; the go-to returns 1 |
+| E + 1 .. E + 1 + k | the go-to turns the unit toward the store's anchor cell; then the enter job is created, 1 tick |
+| E + 2 + k | door request (4.4); admitted as head of the queue: returns 5 (not the head: asks again every 10 ticks) |
+| X = E + 7 + k | **entered** (`00460ed0`): the unit's top job, the harvest, is blocked for 10 ticks; the load is dropped into the town stock (clamped); the unit is ejected (leave job, first run X + 10). Still in this run the transport ends and the harvest job, in phase 3 with empty hands, makes the **phase-0 approach at once**: trip counter 0, the go-to child for the way back to the object is created. It returns 1 but, being blocked, is only polled every 10 ticks (1.1) |
+| X + 10 | leave job run 1: the door opens. The harvest job is polled and skipped |
+| P = X + 20 | leave job run 2: the unit is put on the entrance cell (4.10; X + 25, + 30 or + 35 when the cell is taken). The leave job ends, the harvest job becomes current and is unblocked |
+| R | the harvest job's next 10-tick poll at or after P (derived, I: see below): **R = P** when P is X + 20 or X + 30 (the leave job runs first in that slot, the harvest job after it in the same tick), R = P + 5 when P is X + 25 or X + 35. This is the approach go-to's first run: goal cell beside the object (4.8), walk child created. Returns 1 |
+| R + 1 | the walk's first run: plan, returns 3 |
+| R + 4 | first turn or step |
+| E' | the walk ends; the go-to returns 1 |
+| E' + 1 .. E' + 1 + k' | the go-to turns the unit toward the object and succeeds; in that same run phase 1: usable test, within one cell: phase 6, returns 1 |
+| E' + 2 + k' | phase 6: nothing left to turn; returns 1 (a standing tree: work animation, returns 100, then the fall, 7.1) |
+| E' + 3 + k' | phase 5: 1 unit reserved, work animation, returns 100 |
+| T' = E' + 103 + k' | phase 2 again |
+
+Why the harvest job is polled at X + 10, X + 20, ...: the "unit entered" step sets the block
+counter of the unit's top job to 10 for every unit that enters with a job (except unit type 12;
+C, `0x460f00`..`0x460f0e`); a blocked job is not run but put back after its block counter (1.1),
+and the eject leaves a counter that is already set alone (it would otherwise set 5; C,
+`0x460c8e`..`0x460c9c`). Which of the two jobs runs first when they share a slot is **derived
+(I)** from the scheduler rules of 1.1, not read from a capture: the leave job is inserted into the
+wheel during the harvest job's run at X and the harvest job after that run, so in a shared slot
+the leave job is taken first only from X + 20 on (the wheel takes a slot's jobs from the back and
+each job re-inserts itself when it has run). 4.10 leaves this phase open ("not traced").
+
+So one trip costs the two walks plus **140 + k + k' ticks** when the unit comes out at X + 20
+(100 of them work), 150 when it comes out at X + 25 or X + 30, and 160 at X + 35. A go-to that is not the first
+of a harvest job has the same shape: a new job (a player order, the dispatcher, a computer town's
+gathering order) or a switch to the next object first makes the phase-0 approach in one run
+(returns 1), then the go-to's first run, then the plan, so the first step comes 5 ticks after the
+approach (plus turn ticks).
+
+A walk to a spiral cell (phase 1, not within one cell) is a plain walk child of the harvest job,
+without a go-to: when it ends, phase 1 is tested in that same run, and the turn toward the object
+is made in phase 6.
+
+*Our build (December 2026):* `logistics.ts` `harvestStep` follows this ledger. Three phases were
+added to our own phase numbers (`HVP`): the delivery exists and its go-to runs next
+(`DeliverGo`), the approach is made and the go-to to the object runs next (`GoTo`), and the
+original's phase 6 (`Face`). The store is chosen in the run in which the work ends or a delivery
+failed, and the approach is made in the run in which the unit entered the store. Before that,
+ours started the delivery walk in the run in which the work ended (2 ticks early, 1 for a
+hunter), merged phase 1 and phase 6 (1 tick early), made the approach one run after the poll
+outside (1 tick late; 1 tick early at a job's start and at a switch of object), always waited the
+25 fall ticks after a felling, also for a tree another woodcutter had felled meanwhile, and with
+no store at all counted a failed trip every 100 ticks. Measured in a controlled run (one
+woodcutter, tree 6 cells from the door, walks of 98 ticks, k = 2, k' = 1): 239 ticks per trip
+before, 241 now, the ledger's value. On a play-tester's save (three woodcutters, 16 to 20 cells)
+the wood brought in 6,000 ticks is unchanged (35). Our children are still not separate scheduler
+jobs: the walk is the world's motion pass, polled by the harvest job, so a walk to a spiral cell
+is tested one tick after it ended and the turn of phase 6 starts in that run, which gives the
+same tick for the work. Saves made before go on: their "delivered, outside" state and a delivery
+without a chosen store are still understood. Tests: `test/supply.test.ts`.
 
 ### 7.2 Who gathers what, and how it starts
 
@@ -3217,8 +3366,9 @@ attack. Status texts T267 / T279 / T268 / T263 (7.3.6) are in `hud-pages.ts jobT
 4. The new attack after a given-up chase is started on the next tick (delay 1). For an animal that
    cannot be reached at all this re-plans about every other tick, as in the original's code
    reading (no guard).
-5. In the no-store case the meat is taken in our phase 2 (where the carcass is lowered) and the
-   harvest ends there; the observable result is that of 7.3.4 step 7.
+5. In the no-store case the meat is taken and the harvest ends in the phase-5 run, as in 7.3.4
+   step 7 (since December 2026 our hunter branch settles in the same run and creates the delivery
+   there, 7.1.2; before, the carcass was lowered one run later).
 6. Computer players' hunters still use their own harvest with auto-continue
    (`ai-town.ts`); only the player order and map orders create 0x2B.
 
@@ -3633,7 +3783,10 @@ the building is active.
    - message (0x40,5);
    - **a new order for the same product** is queued. Production is continuous.
 4. Timing: **300 ticks per unit** after the inputs are complete, plus at least one 30-tick
-   check. Progress shown = (10 − counter) × 10 % (`004767d0`).
+   check: the run that finds the inputs consumes them, the tenth run after it delivers and queues
+   the next order, and the run after that can start it. A building that always has its inputs
+   makes one unit per **330 ticks** (a mine uses 2 wood per 330 ticks). Progress shown =
+   (10 − counter) × 10 % (`004767d0`).
 
 | building | operator | inputs per unit | output |
 |---|---|---|---|
@@ -3641,26 +3794,84 @@ the building is active.
 | armoury (61) | weaponsmith (25) | 2 wood + 1 iron | 1 weapons |
 | luxury works (44) | type 16 | 2 raw + 1 wood | 1 luxury of the race |
 
-Storage: these buildings have a local capacity of +0x120 = 10 per good. It is checked only:
+**What makes the job wait, and what does not (C, instruction level `0x4763a7`..`0x47642f`,
+re-read December 2026).** A run acts only when all of these hold: the building is alive (else
+the job ends), an order exists (else it ends), the building is active (state 2; else the run
+does nothing and returns 30), and, for an order that has not started, every input amount is in
+the building's stock (else 30). There is no other test in the job or in the delivery
+(`00476630`). The job never looks at:
 
-- when a unit with a load asks to enter (advisor "stores full", entry still allowed);
-- when a porter drops goods at a **source** building.
+- the building's stock of its own product, or the outputs not yet collected;
+- the town's stock of the product, or the room left for it;
+- the building's local capacity (+0x120);
+- requests already filed, or goods on the way.
 
-Deliveries to a destination and the production output are **not clamped**. A local stock can
-exceed 10 (I: no clamp found). Production does not stop while its output waits for collection
-(no check found, I).
+So production never pauses for a full store or for uncollected output. It stops only for missing
+inputs, for a missing operator (8.1) and when the building dies. A deactivated producer keeps
+its job, blocked and re-polled every 10 ticks (`0045ff30`), and its open requests stay in the
+town's lists, where the dispatcher passes over them until the building is active again (5.3).
 
-**Input requests do not count goods on the way (C, `00474b70`, `00476380`).** Every request
-round asks for exactly **need − local stock** units of each input (stock read at that moment;
-in step 2 after that input was consumed), one priority-2 request each. Requests already filed
-and porters already carrying the good are **not** subtracted (the training path, below, does
-count earlier orders; the goods path does not). The second request round (step 2) and the new
-order (step 3) both ask for inputs, so inputs are over-ordered whenever the pre-ordered goods
-have not arrived by the time the product is delivered: e.g. a mine whose 2 wood for the next run
-are still on the way at delivery orders 2 more. The surplus lands in the local stock and reduces
-the following request, so the excess stays within about one run's need, bounded by porter
-availability. *(Our build before November 2026 subtracted the requests in flight and never
-over-ordered.)*
+**Storage (C).** These buildings have a local capacity of +0x120 = 10 per good. It is checked
+only:
+
+- when a unit with a load asks to enter (advisor "stores full", entry still allowed, `00460a10`);
+- when a porter drops goods at a **source** building (`0047c400`).
+
+Deliveries to a destination add everything carried to the local stock without a test
+(`0047c400`), and the delivery of a product adds 1 without a test (`00476630`): a local stock
+**can exceed 10** (C).
+
+**A full town store (C; `00476630`, `0046fa10`, `0047c400`, `00460a10`, `0046e820`).** The
+finished unit always goes into the building's own stock, with one output entry and one list-2
+pickup request. The dispatcher sends a porter for it without looking at the room in the store
+(5.3). He takes the unit, the store's door test says "stores full" (mentor#17, human players
+only) and lets him in, and the drop is clamped to the capacity: **the unit is lost**. The inputs
+were used all the same and the next order is already queued. A mine in a town whose iron stock
+is at capacity therefore keeps turning 2 wood into nothing every 330 ticks, for as long as wood
+arrives.
+
+**Input requests do not count goods on the way (C, `00474b70` `0x474c9d`..`0x474d04`,
+`00476380` `0x47650f`..`0x476572`, `00476630` `0x4767b0`; Gold `0047fe40` the same).** Requests
+for inputs are filed at exactly three moments, each time **need − local stock** units of each
+input good (the building's stock at that moment; goods 0..5 of the product's record are looked
+at), one needed entry and one list-2 request per unit:
+
+| moment | stock read |
+|---|---|
+| activation: the first order (`0045fa40`, `00474b70`) | as it is (0 in a new building) |
+| a run starts (step 2) | after that input was consumed |
+| the product is delivered: the new order (step 3, `00474b70`) | as it is |
+
+Requests already filed and porters already carrying the good are **not** subtracted (the
+training path, section 9, does count earlier orders; the goods path does not).
+
+- **Inputs arrive in time** (the usual case in a town with stock): the 2 wood requested when a
+  run starts arrive during its 300 ticks, the new order finds them in stock and files nothing.
+  One run's need is in flight, never more.
+- **Inputs arrive late**: whatever has not arrived when the product is delivered is requested a
+  second time by the new order. Per run the building then files need + (need − arrivals during
+  its 300 production ticks) and uses need. **The number of open requests of a building whose
+  inputs arrive more slowly than it could use them grows without bound**: by up to one run's need
+  per run (2 for a mine), about 1 per run when the good trickles in. Nothing counts or limits
+  them (5.1 "No limit and no counting"). *(This paragraph said until December 2026 that the
+  excess "stays within about one run's need". That holds only for a delay that ends; it was not
+  derived for a lasting shortage.)*
+- **When the good is available again**, the whole backlog is delivered, because every open entry
+  is served (5.3) and deliveries are not clamped: the building's stock rises far above one run's
+  need and above 10, and its new requests stay at 0 until the surplus is used up.
+- A producer that is short of an input takes **every unit of that good that reaches the town
+  store** at the dispatcher's next pass (nothing is reserved, 5.3). While its backlog lasts, a
+  unit of the good is in the town stock only from its arrival until a porter has walked to the
+  store and picked it up, whatever else wants the good. (Measured in our build on a play-tester's
+  save, a computer town with two mines and three woodcutters: wood stock 0 in 82 % of the ticks,
+  1 in 16 %, 2 in 2 %, never 3.)
+
+*Our build:* `logistics.ts` `activate`, `orderInputs`, `runProduction`, as above since November
+2026 (before that it subtracted the requests in flight and never over-ordered). Re-checked
+against the executable in December 2026: no difference found, nothing changed. Tests:
+`test/economy-fidelity.test.ts` (one request round), `test/supply.test.ts` (the growing backlog,
+no pause for a full store, the lost unit, re-filed inputs in list 1, several porters for one
+unit).
 
 ### 8.3 Operator / visit job (0x22, `00478cb0`) (C)
 

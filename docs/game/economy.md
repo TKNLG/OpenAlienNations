@@ -553,6 +553,18 @@ settlement, and the accumulator only grows in a research step that actually happ
   changes.
 - The money counter (side-panel 3.6) shows the treasury only; research appears there only
   through the settlement's net.
+- **Town or laboratory lost** (C, `00459400`, `0045ff30`, `0045a650`): destroying a town cancels
+  its research job together with its other jobs; the invention keeps its progress and its "in
+  progress" mark. Destroying or deactivating the laboratory changes neither the project nor the
+  mark: the research job goes on running every 30 ticks and makes no step while the town's
+  laboratory list is empty or its first entry is not active.
+- **Saving and loading** (C, `00410650`, `004106d0`, `0045bb00`, `0045e4b0`): the nation's
+  invention table is saved as two values per invention, the progress and the "in progress"
+  mark; the town saves its project (+0x58) and its research job. The table's list position (the
+  cursor that the research panel's listing and the computer players' choice advance,
+  `ai-diplomacy-trade.md` 1.11) is not saved: the table object is built anew at every load,
+  with the position at 0. *Our build: the same for the computer players' cursor since December
+  2026 (it is 0 after a load); the human panel keeps no such position.*
 
 #### 4.4.2 Inventions researched at the start (C, Gold `00413270`, `00413730`, `00463830`)
 
@@ -1301,7 +1313,7 @@ stones (109 blocks).
 | simulation re-check of a placement command | **none**: the simulation does not test territory (`00451780`, `004509d0`). Only the UI and the AI enforce it | |
 | current-town switch in placement mode | while a building (or a town hall) is being placed, if the cursor cell lies in a territory of the **local player's race** that is not the current town, the UI sends "set current town" (command (0x0D,5)) for that town and selects it in the town list. So placing a building inside another own town's area switches the build target to that town | `00441e80` |
 | minimap "town areas" layer | each minimap pixel in sight is tinted with the race colour of the territory its cell lies in (`ui/side-panel.md` 6.2) | `0044d230` |
-| AI | site and building searches use the 0x800/0x1000 tests with the AI town as current town; outposts are wanted while 4 × count < (buildings + sites) × 20 + 40; founding sites must stay clear of all territories; a unit that steps into, or is created in, a computer town's territory of another race is recorded as an intruder; army tactics test target positions against a town's territory *(I: details in the AI spec)* | `0046b490`, `00467e10`, `004621c0`, `00463d00`, `00466020`, `00466e20`; `ai-diplomacy-trade.md` |
+| AI | site and building searches use the 0x800/0x1000 tests with the AI town as current town (the planner hands the scan its candidate cell Q and the padded size as they are, so its blocks are Q div 2 and Q div 2 - padded size div 2 on each axis, not the click form of the first row applied to the padded size: `ai-diplomacy-trade.md` 1.5 step 5); outposts are wanted while 4 × count < (buildings + sites) × 20 + 40; founding sites must stay clear of all territories; a unit that steps into, or is created in, a computer town's territory of another race is recorded as an intruder; army tactics test target positions against a town's territory *(I: details in the AI spec)* | `0046b490`, `00467e10`, `004621c0`, `00463d00`, `00466020`, `00466e20`; `ai-diplomacy-trade.md` |
 
 Nothing else reads it: territory does not affect movement, combat (apart from the AI alert),
 tax, happiness or storage.
@@ -1323,8 +1335,9 @@ like to every other building (`units-and-jobs.md` 6.1.1, `fog-of-war.md` 6).
 ### 11.9 Differences to our current implementation (for the implementer)
 
 Implemented in `src/engine/territory.ts` (state, add, remove, lookups; part of `World`, its
-snapshot from version 5 and its hash), `src/engine/logistics.ts` (`canPlace` = the UI/AI test
-with the 0x800 corner rule, `canPlaceSite` = the simulation's test without territory, `canFound`
+snapshot from version 5 and its hash), `src/engine/logistics.ts` (`canPlace` = the UI test
+with the 0x800 corner rule; the computer planner uses `Territory.ownsCorners` with its padded
+rectangle, `canPlaceSite` = the simulation's test without territory, `canFound`
 with the 0x1000 rule), the AI (`ai.ts`, `ai-town.ts`), `src/client/border-stones.ts` and
 `src/client/minimap.ts`. What still differs from the original:
 
