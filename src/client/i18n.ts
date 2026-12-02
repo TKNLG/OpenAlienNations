@@ -59,7 +59,8 @@ const TEXTS: Record<string, [string, string]> = {
 
   // edition screen and the edition names (edition.ts editionName, frontend/app.ts)
   'Klassisch': ['Classic', 'Classique'],
-  'Erweiterte Edition': ['Enhanced Edition', 'Édition améliorée'],
+  // the edition's name is "Enhanced Edition" in every language (maintainer's choice, like the menu picture)
+  'Enhanced Edition': ['Enhanced Edition', 'Enhanced Edition'],
   'Wähle die Edition': ['Choose the edition', "Choisis l'édition"],
   'zuletzt gewählt': ['last chosen', 'dernier choix'],
   'Der Spielstand gehört zur Edition „{0}“ und erscheint nur dort.': ['This save belongs to the edition “{0}” and is listed only there.', "Cette partie appartient à l'édition « {0} » et n'apparaît que là."],

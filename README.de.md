@@ -58,9 +58,9 @@ Wähle den Ordner, der `Data` und `Bin` enthält; mit `--setup` wählst du neu. 
 Mehr in [docs/server.md](docs/server.md#multiplayer-hosting) (englisch).
 </details>
 
-## Klassisch und Erweiterte Edition
+## Klassisch und Enhanced Edition
 
-Der erste Bildschirm fragt nach der Edition. **Klassisch** ist der originalgetreue Nachbau des Spiels, mit allen Eigenheiten. Die **Erweiterte Edition** behebt Schwächen und stimmt das Spiel neu ab: ein klügerer Computergegner, der weiter wächst (Außenposten, Lagerhäuser, neue Städte), erst aufrüstet und dann angreift, immer eine Verteidigung hält, kleine Störtrupps schickt und seine Diplomatie ändert; Friedenszeit, Kartentypen mit großen Seen oder Meeren (Schiffe mit der Gold Edition), Auswahl von bis zu 100 Einheiten, mehr Nahrung aus Farmen und die optionalen Komfortfunktionen unten. Einzelheiten (englisch): [docs/game/enhanced-edition.md](docs/game/enhanced-edition.md). Spielstände, Kampagnenfortschritt und Mehrspieler-Sitzungen werden für jede Edition getrennt geführt, und **Spiel verlassen** im Hauptmenü führt zu diesem Bildschirm zurück.
+Der erste Bildschirm fragt nach der Edition. **Klassisch** ist der originalgetreue Nachbau des Spiels, mit allen Eigenheiten. Die **Enhanced Edition** behebt Schwächen und stimmt das Spiel neu ab: ein klügerer Computergegner, der weiter wächst (Außenposten, Lagerhäuser, neue Städte), erst aufrüstet und dann angreift, immer eine Verteidigung hält, kleine Störtrupps schickt und seine Diplomatie ändert; Friedenszeit, Kartentypen mit großen Seen oder Meeren (Schiffe mit der Gold Edition), Auswahl von bis zu 100 Einheiten, mehr Nahrung aus Farmen und die optionalen Komfortfunktionen unten. Einzelheiten (englisch): [docs/game/enhanced-edition.md](docs/game/enhanced-edition.md). Spielstände, Kampagnenfortschritt und Mehrspieler-Sitzungen werden für jede Edition getrennt geführt, und **Spiel verlassen** im Hauptmenü führt zu diesem Bildschirm zurück.
 
 ## Spielstände
 
@@ -68,7 +68,7 @@ Spielstände werden **in deinem Browser** gespeichert, getrennt für jeden Brows
 
 ## Einstellungen im Spiel
 
-Einstellungen → Grafik → **HD-Grafik** schaltet die HD-Oberfläche um (Alle / Teilweise / Aus), in beiden Editionen; in der Erweiterten Edition enthält Einstellungen → **Erweitert** optionale Komfortfunktionen, die es im Original nicht gibt, alle standardmäßig aus.
+Einstellungen → Grafik → **HD-Grafik** schaltet die HD-Oberfläche um (Alle / Teilweise / Aus), in beiden Editionen; in der Enhanced Edition enthält Einstellungen → **Erweitert** optionale Komfortfunktionen, die es im Original nicht gibt, alle standardmäßig aus.
 
 ## Probleme?
 

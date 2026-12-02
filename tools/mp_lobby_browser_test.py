@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 base, out = sys.argv[1:3]
 SECONDS = int(sys.argv[3]) if len(sys.argv) > 3 else 60
 ADDON = 'addon' in sys.argv[4:]
-EDITION = 'Erweiterte Edition' if 'enhanced' in sys.argv[4:] else 'Klassisch'
+EDITION = 'Enhanced Edition' if 'enhanced' in sys.argv[4:] else 'Klassisch'
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 # client coordinates of a front-end widget (topmost interactive widget at that point)

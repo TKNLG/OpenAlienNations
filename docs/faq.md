@@ -60,7 +60,7 @@ of up to 100 units, more food from farms, and the optional comfort settings
 ([enhanced-edition.md](game/enhanced-edition.md)). Each edition has its own
 saves, campaign progress and multiplayer sessions (you only see your edition's), and **Exit
 game** in the main menu leads back to the edition screen. German edition: **Klassisch** /
-**Erweiterte Edition**, **Spiel verlassen**.
+**Enhanced Edition**, **Spiel verlassen**.
 
 ## Which language are the menus in?
 

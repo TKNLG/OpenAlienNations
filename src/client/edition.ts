@@ -10,7 +10,7 @@ import { t, type Lang } from './i18n.ts';
 export type { Edition } from '../engine/world.ts';
 
 /** the names of the two editions: the one place to rename them */
-export function editionName(e: Edition): string { return e === 'enhanced' ? t('Erweiterte Edition') : t('Klassisch'); }
+export function editionName(e: Edition): string { return e === 'enhanced' ? t('Enhanced Edition') : t('Klassisch'); }
 
 let current: Edition = 'classic';
 const listeners = new Set<(e: Edition) => void>();

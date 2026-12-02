@@ -16,7 +16,7 @@ addition, `ui/front-end.md` 3.14):
 
 - **Classic** (German "Klassisch", French "Classique"): the faithful rebuild. Its rules reproduce
   the original 1999 game exactly, quirks included; nothing in this section changes it.
-- **Enhanced Edition** ("Erweiterte Edition", "Édition améliorée"): a fixed and rebalanced
+- **Enhanced Edition** (the same name in every language, maintainer's choice): a fixed and rebalanced
   edition. Its rule changes and its smarter computer player are designed in
   `game/enhanced-edition.md`; until they are built it plays like Classic apart from the comfort
   options below. Built so far (December 2026): peace time (R1, snapshot version 28), 4 food per

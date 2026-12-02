@@ -133,7 +133,7 @@ question as a word-wrapped text block at (250,270)-(575,399) in `dv18pt` brown, 
 
 ```
 start ─► intro video (640x480) ─► MAIN MENU
-         (rebuild: ─► EDITION SCREEN (3.14, ours) ─ Klassisch / Erweiterte Edition ─► MAIN MENU;
+         (rebuild: ─► EDITION SCREEN (3.14, ours) ─ Klassisch / Enhanced Edition ─► MAIN MENU;
                        its Spiel verlassen ─► quit program)
 MAIN MENU
  ├─ Einspielermodus ─► SINGLE-PLAYER MODE
@@ -575,7 +575,7 @@ In-game chat prompts `#201`, `#244`..`#246` (F1..F4) belong to the in-game UI.
 ### 3.14 Edition screen (our addition, not in the original)
 
 The rebuild has two editions (docs/roadmap.md "Enhanced Edition"): **Klassisch** (Classic, the
-faithful rebuild) and the **Erweiterte Edition** (Enhanced Edition). This screen chooses one. It
+faithful rebuild) and the **Enhanced Edition** (so named in every language). This screen chooses one. It
 is shown at every page load once the menu art has loaded, before the main menu, and the main
 menu's `#247 "Spiel verlassen"` returns to it (so the edition can only change between games).
 Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
@@ -584,8 +584,8 @@ Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
 |---|---|---|---|
 | title "Wähle die Edition" (ours) | (230,262)-(565,291) | `dv18pt`, blue, C | - |
 | "Klassisch" (ours) | (230,305)-(565,344) | `dv18pt`, brown / red, C | Classic, then the main menu (3.2) |
-| "Erweiterte Edition" (ours) | (230,360)-(565,399) | same | Enhanced Edition, then the main menu |
-| mark "zuletzt gewählt" (ours) | (230,341)-(565,354) under Klassisch, or (230,396)-(565,409) under Erweiterte Edition | `dv7pts2`, brown, C | - (only when a choice is remembered) |
+| "Enhanced Edition" (ours) | (230,360)-(565,399) | same | Enhanced Edition, then the main menu |
+| mark "zuletzt gewählt" (ours) | (230,341)-(565,354) under Klassisch, or (230,396)-(565,409) under Enhanced Edition | `dv7pts2`, brown, C | - (only when a choice is remembered) |
 | `#247 "Spiel verlassen"` | (300,450)-(500,490) | `dv14pt`, brown / red, C | quit: the original main menu's action (a browser tab can only try to close itself, else a message says so) |
 | version label | (500,580)-(790,595) | `dv7pts2`, white, right / bottom | as in 3.2 |
 
@@ -594,9 +594,10 @@ Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
   always chooses. While this screen is open no edition is chosen: it behaves as Classic (no
   edition art, side-panel.md 10).
 - The edition names come from one place (`editionName` in `src/client/edition.ts`, English
-  "Classic" / "Enhanced Edition", French "Classique" / "Édition améliorée").
+  "Classic" / "Enhanced Edition", French "Classique" / "Enhanced Edition": the Enhanced Edition
+  keeps its English name in every language, like its main-menu picture, side-panel.md 10).
 - **Classic:** every screen looks and behaves as specified on this page.
-- **Enhanced Edition:** the main menu's version label adds " - Erweiterte Edition"; the settings
+- **Enhanced Edition:** the main menu's version label adds " - Enhanced Edition"; the settings
   menu (3.9, from the main menu and from the in-game options menu) has a fifth button
   "Erweitert" at (230,431)-(565,460), `dv14pt` brown / red, with the comfort options
   (docs/roadmap.md); menu pictures may be replaced by edition art (side-panel.md 10); the world
