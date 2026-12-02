@@ -57,6 +57,8 @@ export interface ExpNation {
   land: number; landAt: number;
   /** failed walks of the running mission's founder */
   walkFails: number;
+  /** the tick the nation's last new town was founded (absent: none yet; the founding gap counts from it) */
+  last?: number;
 }
 
 export const newExpNation = (): ExpNation => ({ v: 0, found: 0, start: 0, site: [-1, -1], siteAt: -SITE_EVERY, bad: [], land: -1, landAt: -LAND_EVERY, walkFails: 0 });
@@ -212,11 +214,15 @@ export function researchRescan(plus: AiPlus, t: Town, e: EcoTown): void {
 /**
  * The expansion part of the nation's think (every 150 ticks; replaces the original's founding
  * check 1.12): founders in group 54 without a running mission are released; a new town is wanted
- * while the nation has fewer than 8 towns (and fewer than the UI's 10 entries), the map still has
- * 2,500 free land cells, a founding site exists and the towns are developed (the smallest above 25
- * people, or a town whose wanted buildings found no site three times in a row). Then the largest
- * town wants a founder (C[10] = 1), and a free founder outside the buildings of any town of the
- * nation starts the mission.
+ * while the nation has fewer living towns than the difficulty allows (Leicht 4, Mittel 6, Schwer
+ * 8; never more than 8 or the UI's 10 entries), the difficulty's gap since its last new town has
+ * passed (Leicht 15,000, Mittel 9,000, Schwer 6,000 ticks), the map still has 2,500 free land
+ * cells, a founding site exists and the towns are developed: the smallest above the difficulty's
+ * population (25; Schwer 20), or a town that is really full (its wanted buildings found no site
+ * three times in a row **and** it has room for at most one house; a single building type that
+ * fits nowhere, a harbour or a mine, does not count). Then the largest town wants a founder
+ * (C[10] = 1), and a free founder outside the buildings of any town of the nation starts the
+ * mission.
  */
 export function expansionThink(plus: AiPlus, ps: AiPlayer): boolean {
   const ai = plus.ai, w = ai.w, eco = w.economy, p = eco.players[ps.race];
@@ -233,8 +239,11 @@ export function expansionThink(plus: AiPlus, ps: AiPlayer): boolean {
   if (w.tick - x.landAt >= LAND_EVERY || x.land < 0) { x.land = freeLand(ai); x.landAt = w.tick; }
   let small = towns[0], large = towns[0];
   for (const t of towns) { if (t.population < small.population) small = t; if (t.population > large.population) large = t; }
-  const developed = small.population > levelOf(ai).found || towns.some(t => planOf(plus, t.id).fails >= 3);
-  if (p.towns.length >= Math.min(MAX_PLUS_TOWNS, MAX_TOWNS) || x.land < LAND_PER_TOWN || !developed) return true;
+  const L = levelOf(ai);
+  const full = (t: Town) => { const pl = planOf(plus, t.id); return pl.fails >= 3 && pl.room >= 0 && pl.room <= 1; };
+  const developed = small.population > L.found || towns.some(full);
+  if (towns.length >= L.maxTowns || p.towns.length >= Math.min(MAX_PLUS_TOWNS, MAX_TOWNS) || x.land < LAND_PER_TOWN || !developed) return true;
+  if (x.last !== undefined && w.tick - x.last < L.foundGap) return true;
   if (w.tick - x.siteAt >= SITE_EVERY) {
     x.site = townSite(plus, ps.race) ?? [-1, -1];
     x.siteAt = w.tick;
@@ -393,6 +402,7 @@ export function foundingRun(plus: AiPlus, job: Job): number | undefined {
     if (j && !j.cancelled && j.kind === 0x0e) return 50;
     f.group = Grp.None;
     if (lg.found(f, d[2], d[3], false)) {
+      x.last = w.tick;
       for (const id of eco.players[ps.race]?.towns ?? []) { const s = ai.town(id); if (s) s.C[U.Founder] = 0; }
       x.site = [-1, -1]; x.siteAt = -SITE_EVERY;
       if (x.found === job.id) x.found = 0;

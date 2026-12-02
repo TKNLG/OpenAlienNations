@@ -629,10 +629,13 @@ builders).
   while the town has free archers. (The watchtower scouts belong to the military think, 2.9.)
 - **New towns, as built** (`expansionThink` replaces the original's founding check in the
   nation's think): founders in group 54 without a running mission are released first (also those
-  of older Enhanced saves). A new town is wanted while the nation's town list has fewer than 8
-  (and the UI's 10) entries, the map has at least 2,500 free land cells (land below the
-  mountains in no territory, recounted every 3,000 ticks), the smallest town has more than 25
-  people (Schwer: 20, 2.12) or a town's wanted buildings found no site three times in a row, and a site exists
+  of older Enhanced saves). A new town is wanted while the nation has fewer living towns than its
+  difficulty allows (Leicht 4, Normal 6, Schwer 8; the town list never above 8 or the UI's 10
+  entries), the difficulty's gap since the nation's last new town has passed (Leicht 15,000,
+  Normal 9,000, Schwer 6,000 ticks, 25 / 15 / 10 minutes), the map has at least 2,500 free land
+  cells (land below the mountains in no territory, recounted every 3,000 ticks), the smallest
+  town has more than 25 people (Schwer: 20, 2.12) or a town is really full (its wanted buildings
+  found no site three times in a row **and** it has room for at most one house), and a site exists
   (searched every 1,500 ticks). Then the largest town wants a founder (C[10] = 1, cleared
   elsewhere), and a free founder outside the buildings of any town starts the mission (one at a
   time). Sites: the map's start candidates and points every 8 cells around each own town, in no
@@ -684,6 +687,13 @@ intruders'), and return after the fight.
 **Field army.** Fighters beyond the defence floor gather at a rally point inside the home
 territory (the side facing the chosen target). A main attack starts when:
 
+  *Changed December 2026 after a play test (Gold coast map, Normal):* the Pimmons had 6 towns
+  after 35 minutes with their youngest at 7 people. One town whose wanted building fitted nowhere
+  (84 site failures in a row while it had room for 8 houses) kept the old "found no site three
+  times" escape on for good. Now only a really full town counts, and the gap and the cap above
+  apply; the same fresh game then gives the Pimmons 2 towns at tick 15,000..25,000 and 3 at
+  30,000 (before: 4, 5, 5, 5). On base maps the benchmark hardly moves (three computer players,
+  Normal: 3.8 towns per nation instead of 3.9).
 - the target is a nation at war (relation 0 or 1) chosen by: weakest town power at the target
   town, distance, grudge (who attacked us), profile;
 - the field army's power is at least the personality's superiority (1.2 .. 2.0, default 1.5) x
@@ -951,6 +961,7 @@ clearly stronger. Missions (also Enhanced campaigns) play on Normal.
   | defence factor (`def`) | 100 % (the defence is kept) | the personality's | 110 % |
   | diplomacy tendency (`bias`, tenths) | + 150 (more peaceful) | the personality's | - 150 (more warlike) |
   | founding: the smallest town above (`found`) | 25 | 25 | 20 |
+  | founding: ticks between two new towns (`foundGap`), living towns at most (`maxTowns`) | 15,000, 4 | 9,000, 6 | 6,000, 8 |
   | outposts for size: one per (`perOutpost`) people | 20 | 20 | 15 |
 
   The economy is the same on every level (only Schwer founds and expands for size a little earlier).

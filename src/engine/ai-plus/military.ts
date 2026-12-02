@@ -135,17 +135,19 @@ export interface Level {
   bias: number;
   /** expansion (expansion.ts): a new town when the smallest has more people than this; outposts for size: one per this many people */
   found: number; perOutpost: number;
+  /** founding (expansion.ts): at least this many ticks between two new towns, and at most this many living towns */
+  foundGap: number; maxTowns: number;
 }
 export const DIFFICULTY: readonly Level[] = [
   // 0 Leicht: needs a larger superiority, attacks later and with fewer troops, raids rarely, alone and
   //   later, leans to peace; the defence and the economy as on Normal
-  { sup: 150, supMin: 100, raid: 200, parties: 1, budget: 5, min: 4, firstArmy: 48000, firstRaid: 30000, base: 4, div: 150, def: 100, gold: 0, goldMax: 0, bias: 150, found: 25, perOutpost: 20 },
+  { sup: 150, supMin: 100, raid: 200, parties: 1, budget: 5, min: 4, firstArmy: 48000, firstRaid: 30000, base: 4, div: 150, def: 100, gold: 0, goldMax: 0, bias: 150, found: 25, perOutpost: 20, foundGap: 15000, maxTowns: 4 },
   // 1 Normal: the personalities as they are
-  { sup: 100, supMin: 100, raid: 100, parties: 2, budget: 3, min: 0, firstArmy: 0, firstRaid: 0, base: 0, div: 100, def: 100, gold: 0, goldMax: 0, bias: 0, found: 25, perOutpost: 20 },
+  { sup: 100, supMin: 100, raid: 100, parties: 2, budget: 3, min: 0, firstArmy: 0, firstRaid: 0, base: 0, div: 100, def: 100, gold: 0, goldMax: 0, bias: 0, found: 25, perOutpost: 20, foundGap: 9000, maxTowns: 6 },
   // 2 Schwer: attacks with less superiority and earlier, raids more often within the same loss
   //   budget, trains more offence (and more with the gold it piles up), keeps more defence, leans to
   //   war, founds and expands earlier
-  { sup: 85, supMin: 110, raid: 50, parties: 3, budget: 3, min: -2, firstArmy: 0, firstRaid: 0, base: -2, div: 75, def: 110, gold: 20000, goldMax: 10, bias: -150, found: 20, perOutpost: 15 },
+  { sup: 85, supMin: 110, raid: 50, parties: 3, budget: 3, min: -2, firstArmy: 0, firstRaid: 0, base: -2, div: 75, def: 110, gold: 20000, goldMax: 10, bias: -150, found: 20, perOutpost: 15, foundGap: 6000, maxTowns: 8 },
 ];
 /** the world's difficulty level (Normal for anything else) */
 export const levelOf = (ai: Ai): Level => DIFFICULTY[ai.w.difficulty] ?? DIFFICULTY[1];
