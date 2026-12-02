@@ -3401,13 +3401,35 @@ When remaining reaches 0:
   20..24. **One food per (20..24) × 299 ticks**, about 9.5 to 11.4 minutes at normal speed,
   until full;
 - **animals and trees** are scheduled for respawn (7.5) and removed;
-- **everything else** (stones, rubble, crops, piles) is removed.
+- **everything else** (stones, rubble, crops, piles) is removed. A crop's frame message comes
+  just before that (full 1, F = its ripe sprite's frame count, so the frame is F, which the
+  display wraps to 0) and is not visible (`docs/rendering/objects.md` 14.1).
 
 ### 7.5 Growth and respawn (C)
 
-- **Crops** (classes 10..12) are created with amount 0, stage 1 and a growth job (0x1D, first
-  run after 599 ticks). On that run the crop becomes ripe (`004020a0`): amount 1, stage 0,
-  "removed when empty". It is then picked by the waiting list-3 porter.
+- **Crops** (classes 10..12) are created with amount 0, stage 1, "removed when empty", not
+  standing, and a growth job (0x1D) holding a countdown of 1 and a crop flag, first run after
+  **599 ticks** (`004638d0`). The constructor sends no message besides the creation, and the
+  growth job sends nothing before it ends, so a growing crop gets **no frame or stage message**
+  (unlike a planted tree below). On that run the countdown reaches 0 and the crop becomes ripe
+  (`004020a0`, original name `DVResource::MadenGrow`, used for all three crops): amount 1,
+  "removed when empty", not standing; if the stage is not already 0 it becomes 0 with the
+  animation-set message (7, value 0); then the **start-action message (0x19): action 1, event
+  frame 0, repeat count 0**. The job ends. The crop is then picked by the waiting list-3 porter
+  (dispatcher 5.3, harvest job 7.1) or eaten by an animal (7.7.1).
+  - What this looks like (growth sprite frame 0 while growing, the growth row once at
+    ripening, the Sajiki ripe picture looping): `docs/rendering/objects.md` 14.
+  - **Loading a saved game** (`00401fd0`, C at instruction level `0x402069`..`0x402095`): every
+    nature object of class 10..12 without a job reference, i.e. every ripe crop, runs `004020a0`
+    again. A growing crop's growth job is found, because the jobs are loaded before the objects'
+    own data (*I*: load order read in the Mac build's savegame loader, same source; the PC
+    loader was not traced). Amount and flags do not change and the stage is already 0, so only
+    the start-action message is sent again: each ripe crop replays its ripening animation after
+    a load. Simulation state is unaffected.
+  - *Our build:* crops placed on a map are created ripe (amount 1, no growth job) by our world
+    loader. By 7.5.1 the original's map loader uses the same constructor, so they would grow for
+    599 ticks first (*I*, the map loader's nature branch was not traced; open point,
+    `docs/rendering/objects.md` 14.4 item 7).
 - **Planted trees** (respawned trees, `004638d0` with the planted flag): amount 0, stage 1,
   growth counter (+0x58) 0, growth job (0x1D) with first run 599 ticks later. Each run
   (`00481e90` → `00481ee0`, Gold `0048d120` → `0048d170`) adds 1 to the counter and sends it as
@@ -3646,7 +3668,8 @@ Consequences:
   special and nature objects and water. A farmer who never leaves the recorded cell before he
   enters makes no crop.
 - Re-entering the farm restarts the operator job (8.5).
-- A crop gives 1 raw material, ripe after 599 ticks. Porters bring it to a store. Conversion of
+- A crop gives 1 raw material, ripe after 599 ticks (7.5; what it shows meanwhile:
+  `docs/rendering/objects.md` 14). Porters bring it to a store. Conversion of
   raw material to food (2 per unit) happens in the town stock (`0046e820`), see economy.md.
 
 **Our build** (`src/engine/logistics.ts` `runOperator` farm branch, `runPlant`, `plantSiteFree`;

@@ -52,6 +52,10 @@ Garrison units drawn on top of outposts: section 13 (simulation side: `docs/game
 9. **Draw order** is painter's order by anchor cell: rows of x + y from far to near, left to
    right within a row, no height term. Objects directly in front of a building's front face are
    drawn right after that building, so a unit at a door is always in front of it (section 12).
+10. **Farm crops** do not show their growth: a growing crop stays on the first frame of its
+   growth sprite. When it ripens, the growth sprite plays **once**, all frames, then the ripe
+   sprite is shown. The Sajiki's ripe sprite **keeps moving** (maggots, 7 fps) until the crop is
+   picked, because it is the only base picture in the data with its own speed (sections 2.3, 14).
 
 ---
 
@@ -132,7 +136,7 @@ Initial action of a new display object (`00433e10`), from the record's product (
 
 | product | initial action | examples |
 |---|---|---|
-| 0 (raw material) | 1 (`ST`) | crops: growth stages |
+| 0 (raw material) | 1 (`ST`) | crops: `ST0` frame 0 for the whole growth (section 14) |
 | 1 (wood) | 4 (`CA`) | trees: standing tree |
 | anything else, -1 | 0 (`MS`) | buildings (construction), stones, bushes, rubble, fish |
 
@@ -182,7 +186,8 @@ Consequences:
   at its base frame again.
 - A "ping-pong once" layer (random 67) plays 0 → n-1 → 0 and rests on frame 0.
 - Speed 0 with "running" set shows the base frame forever. The main layer of every slot works
-  this way, so the stage or frame is just the base frame.
+  this way, so the stage or frame is just the base frame. The one exception is a main sprite
+  with its own speed in `dv.OD` after an action has ended on it (2.3).
 - **Timing is wall clock.** It does not follow game speed. Whether it continues while the game is
   paused is *(uncertain)*, but nothing in the player looks at the pause state.
 
@@ -271,6 +276,35 @@ explored fog get a 0.5 tint on premultiplied colour (`main.ts`, `drawState` 1): 
 original's extra channel-bit clearing is not reproduced (negligible). Selection boost after the
 tint (correct). Garrison units take their building's dim (original: their own last cell;
 practically the same). Effects, border stones and the ghost are never dimmed (correct).
+
+### 2.3 The end of an action: a main sprite with its own speed loops (C, `004425c0`; Gold `004466a0`)
+
+An action animation (message 0x19, `unit-motion.md` 3) ends on the first redraw after its last
+frame was shown and its repeat count is used up. The display then returns to the **base action**
+(display +0x84: 0, or 4 after message 7 with value 4), reselects the slot (`00435030`, which
+starts the slot's main layer at frame 0 with the speed it already has: 0 for a fresh layer) and
+then makes one more test (instruction level `0x4427d7`..`0x44280f`; the Mac build calls this step
+`FinishAction` → `PlayAnimation`):
+
+- if the new slot's main sprite has a frame count other than 0 **and** a layer speed other than
+  −1 in `dv.OD` (section 1, layer record +0x10, copied to the sprite by the loader),
+- its main layer gets **mode 0 (loop)** and **that speed** (frames per second) and is started from
+  frame 0.
+
+From then on the layer player of section 2 shows frame floor(t × speed / 1000) mod n, t = wall
+clock ms since that start. Nothing stops it: it runs until the object is removed or another
+action takes the slot. A later frame message (0x26) restarts it at the given frame and keeps the
+speed. The loop is wall clock (the layer player's rule), not game time, and it also runs while the
+object is off screen.
+
+Which sprites this affects (D, every main layer of GOG `dv.OD`, Gold `dv.OD` and `Addon.od`): the
+only main sprites with a speed other than −1 are the tree growth rows `BAUM1..4\ST0` and the fall
+rows `BAUM1\WO0`, `BAUM3\WO0`, `BAUM4\WO0` (7), the Gold palm fall rows `PALME1..4\WO0` (6), the Gold fish `ID0` (5), the Gold fisherman's
+`WO6` and the warship 2's `ST0` (5), the explosions `EXPLOSION1..3\MS0` (10) and the **Sajiki crops
+`FLEISCH1..4\MS0`** (7). Of these only the Sajiki crops end an action on a slot with such a
+sprite (their base slot `MS0`, section 14); the others are action rows or effects that are removed
+at the end of their action (`projectiles.md` 5). So in the shipped data the rule shows only on the
+Sajiki crops.
 
 ---
 
@@ -688,8 +722,8 @@ object (`docs/ui/side-panel.md` 6.2).
 | 5 | unit entered building: the unit is no longer drawn; the building's door closes; a garrison unit (flag 4) is attached to the building's garrison list instead (13.1) | `00455ad0` → `004351d0` |
 | 6 | construction stage + 1 | `00455bb0` |
 | 7 | set action (value): reselect the slot. Values 0 and 4 also become the base action. Building completion sends 1 | `00455c90` |
-| 0x19 | start action animation (action, sound frame, repeat); also sets the remaining step offset to 0, so the object is drawn on its cell at once (`unit-motion.md` 3) | `00456490` |
-| 0x26 | set the frame of the current slot (growth or depletion stage); ignored while an action plays | `004567d0` |
+| 0x19 | start action animation (action, sound frame, repeat); also sets the remaining step offset to 0, so the object is drawn on its cell at once (`unit-motion.md` 3). At its end the object returns to its base action, where a main sprite with its own speed starts looping (2.3). A ripening crop gets action 1, sound frame 0, repeat 0 (section 14) | `00456490` |
+| 0x26 | set the frame of the current slot (a planted tree's growth step, depletion stage); ignored while an action plays. A growing crop gets none (section 14) | `004567d0` |
 | 0x27 | stop action animation | `00456390` |
 | 0x2A | (client → simulation) idle fidget command, 5.2 | `00452000` |
 | 0x2B / 0x2C | door open / close | `004568a0` / `004568e0` |
@@ -706,7 +740,8 @@ object (`docs/ui/side-panel.md` 6.2).
 - Walking units advance one frame of their walk row each time their on-screen offset changes by
   more than 3 px (`00442390`), so the walk cycle follows the distance moved.
 - Action animations (0x19) are time-based: frames × tick_ms × 10 / speed.
-- Nature stages are set by 0x26.
+- Nature stages are set by 0x26 (depletion, a planted tree's growth). Crops are the exception:
+  no frame message while growing, one action animation when ripe (section 14).
 
 ---
 
@@ -737,6 +772,10 @@ object (`docs/ui/side-panel.md` 6.2).
    door-open / door-close ticks (`unit-motion.md` 7.4).
 9. *(Done October 2026.)* Draw order: section 12.6.
 10. *(Done October 2026.)* Collapse: `Sfx_053.wav` once when the collapse starts (`combat.md` 10.3.1).
+11. *(Done December 2026, 14.4.)* Crops (section 14): `ST0` frame 0 while growing (our client
+    advanced the growth frames with time), the `ST0` row once at ripening (our client switched
+    straight to `MS0`), and the Sajiki `MS0` loop at 7 fps until removal (our client showed `MS0`
+    frame 0).
 
 ---
 
@@ -963,3 +1002,78 @@ shooter anchor − shooter point[d] (`docs/rendering/projectiles.md` 2.6). That 
 2. The launch offset uses that slot; the 22 px launch quirk of 13.4 is kept.
 3. The deselect quirk of 13.1 is not reproduced (not needed for play).
 
+
+---
+
+## 14. Farm crops (C; AN.exe `004638d0`, `00481e90`, `004020a0`, `00401fd0`, `004636b0`, display `00433e10`, `00456490`, `004425c0`; Gold `00469d50`, `0048d120`, `004023b0`, `004466a0`, identical)
+
+The crops are the nature objects of classes 10..12 that farmers plant (`units-and-jobs.md` 7.6):
+types 17..20 cocoa (Amazon), 21..24 mushrooms (Pimmon), 25..28 maggots (Sajiki). Each has two
+slots in `dv.OD`: slot 0 `MS0` (the ripe picture) and slot 8 `ST0` (the growth row). Base game and
+Gold have the same descriptors and records; `Addon.od` adds no crops.
+
+### 14.1 What the display shows, from planting to pickup
+
+| moment | simulation (`units-and-jobs.md` 7.5) | on screen |
+|---|---|---|
+| planted | the crop object is created: amount 0, stage 1, growth job (0x1D) with first run after **599 ticks**. Apart from the creation no message is sent | the display object starts on action 1 (`ST`, from product 0, 1.1), frame 0, main layer speed 0: **`ST0` frame 0, unchanged for the whole growth**. No frame or stage message reaches a growing crop |
+| ripe (planting + 599 ticks) | `004020a0` (original name `DVResource::MadenGrow`): amount 1, removed when empty; **message 7 with value 0** (sent because the stage was 1), then **message 0x19: action 1, event frame 0, repeat count 0** | message 7: action 0 (`MS0` frame 0) and base action 0. Message 0x19 then plays the **`ST0` row once** as an action animation (`unit-motion.md` 3): duration T = F × tick_ms × 10 / 7 ms, that is F × 10/7 ticks (`ST0` speed −1 = 7); frame shown = floor((F − 1) × elapsed / T), so frames 0 .. F − 2 last T / (F − 1) each and the last frame is shown for one redraw only. Then the base action: **`MS0` frame 0**. For the Sajiki crops `MS0` has its own speed, so it starts looping (2.3) |
+| waiting, a porter working on it (100 ticks), an animal eating it | reservation only | nothing changes. Cocoa and mushrooms are still pictures; the Sajiki `MS0` keeps looping |
+| picked (porter, harvest job phase 2) or eaten (animal bite, 7.7.1) | remaining 1 → 0; the depletion update sends message 0x26 with frame (1 − 0) × F / 1 = F (F = `MS0` frames, not reduced: the crop is removed when empty), then the object dies (message 0x1E) in the same tick | the frame F wraps to 0 (the Sajiki loop restarts at frame 0, keeping its speed), then the crop is removed: in practice it simply disappears |
+| a saved game is loaded | `00401fd0`: every crop without a growth job (= every ripe crop) runs `004020a0` again; amount and flags stay as they were, message 7 is not sent (stage already 0), **message 0x19 is sent again** | the ripening animation **plays once more**, then `MS0` (and the Sajiki loop, which a loaded display object would not have otherwise: loading re-creates the layer players at speed 0) *(I for the combined result; each step C)* |
+
+The ripening event (frame 0) has no effect: crop records have no sound (+0x08 = 0) and the display
+idle driver does nothing for nature objects (5.1, they are never active).
+
+### 14.2 Per type (D, GOG and Gold `dv.OD` / `dv.gd` / `dv.odb`)
+
+| types | race | `ST0` frames | ripening animation (seconds at a 100 ms tick) | `MS0` frames, speed | ripe picture |
+|---|---|---|---|---|---|
+| 17..20 cocoa `RS\VE\KAKO1..4` | Amazon | 8 | 80/7 ≈ 11.4 ticks, 1.14 s | 1, −1 | still |
+| 21..24 mushrooms `RS\VE\PILZ1..4` | Pimmon | 4 | 40/7 ≈ 5.7 ticks, 0.57 s | 1, −1 | still |
+| 25..28 maggots `RS\VE\FLEISCH1..4` | Sajiki | 6 | 60/7 ≈ 8.6 ticks, 0.86 s | **5, 7** | **loops, 7 frames per second** (one cycle 714 ms), wall clock |
+
+All twelve records hold amount 1 (one raw material per crop). The pictures: cocoa `ST0` grows from
+a sprout of a few pixels to the full bush, so a growing cocoa crop is practically invisible for its
+599 ticks; mushrooms show 1, 2, 3, 4 caps and the ripe cluster; the Sajiki meats (25 ham,
+26 chicken, 27 steak, 28 fish) gather maggots over `ST0`, and `MS0` shows the maggots moving. The
+steak's `ST0` art runs the other way (many maggots at frame 0, few at frame 5), a quirk of the
+data that the original shows as it is.
+
+### 14.3 Timing details
+
+- The ripening animation follows the game speed (tick_ms); the Sajiki loop does not (frames per
+  second of wall clock, 2.3).
+- The action update runs only for objects in the drawn list (`004421b0`; *I*: the list it walks is
+  the one the frame builder fills and draws from, read from its users). A crop that ripens off
+  screen keeps its animation pending; when it is first drawn its time is over, so it shows the
+  last `ST0` frame for one redraw and then `MS0`, and the Sajiki loop starts at that moment. Once
+  started, the loop keeps its phase while the crop is off screen.
+- A crop that was ripe for a while does not replay when it scrolls into view; only a load replays
+  it (14.1).
+
+### 14.4 Our build (implemented December 2026)
+
+`src/client/display.ts` `cropFrame` (state in `ObjDisplay`: the start tick, the phase, the ripe
+loop as a `LayerPlayer`), `src/client/looks.ts` `cropRipeAt`, `isCrop` and the crop branch of
+`Looks.view`, `main.ts` (`looks.restoredAt`); tests in `test/crop-display.test.ts`.
+
+1. Growing (amount 0 with a growth job): `ST0` frame 0.
+2. The ripening tick is derived on the client as planting tick + 599 (the crop's `actionTick`,
+   set when the farmer makes it, plus the growth job's delay; the test checks that the simulation
+   ripens it exactly then). The simulation is unchanged (no new field, same hash).
+3. From that tick the `ST0` row plays once by simulation time (T = frames × 10 / 7 ticks, frame
+   floor((frames − 1) × elapsed / T)); the first redraw after T shows the last frame, the next one
+   switches to `MS0`. A crop not drawn meanwhile does the same when it is next drawn (14.3).
+4. `MS0` with a speed other than −1 in `dv.OD` (the Sajiki crops) gets its own loop from that
+   redraw on, at that speed in wall-clock milliseconds; it keeps running while the game is paused
+   and while the crop is off screen. Other crops show `MS0` frame 0.
+5. After a saved game is loaded, the ripening start is the load tick for every crop that was
+   already ripe, so it replays once (14.1).
+6. Not modelled: the frame message just before removal (invisible).
+7. Open (simulation, *I*): our world loader creates **crops placed on a map** (for example the
+   first Amazon mission, the fifth tutorial) ripe from the start (amount 1, no growth job). By
+   `units-and-jobs.md` 7.5.1 the original's map loader goes through the same nature constructor,
+   which gives every crop amount 0 and a growth job, so such crops would first grow for 599 ticks
+   (and then ripen with the animation). The map loader's nature branch was not traced; until it
+   is, map crops stay as they are (the client shows them as ripe, consistent with the simulation).

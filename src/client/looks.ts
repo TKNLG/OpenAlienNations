@@ -5,7 +5,8 @@
 //   buildings: slot 0 = construction stages (BU0, 10 frames), slot 1 = finished (MS0 + layers)
 //   trees:     CA0 (slot 32) standing, WO0 (16) falling, MS0 (0) felled trunk by remaining wood,
 //              ST0 (8) growth stages of a planted tree
-//   crops:     ST0 growth stages, MS0 ripe
+//   crops:     ST0 frame 0 while growing, ST0 once at ripening, then MS0 (the Sajiki MS0 loops;
+//              docs/rendering/objects.md 14)
 //   bushes, stones, rubble: MS0 frames by how much has been taken
 // A finished building is its MS0 plus the further layers of its descriptor (door, work and
 // random layers, docs/rendering/objects.md 1); every layer is always drawn, MS0 has holes under
@@ -23,10 +24,27 @@ import type { SpriteAtlas } from './sprites.ts';
 import { alphaMask } from './picking.ts';
 import {
   layerRoles, updateBuilding, buildingFrames, updateFish, workRequested, isFish, layerFps, ghostRecolour, UnitDisplay,
+  cropFrame, CROP_SLOT_ST,
   type LayerRoles, type ObjDisplay, type DisplayRng, type MotionOptions, type MotionRow,
 } from './display.ts';
 
 export const FRAMES_PER_TICK = 0.7;
+
+/** a crop ripens 599 ticks after it was planted (units-and-jobs.md 7.5: the growth job's first run) */
+export const CROP_GROWTH_TICKS = 599;
+
+/** farm crops: nature classes 10..12 (objects.md 14) */
+export const isCrop = (e: Entity, rule: ObjectRule | undefined) => e.kind === Kind.Nature && !!rule && rule.cls >= 10 && rule.cls <= 12;
+
+/**
+ * Tick at which a crop's ripening animation starts (objects.md 14.1), null while it grows: the
+ * ripening tick (planting tick + 599), or the tick at which the world was loaded from a save if
+ * that is later (every ripe crop replays its ripening animation after a load).
+ */
+export function cropRipeAt(e: Entity, restoredAt: number): number | null {
+  if (e.amount === 0 && e.growJob) return null;
+  return Math.max(e.actionTick + CROP_GROWTH_TICKS, restoredAt);
+}
 
 /**
  * Depletion frame of a nature object (units-and-jobs.md 7.4, `004636b0`): (full - remaining) x F /
@@ -57,6 +75,9 @@ export class Looks {
   private masks = new Map<string, Uint8Array>();
   private ghosts = new Set<number>();
   private ghostLoading = new Set<number>();
+  /** tick at which the current world was loaded from a save, -Infinity for a new game: ripe crops
+   *  replay their ripening animation from then on (objects.md 14.1) */
+  restoredAt = -Infinity;
 
   constructor(data: GameData, atlas: SpriteAtlas) { this.data = data; this.atlas = atlas; }
 
@@ -150,6 +171,15 @@ export class Looks {
       return entry ? { picks: [{ entry, frame: f >= 0 ? f : 0, anchorX: desc.anchorX, anchorY: desc.anchorY }], sound: false } : NONE;
     }
     if (!onScreen) return NONE;
+    if (isCrop(e, rule)) {
+      // growth row frame 0 while growing, the row once at ripening, then the ripe picture (14)
+      const st = desc.layers[CROP_SLOT_ST]?.[0], ms = desc.layers[S.MS]?.[0];
+      const stE = this.entry(st?.name), msE = this.entry(ms?.name);
+      const c = cropFrame(d, cropRipeAt(e, this.restoredAt),
+        { stFrames: stE?.frames ?? 0, stFps: st ? layerFps(st) : 7, msFrames: msE?.frames ?? 0, msSpeed: ms?.speed ?? -1 }, t, now);
+      const entry = c.slot === CROP_SLOT_ST ? stE : msE;
+      return entry ? { picks: [{ entry, frame: Math.max(0, Math.min(entry.frames - 1, c.frame)), anchorX: desc.anchorX, anchorY: desc.anchorY }], sound: false } : NONE;
+    }
     const p = this.pick(e, rule, t, d.unit);
     return p ? { picks: [p], sound: (!!d.unit?.sound && (rule?.sound ?? 0) > 0) || this.fallSound(e, rule, desc, t, d) } : NONE;
   }
@@ -210,11 +240,8 @@ export class Looks {
         else if (e.action === Action.Work && (entry = slot(S.WO)) && anim(entry, e.actionTick, false) < entry.frames - 1) {
           frame = anim(entry, e.actionTick, false);
         } else { entry = slot(S.MS); if (entry) frame = byLoss(entry); }
-      } else if (cls >= 10 && cls <= 12) { // crop
-        if (e.amount === 0 && e.growJob) {
-          entry = slot(S.ST);
-          if (entry) frame = Math.min(entry.frames - 1, Math.floor(((t - e.actionTick) / 599) * entry.frames));
-        } else entry = slot(S.MS);
+      } else if (cls >= 10 && cls <= 12) { // crop: drawn by view() with its display state (objects.md 14)
+        entry = e.amount === 0 && e.growJob ? slot(S.ST) : slot(S.MS);
       } else if (cls === 7) { // animal: walking, idle; a hunted animal lies as its carcass (CA0)
         if (!e.alive) { entry = slot(S.CA); return entry ? { entry, frame: 0, anchorX: d.anchorX, anchorY: d.anchorY } : null; }
         if (u) { entry = slot(u.action * 8 + u.dir) ?? slot(0); frame = u.frame; }

@@ -295,6 +295,8 @@ class Game implements HudHost {
 
     // sprites of every object type on the map (types appearing later are loaded on demand)
     this.looks.clear();
+    // a loaded save: ripe crops replay their ripening animation (objects.md 14.1)
+    this.looks.restoredAt = snapshot ? world.tick : -Infinity;
     status(t('Lade Grafiken …'));
     await this.looks.ensure([...world.entities.map(e => e.oid), ...Effects.oids()]);
     this.fx.clear();

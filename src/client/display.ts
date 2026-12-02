@@ -149,6 +149,12 @@ export class ObjDisplay {
   unit: UnitDisplay | null = null;
   /** trees: the fall (its start tick) whose record sound has played (objects.md "Trees") */
   fallSound = Number.NaN;
+  /** crops (objects.md 14): the start tick of the ripening animation this state belongs to, its
+   *  phase (0 playing, 1 its last frame shown for one redraw, 2 over) and the ripe picture's own
+   *  loop (2.3), started when the animation ended on screen */
+  cropStart = Number.NaN;
+  cropPhase = 0;
+  cropLoop: LayerPlayer | null = null;
 
   constructor(rng: DisplayRng) { this.timer = new IdleTimer(rng); }
 
@@ -250,6 +256,46 @@ export function updateFish(d: ObjDisplay, leapFrames: number, leapFps: number, o
     d.leap.start(now, 0, leapFps, LayerFlag.Once);
   }
   return d.leap ? d.leap.frame(now, leapFrames) : -1;
+}
+
+/** a farm crop's two rows (objects.md 14): growth row ST0 (slot 8) and ripe picture MS0 (slot 0) */
+export interface CropRows {
+  stFrames: number;
+  /** ST0 layer speed in fps (-1 in the data = 7) */
+  stFps: number;
+  msFrames: number;
+  /** MS0 layer speed as stored in dv.OD: -1 = none (a still picture); any other value is the
+   *  speed of its own loop after the ripening animation (2.3: the four Sajiki crops, 7) */
+  msSpeed: number;
+}
+export const CROP_SLOT_ST = 8, CROP_SLOT_MS = 0;
+
+/**
+ * What a farm crop shows this redraw (objects.md 14.1, 14.3): the slot (8 = ST0, 0 = MS0) and its
+ * frame. `ripeAt` = tick at which the ripening animation starts, null while the crop grows;
+ * t = simulation time in ticks, now = wall clock ms. Call only for redraws in which the crop is
+ * drawn: like the original's action update, the animation advances only then.
+ *
+ * - growing: ST0 frame 0, unchanged;
+ * - ripe: ST0 once as an action animation (unit-motion.md 3): T = frames x 10 / fps ticks, frame
+ *   floor((frames - 1) x elapsed / T); the last frame for one redraw once T is over (also when the
+ *   crop was not drawn meanwhile), then MS0: frame 0, or, when MS0 has its own speed, a loop at
+ *   that speed in wall-clock time from that redraw on (2.3).
+ */
+export function cropFrame(d: ObjDisplay, ripeAt: number | null, r: CropRows, t: number, now: number): { slot: number; frame: number } {
+  if (ripeAt === null) { d.cropStart = Number.NaN; d.cropLoop = null; return { slot: CROP_SLOT_ST, frame: 0 }; }
+  if (d.cropStart !== ripeAt) { d.cropStart = ripeAt; d.cropPhase = r.stFrames > 0 ? 0 : 1; d.cropLoop = null; }
+  if (d.cropPhase === 0) {
+    const n = r.stFrames, T = (n * 10) / r.stFps, e = t - ripeAt;
+    if (e >= 0 && e < T) return { slot: CROP_SLOT_ST, frame: Math.floor(((n - 1) * e) / T) };
+    d.cropPhase = 1;
+    return { slot: CROP_SLOT_ST, frame: n - 1 };
+  }
+  if (d.cropPhase === 1) {
+    d.cropPhase = 2;
+    if (r.msSpeed !== -1 && r.msFrames > 0) { d.cropLoop = new LayerPlayer(); d.cropLoop.start(now, 0, r.msSpeed, 0); }
+  }
+  return { slot: CROP_SLOT_MS, frame: d.cropLoop ? d.cropLoop.frame(now, r.msFrames) : 0 };
 }
 
 /** Gold fish: group 6, types 41..45 (objects.md 5.3, 8) */

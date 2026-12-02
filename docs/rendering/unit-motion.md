@@ -292,7 +292,9 @@ the **event frame** (normally the record's sound frame +0x04; −1 = the last fr
 - At the end of a cycle:
   - if n > 0: n − 1, restart at frame 0 and re-arm the event;
   - otherwise: fire the event if it is still pending, and return to the base movement action at
-    **frame 0**.
+    **frame 0**. If the base slot's main sprite has its own speed in `dv.OD` (not −1), that
+    sprite then loops at its speed in wall-clock time (`objects.md` 2.3; in the shipped data this
+    happens only to the Sajiki crops, `objects.md` 14).
 
   So n = 0 plays one cycle and n = 10 plays 11 (the animal idle). 0x4000 means "until stopped"
   (builders). The 99/100/50 used by gathering and planting are ended early by the stop message

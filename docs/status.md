@@ -137,7 +137,12 @@ from a read-only folder, hosts lobbies, relays lockstep commands over WebSocket)
 1. Recently done: border stones on water are original (verified, `territory.md` §2); advisor
    line 12 "fehlt ein Betreiber" implemented (`side-panel.md` §1.1.5); function-bar buttons test
    the active flag (§3.4).
-2. (free)
+2. **Crops placed by a map** (found December 2026 with the crop display, `rendering/objects.md`
+   14.4 item 7, `units-and-jobs.md` 7.5): our loader creates them ripe (amount 1, no growth
+   job), while the original's crop constructor always starts amount 0 with a 599-tick growth job
+   (I for the map loader's own branch, not traced). Also open: who picks map crops, since
+   nothing files a pickup request for them. Seen in Amazons mission 1 (cocoa) and Tutorials 5.
+   Settle in the map loader (`00411200`) at instruction level, then fix Classic if needed.
 3. **Runtime verification against the original**: a recorder for the running original (an
    in-process hook DLL logging RNG calls and per-tick state) and a replay harness in ours to
    compare tick by tick. Static reading cannot settle disputes like the police/criminal
