@@ -1,0 +1,134 @@
+/* Wiki skin: the game's own main-menu parchment, side panel and lettering. Pictures: hd/ (NOTICE). */
+@font-face { font-family: "Nations"; src: url(nations.woff2) format("woff2"); font-display: swap; }
+:root {
+  --ink: #2a1607; --ink-soft: #5b3a17; --parchment: #f0d698; --gold: #f2b62f; --blood: #5a0a08; --rule: #8a5a22;
+  --amazons: #b3261e; --pimmons: #2f58b8; --sajiki: #b98a00;
+  --hud: 288px;
+}
+* { box-sizing: border-box; }
+html { background: #0b1006; scroll-padding-top: 1rem; }
+body { margin: 0; min-height: 100vh; color: var(--ink); font: 1.0625rem/1.6 "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; padding-right: var(--hud); }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#0b1006aa, #0b1006cc), url(art/village.webp) 50% 45% / max(230vh, 115vw) auto; }
+h1, h2, h3, .plank, .hud nav, .choose b { font-family: "Nations", "Palatino Linotype", serif; font-weight: 400; line-height: 1.15; }
+h1 { font-size: 2.6rem; margin: 0 0 1rem; }
+h2 { font-size: 1.6rem; margin: 2.2rem 0 .8rem; border-bottom: 2px solid #8a5a2266; padding-bottom: .25rem; }
+h3 { font-size: 1.2rem; margin: 0; }
+p, li { max-width: 68ch; }
+h1, h2, .compare b { overflow-wrap: anywhere; }
+.compare.part { width: auto; min-width: min(34rem, 100%); }
+a { color: #7a1b0c; }
+a:hover { color: #b3261e; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; background: var(--parchment); padding: .5rem; z-index: 9; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* the parchment in its wooden frame (MESSAGEBOX2) */
+.parchment { position: relative; border: 76px solid transparent; border-image: url(art/frame.webp) 200 fill / 76px / 0 stretch; padding: 0 .4rem .6rem; }
+/* calms the grain behind the text */
+.parchment::before { content: ""; position: absolute; inset: -14px; background: #f6e2a8; opacity: .72; filter: blur(12px); }
+.parchment > * { position: relative; }
+main { max-width: 1120px; margin: 0 auto; padding: 1.6rem 1.2rem; }
+footer { color: #d9c48f; font-size: .85rem; padding: 1rem 1.2rem; text-shadow: 0 1px 2px #000; }
+.lead { font-size: 1.15rem; }
+.guide main { max-width: 900px; }
+
+/* side panel: the game's own, 768 x 3072 shown at 288 px wide */
+.hud { position: fixed; top: 0; right: 0; bottom: 0; width: var(--hud); background: #000 url(art/panel-pimmons.webp) top / 288px auto no-repeat; box-shadow: -4px 0 18px #000a; overflow: hidden; }
+[data-nation=amazons] .hud { background-image: url(art/panel-amazons.webp); }
+[data-nation=sajiki] .hud { background-image: url(art/panel-sajiki.webp); }
+.portrait { position: absolute; left: 9px; top: 9px; width: 228px; height: 228px; overflow: hidden; background: #11170d; }
+.portrait img { width: 100%; height: 100%; object-fit: cover; }
+.slots a { position: absolute; left: 246px; width: 36px; height: 36px; }
+.slots a:nth-child(1) { top: 78px; } .slots a:nth-child(2) { top: 118px; } .slots a:nth-child(3) { top: 159px; } .slots a:nth-child(4) { top: 200px; }
+.slots img, .nations img { width: 100%; height: 100%; object-fit: contain; display: block; }
+/* hover only changes colours, never transparency: the game's own highlight (half picture, half
+   150,150,255) in the dark panel; on parchment that looks washed out, so pictures light up there */
+.slots a:hover img, .nations button:hover img { filter: url(#lit); }
+.tile:hover img, .gives a:hover img, .three button:hover .stand { filter: brightness(1.25) saturate(1.05); }
+.nations { position: absolute; left: 24px; top: 304px; width: 208px; display: flex; justify-content: space-around; }
+.nations button { width: 66px; height: 92px; padding: 2px; background: none; border: 0; cursor: pointer; opacity: .5; }
+[data-nation=amazons] [data-set=amazons], [data-nation=pimmons] [data-set=pimmons], [data-nation=sajiki] [data-set=sajiki] { opacity: 1; }
+.search { position: absolute; left: 28px; top: 420px; width: 206px; height: 26px; margin: 0; }
+.search input { width: 100%; height: 100%; border: 0; background: none; color: #ffdf8a; font: 1rem/1 "Palatino Linotype", Georgia, serif; padding: 0 .4rem; }
+/* no focus frame: the blinking cursor in the red field shows where you type */
+.search input:focus, .search input:focus-visible { outline: none; }
+.search input::placeholder { color: #e0a98a; opacity: 1; }
+.plank { position: absolute; left: 0; right: 0; top: 452px; height: 40px; margin: 0; display: grid; place-items: center; max-width: none; font-size: 1.1rem; color: var(--gold); text-shadow: 0 2px 2px #000; }
+.hud nav { position: absolute; left: 44px; right: 24px; top: 572px; bottom: 0; overflow: auto; display: flex; flex-direction: column; gap: .35rem; }
+.hud nav a { color: #e9d7a6; text-decoration: none; font-size: 1.12rem; padding: .3rem 0; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.hud nav a:hover, .hud nav [aria-current] { color: var(--gold); }
+.langs { position: absolute; left: 0; right: 0; top: 514px; display: flex; justify-content: center; gap: 12px; }
+.langs a { display: block; line-height: 0; border: 2px solid #3a2208; outline-offset: 3px; opacity: .55; } .langs img { display: block; width: 42px; height: 28px; }
+.langs a:hover { opacity: 1; } .langs [aria-current] { opacity: 1; border-color: var(--gold); }
+.hud nav .out { margin-top: 1rem; font-size: .9rem; color: #b9a77a; }
+
+/* what belongs to one nation */
+.n { display: none; }
+[data-nation=amazons] .n-amazons, [data-nation=pimmons] .n-pimmons, [data-nation=sajiki] .n-sajiki { display: revert; }
+[data-nation=amazons] .tile.n-amazons, [data-nation=pimmons] .tile.n-pimmons, [data-nation=sajiki] .tile.n-sajiki { display: flex; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: .4rem; }
+.tile { flex-direction: column; align-items: center; text-align: center; padding: .5rem .3rem; color: var(--ink); text-decoration: none; line-height: 1.2; font-size: .97rem; }
+.tile img { width: 112px; height: 112px; object-fit: contain; }
+.tile:hover { color: #7a1b0c; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: .6rem 0; }
+th, td { text-align: left; padding: .45rem .7rem; border-bottom: 1px solid #8a5a2255; vertical-align: middle; }
+thead th { border-bottom: 2px solid var(--rule); }
+.compare th[scope=row] { font-weight: 400; color: var(--ink-soft); white-space: nowrap; }
+.compare thead th { vertical-align: bottom; width: 27%; font-weight: 400; }
+.compare b { display: block; font: 400 1.15rem/1.2 "Nations", serif; }
+.compare small { display: block; color: var(--ink-soft); line-height: 1.3; }
+.big { display: block; width: 128px; height: 128px; object-fit: contain; }
+.portrait-s { border: 2px solid var(--rule); }
+[data-nation=amazons] .c-amazons, [data-nation=pimmons] .c-pimmons, [data-nation=sajiki] .c-sajiki { background: #fff3c266; }
+[data-nation=amazons] thead .c-amazons { box-shadow: inset 0 4px var(--amazons); } [data-nation=pimmons] thead .c-pimmons { box-shadow: inset 0 4px var(--pimmons); } [data-nation=sajiki] thead .c-sajiki { box-shadow: inset 0 4px var(--sajiki); }
+.good { display: inline-flex; vertical-align: middle; align-items: center; gap: .2rem; margin-right: .6rem; white-space: nowrap; }
+.good img { width: 26px; height: 26px; object-fit: contain; } .g { width: 32px; height: 32px; object-fit: contain; vertical-align: middle; }
+
+.inv { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem 1.4rem; }
+.inv section { border-left: 3px solid var(--rule); padding-left: .8rem; } .inv section:target { background: #fff3c288; }
+.inv p { margin: .2rem 0; font-size: .95rem; } .inv small { font-family: Georgia, serif; color: var(--ink-soft); }
+.gives img { width: 52px; height: 52px; }
+
+/* start page: the main-menu gate */
+.gate { aspect-ratio: 3200 / 836; background: url(art/menu.webp) top / 100% auto no-repeat; -webkit-mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000); mask: linear-gradient(90deg, #0000, #000 5%, #000 95%, #0000); }
+.home main { padding-top: 0; }
+.choose { margin: -34px 1% 0; }
+.choose > p, .choose > ul { margin-inline: auto; width: min(34rem, 100%); } .choose > h2 { text-align: center; border: 0; }
+.choose > h2:first-child { margin: 0; font-size: 2rem; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); align-items: end; }
+.three button { background: none; border: 0; cursor: pointer; color: inherit; padding: .5rem; display: grid; justify-items: center; gap: .4rem; opacity: 1; }
+.stand { height: clamp(140px, 24vw, 300px); max-width: 100%; object-fit: contain; }
+.three b { font-size: 1.5rem; }
+
+/* search results */
+.results { position: fixed; z-index: 5; right: calc(var(--hud) - 6px); top: 1rem; width: min(520px, calc(100vw - var(--hud) - 1rem)); max-height: calc(100vh - 2rem); overflow: auto; }
+.results a { display: grid; grid-template-columns: 48px 1fr; gap: .7rem; align-items: center; padding: .3rem .4rem; color: var(--ink); text-decoration: none; min-height: 52px; }
+.results a[aria-selected=true], .results a:hover { background: #fff3c2aa; } .results img { width: 46px; height: 46px; object-fit: contain; }
+.results small { display: block; color: var(--ink-soft); line-height: 1.3; }
+
+/* nations */
+.town { display: block; width: 100%; height: auto; border: 2px solid var(--rule); margin-bottom: 1rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; } .two ul { padding-left: 1.1rem; } .two li { margin-bottom: .5rem; }
+
+@media (max-width: 860px) {
+  body { padding-right: 0; }
+  .hud { position: static; width: auto; height: auto; overflow: visible; background: #2a1708 url(art/panel-pimmons.webp) 0 -452px / 288px auto; background: linear-gradient(#3b210f, #1d0f05); border-bottom: 3px solid #000; padding: .6rem; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: .5rem .7rem; align-items: center; }
+  [data-nation] .hud { background-image: linear-gradient(#3b210f, #1d0f05); }
+  .hud > * { position: static !important; width: auto; } .slots { display: none; }
+  .portrait { width: 56px; height: 56px; } .nations { grid-column: 2; grid-row: 1; justify-content: flex-start; } .nations button { flex: 0 1 52px; min-width: 0; width: auto; height: 56px; padding: 4px 2px; }
+  .hud .langs { grid-column: 3; grid-row: 1; gap: 6px; } .hud .langs img { width: 30px; height: 20px; }
+  .search { grid-column: 1 / -1; height: 40px; background: var(--blood); border: 2px solid #c98d1c; } .plank { display: none; }
+  .hud nav { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: .2rem 1.1rem; } .hud nav .out { margin: 0; }
+  .results { left: .5rem; right: .5rem; top: 170px; width: auto; max-height: 70vh; }
+  .parchment { border-width: 34px; border-image-width: 34px; padding: .2rem 0 .6rem; } .choose { margin-top: -16px; } h1 { font-size: 2rem; } main { padding: .8rem .5rem; }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .three button { padding: .3rem 0; } .three b { font-size: clamp(.72rem, 3.8vw, 1.1rem); }
+  /* only the chosen nation's column fits */
+  .compare :is(.c-amazons, .c-pimmons, .c-sajiki) { display: none; }
+  .compare.part :is(.c-amazons, .c-pimmons, .c-sajiki), .compare.all :is(.c-amazons, .c-pimmons, .c-sajiki) { display: table-cell; width: auto; }
+  .compare th[scope=row] { white-space: normal; } .compare thead th { width: auto; } h1 { font-size: 1.6rem; hyphens: auto; } .compare td, .compare th { padding: .4rem .45rem; } .compare b { font-size: 1rem; }
+  .compare .big { width: 84px; height: 84px; } .two { grid-template-columns: 1fr; }
+  [data-nation=amazons] .compare .c-amazons, [data-nation=pimmons] .compare .c-pimmons, [data-nation=sajiki] .compare .c-sajiki { display: table-cell; width: auto; }
+}

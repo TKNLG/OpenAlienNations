@@ -32,6 +32,9 @@ behaviour; if the original is odd, copy it and note it.
    **Exception (project decision):** the upscaled HD UI pack `hd/` ships with the server and
    releases, with an on/off switch. It is derived from the original art, so it is not GPL
    (stated in `NOTICE`).
+   **Exception for the wiki (project decision):** `wiki/art/` (building pictures from the sprites,
+   town screenshots, portraits) and the traced font may be in the repo and on the public wiki,
+   which may also show `hd/`. No other extracted art.
 3. **The game folder may be modified freely.** Anything destructive outside it: investigate
    read-only, present a plan with exact commands, wait for a go-ahead.
 4. **Commit and push regularly** to `origin main`; leave the working tree clean at the end of a
