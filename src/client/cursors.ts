@@ -39,6 +39,12 @@ export function selectionHasFighters(sel: readonly { owner: number; oid: number 
   return sel.some(e => isFighterType(e.oid & 0xffff, gold));
 }
 
+/** own hunters (type 17) in the selection: they may still hunt animals during the peace time (7.2) */
+export function selectionHasHunters(sel: readonly { owner: number; oid: number }[], player: number): boolean {
+  if (!sel.length || sel[0].owner !== player) return false;
+  return sel.some(e => (e.oid & 0xffff) === 17);
+}
+
 /**
  * The world-view rule (4): patrol mode, else sword with own fighters, else the arrow. `peace`
  * (Enhanced Edition only, our addition, 7.2): while the peace time lasts nobody can be attacked, so

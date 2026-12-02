@@ -97,6 +97,7 @@ const TEXTS: Record<string, [string, string]> = {
   // 2.12); the middle value is the game's own "Mittel" (DV.tdb 295)
   'Schwierigkeit:': ['Difficulty:', 'Difficulté :'],
   'Leicht': ['Easy', 'Facile'],
+  'Normal': ['Normal', 'Normal'],
   'Schwer': ['Hard', 'Difficile'],
 
   // load / save lists (frontend/app.ts)

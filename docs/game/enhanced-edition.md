@@ -977,10 +977,9 @@ clearly stronger. Missions (also Enhanced campaigns) play on Normal.
   only when not Normal (absent = Normal, so older saves are Normal) and mixed into the hash only
   then, so Classic worlds and Enhanced Normal worlds hash as before.
 - **Setting.** A row "Schwierigkeit:" (English "Difficulty:", French "Difficulté :") after
-  "Friedenszeit:", values "Leicht" (English "Easy", French "Facile"), the game's own `#295
-  "Mittel"` (English "Medium", French "Moyen"; the game's text tables have no word for Leicht,
-  Normal or Schwer, but the middle value of every row of this screen is #295) and "Schwer"
-  (English "Hard", French "Difficile"); one click to the next, default Mittel
+  "Friedenszeit:", values "Leicht" (English "Easy", French "Facile"), "Normal" (all three
+  languages; the maintainer chose it over the game's own #295 "Mittel", December 2026) and
+  "Schwer" (English "Hard", French "Difficile"); one click to the next, default Normal
   (`ui/front-end.md` 3.7, 6.1). `FreePlayParams.difficulty` goes into the free-play record
   (`Mission.difficulty`, only when not Normal; a restart keeps it) and, in multiplayer, into the
   setup and start message (`GameSetup.difficulty`, never sent by a Classic host;

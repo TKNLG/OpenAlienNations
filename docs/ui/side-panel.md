@@ -1660,7 +1660,8 @@ player's own small drawing.
   some letters lopsided.)* It fits in the original glyph boxes, since the halo left a free column; two
   atlases (German 86 glyphs, English 222; Gold and French share them). The other small fonts
   (`dv7pts`, `dv8ptc`, `dv8pta`, `8x8`) are halo-free pixel fonts already and stay as they are;
-  `dv10pta` (an antialiased Arial-like capital font, two places in the panel) is not in the pack.
+  `dv10pta` (an antialiased bold Arial-like capital font; only the money counter of 3.6 uses it, so
+  only its digits are seen) is not in the pack.
 - **Missing originals:** a building or ship portrait that cannot be found or decoded is logged in
   the browser console (object, name, reason) and generated from the world sprite while HD art is
   on (measured placement, else the box 3..42 x 3..43); with "Aus" the slot stays empty.

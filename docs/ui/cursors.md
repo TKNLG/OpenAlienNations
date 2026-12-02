@@ -269,6 +269,9 @@ rule 2 of section 4 gives the **arrow (slot 0)** instead of the sword: own fight
 anything, show the arrow. Rule 1 (patrol mode, slot 5) and placement (hidden) are unchanged. Only
 the original cursor art is used.
 
+- **Hunters keep the sword** (maintainer, December 2026): they may still hunt animals during the
+  peace time (attacks on other nations stay refused by the simulation), so a selection that holds
+  own hunters is passed as "no peace" (`selectionHasHunters` in `src/client/cursors.ts`).
 - The rule gets the peace state as a third input (`worldCursor(patrol, fighters, peace)` in
   `src/client/cursors.ts`, `cursorFor`'s `peace`); every caller passes "no peace" in Classic and in
   Enhanced games without peace time, so their cursor is the original's.

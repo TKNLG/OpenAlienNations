@@ -48,7 +48,7 @@ import { BorderStones, hoverTown } from './border-stones.ts';
 import { drawOrder, DrawKind, type DrawItem } from './draw-order.ts';
 import { garrisonList, garrisonFeet } from './garrison.ts';
 import { orderIntent, INTENT_CURSOR, isShip } from './addon-ui.ts';
-import { Slot, cursorCss, selectionHasFighters, worldCursor, loadCursors, EXE_CANDIDATES } from './cursors.ts';
+import { Slot, cursorCss, selectionHasFighters, selectionHasHunters, worldCursor, loadCursors, EXE_CANDIDATES } from './cursors.ts';
 import type { Command as WorldCommand } from '../engine/world.ts';
 import { UiImages, loadFonts, type BitmapFont, type FontName } from './ui-assets.ts';
 import { startFrontEnd, openGameMenu, openRenameDialog, FREEPLAY_CAMPAIGN, applyFreePlay } from './frontend/index.ts';
@@ -730,7 +730,8 @@ class Game implements HudHost {
   private recomputeCursor(): void {
     const w = this.world;
     // Enhanced peace time: fighters show the arrow while nobody can be attacked (cursors.md 7.2)
-    this.cursorWanted = worldCursor(!!this.patrol, !!w && selectionHasFighters(this.selection, this.player, w.addon), !!w && w.peace());
+    // peace time: the arrow, unless hunters are selected, who may still hunt animals (cursors.md 7.2)
+    this.cursorWanted = worldCursor(!!this.patrol, !!w && selectionHasFighters(this.selection, this.player, w.addon), !!w && w.peace() && !selectionHasHunters(this.selection, this.player));
     this.applyCursor();
   }
 

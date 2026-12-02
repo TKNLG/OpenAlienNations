@@ -10,7 +10,7 @@ import type { GameSetup, Seat } from '../src/net/protocol.ts';
 import { World, peaceTicks, type Edition, type WorldSetup } from '../src/engine/world.ts';
 import type { Terrain } from '../src/world/terrain.ts';
 import { peaceClock, peaceLeft, peaceTimerText } from '../src/client/peace-timer.ts';
-import { Slot, worldCursor, cursorFor, selectionHasFighters } from '../src/client/cursors.ts';
+import { Slot, worldCursor, cursorFor, selectionHasFighters, selectionHasHunters } from '../src/client/cursors.ts';
 import { setLang, lang } from '../src/client/i18n.ts';
 import { GOLD, HAS_GOLD, dataReader } from './helpers/mission.ts';
 
@@ -133,4 +133,13 @@ test('peace time: selected fighters show the arrow until the end tick, then the 
   assert.equal(cursorFor({ ...state, peace: false }), Slot.Sword);
   assert.equal(cursorFor({ ...state, peace: true }), Slot.Arrow);
   assert.equal(cursorFor({ ...state, peace: true, placement: true }), 'none');
+  // hunters may still hunt animals during the peace time: a selection with hunters keeps the sword
+  // (main.ts passes peace only without hunters)
+  const HUNTER = 17;
+  assert.equal(selectionHasHunters([{ owner: 0, oid: HUNTER }, { owner: 0, oid: ARCHER }], 0), true);
+  assert.equal(selectionHasHunters(sel, 0), false);
+  assert.equal(selectionHasHunters([{ owner: 1, oid: HUNTER }], 0), false, 'not own units');
+  const w2 = world({ edition: 'enhanced', peaceEnd: 50 });
+  const hunters = [{ owner: 0, oid: (1 << 16) | HUNTER }];
+  assert.equal(worldCursor(false, selectionHasFighters(hunters, 0, false), w2.peace() && !selectionHasHunters(hunters, 0)), Slot.Sword);
 });

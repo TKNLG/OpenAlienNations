@@ -375,9 +375,9 @@ export class FrontEndApp {
    *  worldChoice), for this install (Gold data or not) and the edition in use */
   worldOf(p: FreePlayParams): { addon: boolean; mapType: number } { return worldChoice(p, edition() === 'enhanced', this.addon); }
 
-  /** a difficulty level as the world parameters show it (enhanced-edition.md 2.12): "Leicht", the
-   *  game's own "Mittel" (DV.tdb 295, the middle value of every row here), "Schwer" */
-  difficultyName(d: number): string { return d === DIFFICULTY_EASY ? t('Leicht') : d === DIFFICULTY_HARD ? t('Schwer') : this.s(295); }
+  /** a difficulty level as the world parameters show it (enhanced-edition.md 2.12): "Leicht",
+   *  "Normal", "Schwer" (our texts; the maintainer chose "Normal" over the game's "Mittel") */
+  difficultyName(d: number): string { return d === DIFFICULTY_EASY ? t('Leicht') : d === DIFFICULTY_HARD ? t('Schwer') : t('Normal'); }
 
   // ---------------------------------------------------------------- starting a game (3.8)
 

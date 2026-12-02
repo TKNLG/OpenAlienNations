@@ -306,7 +306,7 @@ variants (single player and multiplayer) get extra rows after "Lagerstand:", in 
 | row | label (ours) | values | default |
 |---|---|---|---|
 | peace time (`docs/game/enhanced-edition.md` R1) | "Friedenszeit:" (English "Peace time:", French "Trêve :") | "Aus" (English "Off", French "Aucune"), "5 min", "15 min", "30 min", "60 min", one click to the next, wrapping | Aus |
-| difficulty of the computer players (`docs/game/enhanced-edition.md` 2.12) | "Schwierigkeit:" (English "Difficulty:", French "Difficulté :") | "Leicht" (English "Easy", French "Facile"), the game's own `#295 "Mittel"` (the middle value of every row here; English "Medium", French "Moyen"), "Schwer" (English "Hard", French "Difficile"); one click to the next, wrapping (Mittel -> Schwer -> Leicht -> Mittel) | Mittel |
+| difficulty of the computer players (`docs/game/enhanced-edition.md` 2.12) | "Schwierigkeit:" (English "Difficulty:", French "Difficulté :") | "Leicht" (English "Easy", French "Facile"), "Normal" (ours, all three languages; the maintainer chose it over the game's #295 "Mittel"), "Schwer" (English "Hard", French "Difficile"); one click to the next, wrapping (Normal -> Schwer -> Leicht -> Normal) | Normal |
 | map type (`docs/game/enhanced-edition.md` R2) | "Kartentyp:" (English "Map type:", French "Type de carte :") | "Klassisch", "Seen", "Binnenmeer", "Küsten" (English "Classic", "Lakes", "Inland sea", "Coasts"; French "Classique", "Lacs", "Mer intérieure", "Côtes"), one click to the next, wrapping. Not shown with "Addon: Ja" | Klassisch |
 | seafaring (`docs/game/enhanced-edition.md` R2; Gold data only) | "Seefahrt:" (English "Seafaring:", French "Navigation :"), the row after the map type | the game's own `#204 "Ja"` / `#205 "Nein"` as in the Addon row, one click toggles. Shown only with "Addon: Nein" and a map type other than Klassisch | Nein |
 
@@ -679,7 +679,7 @@ from the save. (The rebuild has its own save format; this is for reference and p
 | players | 2..3 (multiplayer only) | - | 2 |
 | human race | chosen on the race selection | - | each player's choice |
 | peace time (Friedenszeit; ours, Enhanced Edition only, 3.7) | Aus / 5 / 15 / 30 / 60 minutes | Aus | Aus |
-| difficulty (Schwierigkeit; ours, Enhanced Edition only, 3.7) | Leicht / Mittel / Schwer (0/1/2) | Mittel | Mittel |
+| difficulty (Schwierigkeit; ours, Enhanced Edition only, 3.7) | Leicht / Normal / Schwer (0/1/2) | Normal | Normal |
 | map type (Kartentyp; ours, Enhanced Edition only, 3.7) | Klassisch / Seen / Binnenmeer / Küsten | Klassisch | Klassisch |
 | seafaring (Seefahrt; ours, Enhanced Edition with Gold data, 3.7) | Ja / Nein | Nein | Nein |
 
