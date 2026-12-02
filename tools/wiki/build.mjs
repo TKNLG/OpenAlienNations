@@ -30,7 +30,9 @@ const mdFiles = l => readdirSync(join(root, 'wiki/pages', l)).filter(n => n.ends
 for (const l of LANGS) if (mdFiles(l) !== mdFiles('en')) throw new Error(`pages of ${l} differ: ${mdFiles(l)}`);
 
 const NATIONS = [{ key: 'amazons', hd: 'amazons' }, { key: 'pimmons', hd: 'pimons' }, { key: 'sajiki', hd: 'sajiki' }];
-const RACES = [0, 1, 2];
+// wherever the nations stand side by side: Pimmons, Amazons, Sajiki (NATIONS itself is in the game's race order)
+const RACES = [1, 0, 2];
+const SIDE_BY_SIDE = RACES.map(x => [NATIONS[x], x]);
 const GOOD_SPRITE = ['GRUND', 'HOLZ', 'STEIN', 'EISEN', 'NAHRUNG', 'WAFFEN', 'SCHOKO', 'SCHNAPS', 'MADEN'];
 
 // ---- one page per role: units and buildings share a page only when they have the same number
@@ -54,6 +56,7 @@ for (const o of rules.objects) {
   if (!pages0.has(id)) pages0.set(id, { id, kind: o.kind, type: o.type, races: [], split });
   pages0.get(id).races.push(o.race);
 }
+for (const p of pages0.values()) p.races.sort((a, b) => RACES.indexOf(a) - RACES.indexOf(b));
 const roleOf = (race, type) => {
   const o = of(race, type);
   return pages0.get(o.kind === 'unit' && pages0.has(`${type}@${o.madeAt}`) ? `${type}@${o.madeAt}` : String(type));
@@ -169,7 +172,7 @@ ${LANGS.filter(l => l !== lang).map(l => `<link rel="alternate" hreflang="${l}" 
 <aside class="hud" aria-label="${esc(U.panel)}">
   <a class="portrait" href="${up}index.html" title="${esc(U.start)}">${perNation(r => img(up, artPic(`portrait-${NATIONS[r].key}.webp`), U.start))}</a>
   <div class="slots">${icons}</div>
-  <div class="nations" role="group" aria-label="${esc(U.nation)}">${NATIONS.map((n, r) => `<button type="button" data-set="${n.key}" title="${esc(N(r))}">${img(up, pic(find('pimons', ['AMAZONEN', 'PIMONS', 'SAJIKI'][r]), `nation-${n.key}.webp`), N(r))}</button>`).join('')}</div>
+  <div class="nations" role="group" aria-label="${esc(U.nation)}">${SIDE_BY_SIDE.map(([n, r]) => `<button type="button" data-set="${n.key}" title="${esc(N(r))}">${img(up, pic(find('pimons', ['AMAZONEN', 'PIMONS', 'SAJIKI'][r]), `nation-${n.key}.webp`), N(r))}</button>`).join('')}</div>
   <form class="search" role="search"><input type="search" placeholder="${esc(U.search)}" aria-label="${esc(U.searchAria)}" autocomplete="off"></form>
   <p class="plank">OpenAlienNations</p>
   <div class="langs" role="group" aria-label="${esc(U.language)}">${langs}</div>
@@ -295,7 +298,7 @@ ${cRow(U.cBomb, r => of(r, 36).weapon.kind === 4 ? `${link('../', 36, r)}, ${lin
   frame('goods.html', U.goods, `<h1>${esc(U.goods)}</h1>
 <p class="lead">${esc(U.goodsLead)}</p>
 <div class="scroll"><table><thead><tr><th>${esc(U.good)}</th><th>${esc(U.madeFrom)}</th><th>${esc(U.comesFrom)}</th><th>${esc(U.basePrice)}</th></tr></thead><tbody>
-${rules.goods.map(g => {
+${[0, 1, 2, 3, 4, 5, ...RACES.map(r => of(r, 44).product)].map(t => rules.goods[t]).map(g => {
     const makers = roles('building').filter(b => b.races.some(r => of(r, b.type).product === g.type));
     const from = { 0: linkAll('', 45), 1: linkAll('', 19), 2: linkAll('', 27), 4: `${linkAll('', 17)}, ${linkAll('', 9)}, ${esc(U.crops)}` }[g.type]
       ?? makers.map(b => b.races.filter(r => of(r, b.type).product === g.type).length === 3 ? linkAll('', b.type) : link('', b.type, b.races.find(r => of(r, b.type).product === g.type))).join(', ');
@@ -308,7 +311,7 @@ ${rules.goods.map(g => {
   const tokens = { lab: linkAll('', 46), scholar: linkAll('', 23), library: linkAll('', 47) };
   frame('research.html', U.research, `<h1>${esc(U.research)}</h1>
 <p class="lead">${esc(U.researchLead).replace(/\{(\w+)\}/g, (_, k) => tokens[k])}</p>
-${NATIONS.map((n, r) => {
+${SIDE_BY_SIDE.map(([n, r]) => {
     const list = rules.inventions[r], max = Math.max(...list.map(i => depth(r, i.index)));
     return `<div class="n-block n n-${n.key}">${Array.from({ length: max + 1 }, (_, d) => `<h2>${esc(d === 0 ? U.openStart : d === 1 ? U.afterOne : fmt(U.afterN, d))}</h2><div class="inv">${list.filter(i => depth(r, i.index) === d).map(i => {
       const gives = rules.objects.filter(o => o.race === r && o.invention === i.index && o.madeAt >= 37);
@@ -328,7 +331,7 @@ ${i.needs.length ? `<p>${esc(U.needs)}${lang === 'fr' ? ' ' : ''}: ${i.needs.map
 
   // ---- start page
   frame('index.html', U.site, `<header class="gate"><h1 class="vh">${esc(U.site)}</h1></header>
-<div class="choose parchment"><h2>${esc(U.choose)}</h2><div class="three">${NATIONS.map((n, r) => `<button type="button" data-set="${n.key}" data-go="nations/${n.key}.html">${img('', pic(find('mainmenu.gd', ['AZ', 'PI', 'SA_B'][r]), `stand-${n.key}.webp`), '', 'stand')}<b>${esc(N(r))}</b></button>`).join('')}</div>
+<div class="choose parchment"><h2>${esc(U.choose)}</h2><div class="three">${SIDE_BY_SIDE.map(([n, r]) => `<button type="button" data-set="${n.key}" data-go="nations/${n.key}.html">${img('', pic(find('mainmenu.gd', ['AZ', 'PI', 'SA_B'][r]), `stand-${n.key}.webp`), '', 'stand')}<b>${esc(N(r))}</b></button>`).join('')}</div>
 <p>${esc(U.intro)}</p>
 <h2>${esc(U.startHere)}</h2><ul class="start"><li><a href="nations/index.html">${esc(U.nations)}</a>: ${esc(U.startNations)}</li><li><a href="happiness.html">${esc(mdTitle('happiness.md'))}</a>: ${esc(U.startHappiness)}</li><li><a href="goods.html">${esc(U.goods)}</a>: ${esc(U.startGoods)}</li><li><a href="research.html">${esc(U.research)}</a>: ${esc(U.startResearch)}</li></ul></div>`.replace(/<\/a>: /g, lang === 'fr' ? '</a> : ' : '</a>: '), { home: true });
   addSearch('p', U.start, 'index.html', U.kPage, RACES.map(r => N(r)), null);
