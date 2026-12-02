@@ -1,0 +1,49 @@
+# Wiki: builds the player wiki (tools/wiki/build.mjs) and publishes it on GitHub Pages:
+#   https://tknlg.github.io/OpenAlienNations/
+# Runs when something the wiki is made of changes on main, or by hand ("Run workflow").
+# Built from tracked files only (wiki/, hd/); no game files are needed or published beyond the
+# pictures listed in NOTICE. Switch off: Settings -> Pages -> Unpublish site.
+
+name: wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ['wiki/**', 'tools/wiki/build.mjs', 'hd/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Build the wiki
+        run: node tools/wiki/build.mjs out/wiki
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out/wiki
+
+  deploy:
+    needs: build
+    # "Run workflow" on another branch only builds
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
