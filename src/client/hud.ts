@@ -6,8 +6,7 @@
 // matches what is on screen. Clicks fire on mouse-up inside the same button (3.1).
 
 import { deriveHd, type UiImages, type BitmapFont, type FontName } from './ui-assets.ts';
-import { TICKS_PER_MINUTE, type World, type Entity, type Command } from '../engine/world.ts';
-import { t } from './i18n.ts';
+import type { World, Entity, Command } from '../engine/world.ts';
 import type { Town } from '../engine/economy.ts';
 import type { GameData } from './data.ts';
 import type { ObjectDesc } from '../formats/od.ts';
@@ -24,11 +23,6 @@ export const PANEL_H = 768;
 const STRETCH_A = 420, STRETCH_B = 700;
 export const MINIMAP_SLOT = { x: 6, y: 6, w: 152, h: 152 };
 export const PAGE_ORIGIN = { x: 4, y: 335 };
-/** Enhanced peace-time line (enhanced-edition.md R1): the strip it takes from the page area, and
- *  its text's distance from the panel's bottom edge (above the stone frame) */
-const PEACE_STRIP = 24, PEACE_BOTTOM = 14;
-/** the panel's caption colour (pale yellow, side-panel.md 3.3) */
-const YELLOW_TEXT = '#ffff96';
 
 /** what the panel needs from the game */
 export interface HudHost {
@@ -383,16 +377,11 @@ export class Hud {
       this.drawFixed(w, host);
       const sel = host.selection;
       const page = pageFor(this, host, sel);
-      // Enhanced peace time (enhanced-edition.md R1): a line at the bottom of the panel; the page
-      // area ends above it while it is shown
-      const left = w.peace() ? w.peaceEnd - w.tick : 0;
-      const ph = this.logicalH - PAGE_ORIGIN.y - (left > 0 ? PEACE_STRIP : 0);
-      const pc: PageCtx = { hud: this, host, world: w, sel, x0: PAGE_ORIGIN.x, y0: PAGE_ORIGIN.y, h: ph };
+      const pc: PageCtx = { hud: this, host, world: w, sel, x0: PAGE_ORIGIN.x, y0: PAGE_ORIGIN.y, h: this.logicalH - PAGE_ORIGIN.y };
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, PAGE_ORIGIN.y, PANEL_W, ph); ctx.clip();
+      ctx.beginPath(); ctx.rect(0, PAGE_ORIGIN.y, PANEL_W, this.logicalH - PAGE_ORIGIN.y); ctx.clip();
       drawPage(pc, page);
       ctx.restore();
-      if (left > 0) this.drawPeace(left);
       // advisor line 12 when the info page of an own inactive building opens (side-panel.md 1.1.5)
       const b = infoBuilding(page, sel), r = b ? w.rules.get(b.oid) : undefined;
       if (this.operatorLine.build(!!b, b ? { id: b.id, own: b.owner === host.player, upkeep: r?.money ?? 0, active: b.active } : null))
@@ -473,19 +462,6 @@ export class Hud {
     const up = ui.get('SIDE_PFEILOBEN'), down = ui.get('SIDE_PFEILUNTEN');
     if (up && this.townScroll > 0) this.imageButton(up, 140, 200, { id: 'towns:up', tip: '', onClick: () => { this.townScroll--; } });
     if (down && this.townScroll + rows < towns.length) this.imageButton(down, 140, 247, { id: 'towns:down', tip: '', onClick: () => { this.townScroll++; } });
-  }
-
-  /**
-   * The Enhanced peace time's remaining time (enhanced-edition.md R1, our addition): one line in
-   * the panel's page font, centred in the strip above the panel's bottom frame, "Friedenszeit:
-   * m:ss" in game time (600 ticks a minute at normal speed), counting down.
-   */
-  private drawPeace(ticks: number): void {
-    const f = this.font('dv7pts2');
-    const s = Math.ceil(ticks / (TICKS_PER_MINUTE / 60));
-    const txt = t('Friedenszeit: {0}', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
-    const y = this.logicalH - PEACE_BOTTOM - f.height;
-    f.draw(this.ctx, txt, Math.round((PANEL_W - f.measure(txt)) / 2), y, YELLOW_TEXT, '#000000');
   }
 
   private moneyWorld: World | null = null;

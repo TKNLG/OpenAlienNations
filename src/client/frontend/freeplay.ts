@@ -4,6 +4,8 @@
 import type { Mission } from '../../formats/mission.ts';
 import type { GameSetup, Seat } from '../../net/protocol.ts';
 import type { Campaign } from '../data.ts';
+import { mapTypeOf } from '../../world/map-types.ts';
+import { difficultyOf, DIFFICULTY_NORMAL } from '../../engine/world.ts';
 
 /** Infinite.mdb (mode 4): record 0..2 = free play with race 0..2 as the human, 3 = multiplayer */
 export const FREEPLAY_CAMPAIGN: Campaign = { id: 'infinite', label: 'Endlosspiel', mdb: 'Infinite.mdb', mapPrefix: '' };
@@ -27,14 +29,35 @@ export interface FreePlayParams {
   /** Enhanced Edition: map type ("Kartentyp", docs/game/enhanced-edition.md R2, our addition;
    *  world/map-types.ts MapType); 0 = Klassisch, the default */
   mapType?: number;
+  /** Enhanced Edition with Gold data: the "Seefahrt" row (our addition, docs/ui/front-end.md 3.7):
+   *  a map type other than Klassisch plays with the add-on rules (harbours, ships). A menu value
+   *  only: the record carries it as `addon` + `mapType` (worldChoice); default false (Nein) */
+  seafaring?: boolean;
+  /** Enhanced Edition: the computer players' difficulty ("Schwierigkeit", docs/game/enhanced-edition.md
+   *  2.12, our addition): 0 Leicht, 1 Normal (the default), 2 Schwer */
+  difficulty?: number;
+}
+
+/**
+ * What the world-parameter rows choose (docs/ui/front-end.md 3.7): whether the free-play records
+ * of the add-on (InfiniteAO.mdb) are used, and the record's map type. "Addon: Ja" is the original
+ * island free play: map type Klassisch whatever the hidden Kartentyp row last held. "Addon: Nein"
+ * plays the Kartentyp row's map type (Enhanced Edition only), with the add-on rules when the install
+ * has the Gold data and "Seefahrt: Ja" (only offered for a map type other than Klassisch). Classic
+ * has no map type and no Seefahrt row. `gold`: the install has the Gold Edition data.
+ */
+export function worldChoice(p: FreePlayParams, enhanced: boolean, gold: boolean): { addon: boolean; mapType: number } {
+  if (p.addon && gold) return { addon: true, mapType: 0 };
+  const mapType = enhanced ? mapTypeOf(p.mapType) : 0;
+  return { addon: gold && mapType > 0 && !!p.seafaring, mapType };
 }
 
 /** the peace-time settings in minutes, 0 = Aus (Enhanced Edition, docs/game/enhanced-edition.md R1) */
 export const PEACE_MINUTES: readonly number[] = [0, 5, 15, 30, 60];
 
-/** 6.1 defaults (peace time: Aus; map type: Klassisch) */
-export const spDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 0, stock: 0, players: 2, peace: 0, mapType: 0 });
-export const mpDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 2, stock: 2, players: 2, peace: 0, mapType: 0 });
+/** 6.1 defaults (peace time: Aus; map type: Klassisch; Seefahrt: Nein; difficulty: Normal) */
+export const spDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 0, stock: 0, players: 2, peace: 0, mapType: 0, seafaring: false, difficulty: DIFFICULTY_NORMAL });
+export const mpDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 2, stock: 2, players: 2, peace: 0, mapType: 0, seafaring: false, difficulty: DIFFICULTY_NORMAL });
 
 /** size bits per world size: 128, 256, 512 cells (6.2) */
 export const SIZE_BITS = [7, 8, 9];
@@ -64,6 +87,8 @@ export function applyFreePlay(base: Mission, p: FreePlayParams, seed: number): M
     ...(p.peace ? { peace: p.peace } : {}),
     // Enhanced map type (R2): likewise only when not Klassisch
     ...(p.mapType ? { mapType: p.mapType } : {}),
+    // Enhanced difficulty (2.12): likewise only when not Normal (0 is Leicht, so not a plain truth test)
+    ...(difficultyOf(p.difficulty) !== DIFFICULTY_NORMAL ? { difficulty: difficultyOf(p.difficulty) } : {}),
     sizeBits: SIZE_BITS[p.size] ?? 8,
     races: base.races.map(r => ({
       ...r,
@@ -83,7 +108,7 @@ export function applyFreePlay(base: Mission, p: FreePlayParams, seed: number): M
  * clients build the identical World whatever race they play.
  */
 export function mpMission(base: Mission, setup: GameSetup, seats: Seat[]): Mission {
-  const p: FreePlayParams = { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players: 0, peace: setup.peace ?? 0, mapType: setup.mapType ?? 0 };
+  const p: FreePlayParams = { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players: 0, peace: setup.peace ?? 0, mapType: setup.mapType ?? 0, difficulty: difficultyOf(setup.difficulty) };
   const fp = applyFreePlay(base, p, setup.seed ?? 1);
   const kind = (race: number) => seats.find(s => s.race === race)?.kind ?? 'empty';
   const humans = slotRaces(seats);

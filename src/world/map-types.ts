@@ -7,7 +7,7 @@
 // `terrain.randState` (which the populator continues) is left as it is. Only integer arithmetic
 // and the exactly rounded IEEE operations (+, -, *, /, sqrt), no trigonometry or pow: every
 // multiplayer peer and every save builds the same map. With the add-on rules (Gold Edition data,
-// "Addon: Ja") the terrain becomes an add-on terrain with open sea, coastal water, island ids and
+// "Seefahrt: Ja") the terrain becomes an add-on terrain with open sea, coastal water, island ids and
 // fish (`addonMapType`). Spec of the steps and numbers: enhanced-edition.md R2 "Our build".
 
 import { MsRand } from './rand.ts';
@@ -405,7 +405,7 @@ export const OPEN_SEA_BODY = 200;
 export const FISH_BODY = 150;
 
 /**
- * A map-type terrain played with the add-on rules (Gold Edition data, "Addon: Ja"): the same
+ * A map-type terrain played with the add-on rules (Gold Edition data, "Seefahrt: Ja"): the same
  * cells as an add-on terrain (`AddonTerrain`, integration-addon.md 1). Engine classes, heights and
  * tiles stay; the add-on class of a land cell is the one with its tile set (`weg` = beach); water
  * with land among its 8 neighbours, and every water body (8-connected) below OPEN_SEA_BODY cells,

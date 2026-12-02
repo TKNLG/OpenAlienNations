@@ -11,7 +11,7 @@
 // Enhanced Edition map types (docs/game/enhanced-edition.md R2, `Mission.mapType`): the original
 // generator, then the map type's pass (map-types.ts) inside the same chain, so every try, every
 // save and every multiplayer peer gets the same terrain. Start positions only on the main land
-// mass; on a base install no nature off it either (nobody can reach it). With "Addon: Ja" (an
+// mass; on a base install no nature off it either (nobody can reach it). With "Seefahrt: Ja" (an
 // add-on record) the terrain becomes an add-on terrain (open sea, island ids) and gets fish.
 
 import type { Mission } from '../formats/mission.ts';

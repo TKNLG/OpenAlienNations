@@ -103,7 +103,16 @@ The Enhanced map type (enhanced-edition.md R2) travels as `setup.mapType` (1 See
 `mpMission` copies it into the record (`Mission.mapType`); every peer runs the same
 `buildGeneratedWorld` (`world/free-play.ts`): the original generator, the map type's pass from the
 seed and the populator, so all peers get the same terrain and objects without any terrain data in
-the messages. With `setup.addon` the seas carry ships (the add-on record and rules).
+the messages. With `setup.addon` the seas carry ships (the add-on record and rules): the host's
+world parameters send it for "Seefahrt: Ja" with a map type, and for "Addon: Ja" (island free
+play, no map type; `docs/ui/front-end.md` 3.7).
+
+The Enhanced computer players' difficulty (enhanced-edition.md 2.12) travels as
+`setup.difficulty` (0 Leicht, 2 Schwer; absent = Normal, the "Mittel" of the world parameters; a
+Classic host never sends it, and a Classic world ignores it). `mpMission` copies it into the record
+(`Mission.difficulty`) and `loadMission` gives every World the same level (`WorldSetup.difficulty`,
+saved and hashed only when not Normal), so the computer players, which run inside every peer's
+world, decide the same everywhere.
 
 ## Why this model
 

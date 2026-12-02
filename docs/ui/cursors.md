@@ -85,7 +85,8 @@ that matches wins:
    - Gold: the same plus **65 and 66** (light and heavy warship of each race).
 3. Otherwise → **slot 0, arrow**.
 
-Placement mode is handled outside this rule (section 5.4): the cursor is hidden.
+Placement mode is handled outside this rule (section 5.4): the cursor is hidden. The Enhanced
+Edition adds one input while its peace time lasts (our addition, section 7.2).
 
 Notes on the rule:
 
@@ -259,6 +260,26 @@ follow sections 4 and 5. If kept, the hint must examine **the same object a righ
 target** at that mouse point, i.e. the pixel hit test and priority of
 [objects.md](../rendering/objects.md) 8.1 (whole composite sprite, not the footprint), so that
 the hint over any part of a building agrees with what the click then does.
+
+### 7.2 Enhanced Edition: peace time (our addition)
+
+Not in the original. While the Enhanced Edition's peace time lasts
+([../game/enhanced-edition.md](../game/enhanced-edition.md) R1: no nation can attack another),
+rule 2 of section 4 gives the **arrow (slot 0)** instead of the sword: own fighters selected, over
+anything, show the arrow. Rule 1 (patrol mode, slot 5) and placement (hidden) are unchanged. Only
+the original cursor art is used.
+
+- The rule gets the peace state as a third input (`worldCursor(patrol, fighters, peace)` in
+  `src/client/cursors.ts`, `cursorFor`'s `peace`); every caller passes "no peace" in Classic and in
+  Enhanced games without peace time, so their cursor is the original's.
+- The rule still runs only on the events of 4.1, plus one: **the end of the peace time**. The
+  client compares the world's peace state each frame and runs the rule (and applies it) when it
+  changes, so selected fighters switch to the sword at the end tick without a mouse event. Loading
+  a game also takes the state of the loaded world.
+- Hunters (17) are fighters for the rule, so they show the arrow too, although hunting animals is
+  still possible during the peace time (an animal belongs to no nation).
+- The comfort option "Cursor-Hinweise" (7.1) shows no attack hint meanwhile either: its attack
+  intent asks the combat rules, which refuse an attack on another nation during the peace time.
 
 ## 8. Open points
 

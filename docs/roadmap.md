@@ -21,7 +21,9 @@ addition, `ui/front-end.md` 3.14):
   `game/enhanced-edition.md`; until they are built it plays like Classic apart from the comfort
   options below. Built so far (December 2026): peace time (R1, snapshot version 28), 4 food per
   crop (R3), selections of up to 100 units with a scrolled group page (R4), map types Seen /
-  Binnenmeer / Küsten for free play and multiplayer, with ships on a Gold install (R2).
+  Binnenmeer / Küsten for free play and multiplayer, with ships on a Gold install (R2), the
+  smarter computer player (section 2) with a difficulty setting Leicht / Mittel / Schwer for free
+  play and multiplayer (2.12, snapshot version 29).
 
 The names live in one place (`editionName` in `src/client/edition.ts`, texts in `i18n.ts`). The
 HD UI pack is available in both editions (graphics settings, unchanged).
@@ -70,9 +72,20 @@ per language. No art ships yet.
 Ideas (Enhanced Edition only):
 
 - Stronger computer opponents: AI tuning (wood shortage of big AI towns, porter gangs, outpost
-  garrisons, smarter armies), maybe difficulty levels; designed in `game/enhanced-edition.md` 2
+  garrisons, smarter armies) and difficulty levels; built, `game/enhanced-edition.md` 2 (the
+  levels in 2.12, to be retuned after play tests)
 - Bigger multiplayer: up to 8 players and computer opponents in total (needs more races or
   several towns per race in one game, larger start-position lists, lobby and HUD changes)
+- **To do: a use for late-game gold.** Every nation piles up gold once research is done
+  (buildings cost no gold; units are the only big expense), the computer players hundreds of
+  thousands, already in the original. Idea: a way to buy limited goods such as stone in the late
+  game, beyond the original's market (a trading function or building). Needs ideas, to be asked
+  around in the community first. Until then the gold stays as it is. The difficulty "Schwer"
+  recruits more (one more offence head per 20,000 gold, enhanced-edition.md 2.12), but measured it
+  spends only 0..5 % of the pile: the soldiers it adds cost little against it.
+- Enhanced selection rings: drawn at the right place under every object and in the colour of
+  the player's nation (Amazons red, Pimmons blue, Sajiki yellow / gold) before the comfort
+  options are recommended (maintainer, December 2026)
 - Quality-of-life options that the original lacks
 - Smooth unit movement: constant-speed interpolation between cells instead of the original's
   stepwise "hiccup" walk (Classic reproduces the original cadence). *Exists:* setting

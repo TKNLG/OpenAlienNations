@@ -99,7 +99,7 @@ export function milTown(plus: AiPlus, id: number): MilTown { const t = plus.town
  * first (the builder only answers attacks), the offensive troop formula of the original
  * (K = (P - base) / div, ADT 2.3) with `base` raised so the town builds up first.
  */
-interface Persona { def: number; sup: number; raid: number; min: number; first: boolean; base: number; div: number; divOut: number }
+export interface Persona { def: number; sup: number; raid: number; min: number; first: boolean; base: number; div: number; divOut: number }
 export const PERSONA: Persona[] = [
   { def: 100, sup: 120, raid: 3000, min: 8, first: true, base: 12, div: 5, divOut: 4 },    // 0 aggressive
   { def: 110, sup: 150, raid: 6000, min: 8, first: true, base: 14, div: 6, divOut: 4 },    // 1 opportunist: the weakest target
@@ -108,11 +108,66 @@ export const PERSONA: Persona[] = [
   { def: 160, sup: 150, raid: 0, min: 10, first: false, base: 14, div: 8, divOut: 5 },     // 4 builder: never attacks first
   { def: 110, sup: 150, raid: 6000, min: 8, first: true, base: 12, div: 6, divOut: 4 },    // 5 escalating: the army grows with time
 ];
-const persona = (ps: AiPlayer): Persona => PERSONA[ps.profile] ?? PERSONA[0];
-/** minimum army size; the escalating profile's grows with game time */
-export function minArmy(profile: number, tick: number): number {
+
+// ---------------------------------------------------------------- difficulty (2.12)
+
+/**
+ * The difficulty levels of the Enhanced computer player (`World.difficulty`, chosen in the world
+ * parameters), applied on top of the personalities. Normal is the identity: every number leaves
+ * the personality's value as it is, so Normal plays exactly as before the setting existed.
+ */
+export interface Level {
+  /** attack superiority: percent of the personality's, and the least it may become (percent) */
+  sup: number; supMin: number;
+  /** raids: percent of the personality's interval; parties out at once; the loss budget (raiders lost below the fighters trained / budget) */
+  raid: number; parties: number; budget: number;
+  /** added to the personality's minimum army (never below 6 by it, nor below the personality's own) */
+  min: number;
+  /** no main attack before this tick, no raid before this tick */
+  firstArmy: number; firstRaid: number;
+  /** offence troops (C, K = (P - base) / div): added to the base, percent of both divisors (at least 2) */
+  base: number; div: number;
+  /** the defence factor: percent of the personality's */
+  def: number;
+  /** extra offence heads per town: one per this much gold of the nation (0 none), at most `goldMax` */
+  gold: number; goldMax: number;
+  /** diplomacy: added to the personality's tendency (tenths, diplomacy.ts) */
+  bias: number;
+  /** expansion (expansion.ts): a new town when the smallest has more people than this; outposts for size: one per this many people */
+  found: number; perOutpost: number;
+}
+export const DIFFICULTY: readonly Level[] = [
+  // 0 Leicht: needs a larger superiority, attacks later and with fewer troops, raids rarely, alone and
+  //   later, leans to peace; the defence and the economy as on Normal
+  { sup: 150, supMin: 100, raid: 200, parties: 1, budget: 5, min: 4, firstArmy: 48000, firstRaid: 30000, base: 4, div: 150, def: 100, gold: 0, goldMax: 0, bias: 150, found: 25, perOutpost: 20 },
+  // 1 Normal: the personalities as they are
+  { sup: 100, supMin: 100, raid: 100, parties: 2, budget: 3, min: 0, firstArmy: 0, firstRaid: 0, base: 0, div: 100, def: 100, gold: 0, goldMax: 0, bias: 0, found: 25, perOutpost: 20 },
+  // 2 Schwer: attacks with less superiority and earlier, raids more often within the same loss
+  //   budget, trains more offence (and more with the gold it piles up), keeps more defence, leans to
+  //   war, founds and expands earlier
+  { sup: 85, supMin: 110, raid: 50, parties: 3, budget: 3, min: -2, firstArmy: 0, firstRaid: 0, base: -2, div: 75, def: 110, gold: 20000, goldMax: 10, bias: -150, found: 20, perOutpost: 15 },
+];
+/** the world's difficulty level (Normal for anything else) */
+export const levelOf = (ai: Ai): Level => DIFFICULTY[ai.w.difficulty] ?? DIFFICULTY[1];
+const pct = (v: number, p: number) => Math.trunc((v * p) / 100);
+
+/** the personality of a computer player with the world's difficulty applied (Normal: unchanged) */
+export function persona(ai: Ai, ps: AiPlayer): Persona {
+  return withLevel(PERSONA[ps.profile] ?? PERSONA[0], levelOf(ai));
+}
+/** a personality with a difficulty level applied */
+export function withLevel(p: Persona, L: Level): Persona {
+  return {
+    ...p, def: pct(p.def, L.def), sup: Math.max(L.supMin, pct(p.sup, L.sup)), raid: pct(p.raid, L.raid),
+    min: Math.max(Math.min(6, p.min), p.min + L.min), base: p.base + L.base,
+    div: Math.max(2, pct(p.div, L.div)), divOut: Math.max(2, pct(p.divOut, L.div)),
+  };
+}
+/** minimum army size; the escalating profile's grows with game time; `add`: the difficulty's addition */
+export function minArmy(profile: number, tick: number, add = 0): number {
   const p = PERSONA[profile] ?? PERSONA[0];
-  return profile === 5 ? Math.min(30, p.min + Math.trunc(tick / 20000)) : p.min;
+  const min = Math.max(Math.min(6, p.min), p.min + add);
+  return profile === 5 ? Math.min(30 + add, min + Math.trunc(tick / 20000)) : min;
 }
 
 // ---------------------------------------------------------------- constants
@@ -289,7 +344,7 @@ export function militaryThink(plus: AiPlus, ps: AiPlayer): boolean {
   if (!towns.length) return true;
   budget(ai, m, race, tick);
   for (let r = 0; r < 3; r++) m.grudge[r] -= m.grudge[r] >> 4;
-  const per = persona(ps);
+  const per = persona(ai, ps), L = levelOf(ai);
   for (const t of towns) {
     const s = ai.town(t.id)!;
     offenceWants(ai, ps, m, per, t, s);
@@ -304,10 +359,11 @@ export function militaryThink(plus: AiPlus, ps: AiPlayer): boolean {
   const best = ranked[0];
   const kept = ranked.find(c => c.t.id === m.aim);
   setRally(ai, m, towns, kept && best && kept.score <= best.score + Math.abs(best.score >> 2) ? kept.t : best ? best.t : undefined);
-  if (m.ph === 0 && best) {
+  // Leicht: no main attack before its first tick (2.12)
+  if (m.ph === 0 && best && tick >= L.firstArmy) {
     const gathered = pool.filter(u => typeOf(u) !== U.Priest && ai.distTo(u, m.rx, m.ry) <= 15 && !u.path);
     const mine = sumPow(ai, gathered);
-    const ready = ranked.find(c => attackReady(mine, gathered.length, c.def, per.sup, minArmy(ps.profile, tick)));
+    const ready = ranked.find(c => attackReady(mine, gathered.length, c.def, per.sup, minArmy(ps.profile, tick, L.min)));
     if (ready && !stalled(ai, towns)) launch(ai, m, race, ready.t, [...gathered, ...pool.filter(u => typeOf(u) === U.Priest)]);
   }
   considerRaid(ai, ps, m, per, v, pool);
@@ -341,10 +397,10 @@ function budget(ai: Ai, m: MilNation, race: number, tick: number): void {
   m.fid = now;
 }
 
-/** raids may go out: raiders lost in the last 18,000 ticks below a third of the fighters trained then (2.9) */
-export function raidBudget(trained: number[], lost: number[]): boolean {
+/** raids may go out: raiders lost in the last 18,000 ticks below a third (`share` 3; the difficulty's budget) of the fighters trained then (2.9) */
+export function raidBudget(trained: number[], lost: number[], share = 3): boolean {
   const t = trained.reduce((a, b) => a + b, 0), l = lost.reduce((a, b) => a + b, 0);
-  return l * 3 < t;
+  return l * share < t;
 }
 
 // ---------------------------------------------------------------- training wants (C) and scouts
@@ -367,6 +423,9 @@ function offenceWants(ai: Ai, ps: AiPlayer, m: MilNation, per: Persona, t: Town,
   let div = m.ph ? per.divOut : per.div;
   if (ps.profile === 5) div = Math.max(3, div - Math.trunc(tick / 40000));
   let K = Math.trunc((P - per.base) / div);
+  // Schwer: the gold the nation piles up buys more soldiers (2.12)
+  const L = levelOf(ai);
+  if (L.gold > 0) K += Math.min(L.goldMax, Math.trunc((ai.w.economy.players[t.race]?.money ?? 0) / L.gold));
   for (let ty = U.LastSoldier; ty >= U.Archer; ty--) {
     if (!ai.trainable(t, ty)) continue;
     const share = Math.trunc(K / 2);
@@ -473,7 +532,7 @@ interface Candidate { t: Town; def: number; score: number }
  * attacked it in the last 18,000 ticks.
  */
 function rankTargets(plus: AiPlus, ps: AiPlayer, m: MilNation, v: View, mine: Town[]): Candidate[] {
-  const ai = plus.ai, w = ai.w, eco = w.economy, tick = w.tick, per = persona(ps);
+  const ai = plus.ai, w = ai.w, eco = w.economy, tick = w.tick, per = persona(ai, ps);
   const op = plus.nation(ps.race).dip.op ?? [0, 0, 0];
   const want = plus.nation(ps.race).dip.want ?? [1, 1, 1];
   const out: Candidate[] = [];
@@ -783,8 +842,9 @@ function safe(ai: Ai, v: View, race: number, x: number, y: number, party: number
 function considerRaid(ai: Ai, ps: AiPlayer, m: MilNation, per: Persona, v: View, pool: Entity[]): void {
   const w = ai.w, tick = w.tick;
   const want = ai.plus.nation(ps.race).dip.want ?? [1, 1, 1];
-  if (!per.raid || m.ph || m.raids.length >= 2 || tick - m.lastRaid < per.raid) return;
-  if (pool.filter(u => typeOf(u) !== U.Priest).length < 6 || !raidBudget(m.tr, m.rl)) return;
+  const L = levelOf(ai);
+  if (!per.raid || m.ph || m.raids.length >= L.parties || tick - m.lastRaid < per.raid || tick < L.firstRaid) return;
+  if (pool.filter(u => typeOf(u) !== U.Priest).length < 6 || !raidBudget(m.tr, m.rl, L.budget)) return;
   const fast = pool.filter(u => (RAIDERS as number[]).includes(typeOf(u)) && !u.path && ai.distTo(u, m.rx, m.ry) <= 20);
   if (fast.length < 2) return;
   const size = 2 + (ai.rand() % 3);
@@ -996,7 +1056,7 @@ function threat(ai: Ai, mt: MilTown, t: Town, v: View): void {
  * group-0 archers for open garrison places stay free.
  */
 function defenceGroup(ai: Ai, ps: AiPlayer, m: MilNation, mt: MilTown, t: Town, s: AiTown, v: View): void {
-  const w = ai.w, per = persona(ps);
+  const w = ai.w, per = persona(ai, ps);
   // garrisons and their open places
   let garPow = 0, open = 0, places = 0;
   for (const o of v.outposts[t.race]) {

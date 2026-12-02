@@ -6,6 +6,7 @@
 import { CAMPAIGNS, CAMPAIGNS_AO, FREEPLAY_AO, type Campaign, type GameData } from '../data.ts';
 import type { Mission } from '../../formats/mission.ts';
 import type { Edition, WorldSnapshot } from '../../engine/world.ts';
+import { difficultyOf, DIFFICULTY_EASY, DIFFICULTY_HARD } from '../../engine/world.ts';
 import type { GameSetup } from '../../net/protocol.ts';
 import type { NetClient } from '../net.ts';
 import type { Music } from '../audio.ts';
@@ -15,7 +16,7 @@ import type { MenuAssets } from './assets.ts';
 import { FrontEnd, type Screen } from './layer.ts';
 import { C, Figure, Image, Label, ListBox, R, ScrollRing, Slider, TextButton, TextEdit, type Align, type Rect, type Widget } from './widgets.ts';
 import { loadSettings, saveSettings, getUiScale, setUiScale, UI_SCALES, getProgress, recordWin, type Settings } from './settings.ts';
-import { applyFreePlay, randomSeed, spDefaults, FREEPLAY_CAMPAIGN, PEACE_MINUTES, type FreePlayParams } from './freeplay.ts';
+import { applyFreePlay, randomSeed, spDefaults, worldChoice, FREEPLAY_CAMPAIGN, PEACE_MINUTES, type FreePlayParams } from './freeplay.ts';
 import { mapTypeOf, MAP_TYPE_COUNT } from '../../world/map-types.ts';
 import { Multiplayer } from './multiplayer.ts';
 import { setHdMode } from '../ui-assets.ts';
@@ -240,7 +241,7 @@ export class FrontEndApp {
       else if (mode === 'campaign-ao') void this.missionList(CAMPAIGNS_AO.find(c => c.id === RACE_CAMPAIGN_AO[race])!);
       else void this.startFreePlay(race);
     };
-    const ao = mode === 'campaign-ao' || (mode === 'free' && !!this.free.addon);
+    const ao = mode === 'campaign-ao' || (mode === 'free' && this.worldOf(this.free).addon);
     this.show(this.raceWidgets(mode === 'free' ? 232 : 227, pick, back), back, ao ? 'RASSENWAHLAO' : 'RASSENWAHL');
   }
 
@@ -315,9 +316,9 @@ export class FrontEndApp {
     /** one row: label (its rect's right edge), value text, click */
     type Row = { label: string; right: number; value: string; click: () => void };
     const list: Row[] = [];
-    // size Klein is not offered for island free play (addon.md 11.4); an Enhanced map type with the
-    // add-on rules uses the base populator, which works on Klein maps (enhanced-edition.md R2)
-    const noKlein = () => !!p.addon && !(edition() === 'enhanced' && p.mapType);
+    // size Klein is not offered for island free play (addon.md 11.4); a map type with the add-on
+    // rules ("Seefahrt: Ja") uses the base populator, which works on Klein maps (enhanced-edition.md R2)
+    const noKlein = () => !!p.addon;
     if (this.addon) {
       // "Addon:" row (addon.md 11.4): island free play; size Klein is not offered with it
       list.push({ label: this.s(325), right: 470, value: this.s(p.addon ? 204 : 205), click: () => { p.addon = !p.addon; if (noKlein() && p.size === 0) p.size = 1; again(); } });
@@ -334,21 +335,29 @@ export class FrontEndApp {
       // 30, 60 minutes, one click to the next
       const k = Math.max(0, PEACE_MINUTES.indexOf(p.peace ?? 0));
       list.push({ label: t('Friedenszeit:'), right: 470, value: peaceText(PEACE_MINUTES[k]), click: () => { p.peace = PEACE_MINUTES[(k + 1) % PEACE_MINUTES.length]; again(); } });
+      // "Schwierigkeit" (our addition, Enhanced Edition only, enhanced-edition.md 2.12): the computer
+      // players' level, Leicht, Mittel (the game's own word, the default), Schwer, one click to the next
+      const d = difficultyOf(p.difficulty);
+      list.push({ label: t('Schwierigkeit:'), right: 470, value: this.difficultyName(d), click: () => { p.difficulty = (d + 1) % 3; again(); } });
       // "Kartentyp" (our addition, Enhanced Edition only, enhanced-edition.md R2): Klassisch, Seen,
-      // Binnenmeer, Küsten; with "Addon: Ja" the seas carry ships (Klassisch: the island generator)
-      const mt = mapTypeOf(p.mapType);
-      list.push({ label: t('Kartentyp:'), right: 470, value: mapTypeName(mt), click: () => {
-        p.mapType = (mt + 1) % MAP_TYPE_COUNT;
-        if (noKlein() && p.size === 0) p.size = 1;
-        again();
-      } });
+      // Binnenmeer, Küsten; not offered with "Addon: Ja", the island free play (worldChoice)
+      if (!(this.addon && p.addon)) {
+        const mt = mapTypeOf(p.mapType);
+        list.push({ label: t('Kartentyp:'), right: 470, value: mapTypeName(mt), click: () => { p.mapType = (mt + 1) % MAP_TYPE_COUNT; again(); } });
+        // "Seefahrt" (our addition, Gold data only): that landscape with the add-on rules
+        // (harbours, ships) or without them; the game's own Ja / Nein as in the Addon row
+        if (this.addon && mt) list.push({ label: t('Seefahrt:'), right: 470, value: this.s(p.seafaring ? 204 : 205), click: () => { p.seafaring = !p.seafaring; again(); } });
+      }
     }
-    // the original's rows: Addon at 290, the four at 320 + 30 i; rows we add follow below them;
-    // when that would reach the buttons (470), every row from 290 on shares the space evenly,
-    // leaving a small gap above the buttons
+    // the original's rows: Addon at 290, the four at 320 + 30 i (Classic). When our rows make them
+    // reach the buttons at 470 (always in the Enhanced Edition), the title moves 30 px up and the
+    // buttons 30 px down, and the rows from 260 share the space down to 495 evenly, 30 px at most:
+    // the frame stays put when a row comes or goes (front-end.md 3.7)
     const first = this.addon ? 290 : 320, fits = first + 30 * list.length <= 470;
-    const step = fits ? 30 : Math.floor((465 - 290) / list.length);
-    const top = fits ? first : 290;
+    const tall = !fits;
+    const top = fits ? first : 260;
+    const step = fits ? 30 : Math.min(30, Math.floor((495 - top) / list.length));
+    const dy = tall ? 30 : 0;
     const rows: Widget[] = [];
     list.forEach((r, i) => {
       const y = top + i * step;
@@ -357,18 +366,28 @@ export class FrontEndApp {
     });
     const back = mode === 'sp' ? () => this.singlePlayer() : () => mpBack?.();
     const buttons = mode === 'sp'
-      ? [this.back(R(260, 470, 370, 490), back), this.button(R(410, 470, 550, 490), this.s(92), () => this.raceSelect('free'))]
-      : [this.back(R(340, 470, 460, 490), back)];
-    this.show([this.title(this.s(293), R(230, 255, 565, 285)), ...rows, ...buttons], back);
+      ? [this.back(R(260, 470 + dy, 370, 490 + dy), back), this.button(R(410, 470 + dy, 550, 490 + dy), this.s(92), () => this.raceSelect('free'))]
+      : [this.back(R(340, 470 + dy, 460, 490 + dy), back)];
+    this.show([this.title(this.s(293), tall ? R(230, 225, 565, 255) : R(230, 255, 565, 285)), ...rows, ...buttons], back);
   }
+
+  /** the record's add-on flag and map type chosen by the world-parameter rows (freeplay.ts
+   *  worldChoice), for this install (Gold data or not) and the edition in use */
+  worldOf(p: FreePlayParams): { addon: boolean; mapType: number } { return worldChoice(p, edition() === 'enhanced', this.addon); }
+
+  /** a difficulty level as the world parameters show it (enhanced-edition.md 2.12): "Leicht", the
+   *  game's own "Mittel" (DV.tdb 295, the middle value of every row here), "Schwer" */
+  difficultyName(d: number): string { return d === DIFFICULTY_EASY ? t('Leicht') : d === DIFFICULTY_HARD ? t('Schwer') : this.s(295); }
 
   // ---------------------------------------------------------------- starting a game (3.8)
 
   private async startFreePlay(race: number): Promise<void> {
     try {
-      const camp = this.free.addon ? FREEPLAY_AO : FREEPLAY_CAMPAIGN;
+      // the rows' choice (3.7): island free play, or a map type with or without the add-on rules
+      const k = this.worldOf(this.free);
+      const camp = k.addon ? FREEPLAY_AO : FREEPLAY_CAMPAIGN;
       const base = (await this.missions(camp))[race];
-      const mission = applyFreePlay(base, this.free, randomSeed());
+      const mission = applyFreePlay(base, { ...this.free, mapType: k.mapType }, randomSeed());
       await this.startSession({ kind: 'free', campaign: camp, index: race, race, mission });
     } catch (err) { this.fe.message(t('Fehler: {0}', errText(err)), () => this.mainMenu()); }
   }

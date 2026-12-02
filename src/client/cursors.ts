@@ -39,10 +39,14 @@ export function selectionHasFighters(sel: readonly { owner: number; oid: number 
   return sel.some(e => isFighterType(e.oid & 0xffff, gold));
 }
 
-/** the world-view rule (4): patrol mode, else sword with own fighters, else the arrow */
-export function worldCursor(patrol: boolean, fighters: boolean): Slot {
+/**
+ * The world-view rule (4): patrol mode, else sword with own fighters, else the arrow. `peace`
+ * (Enhanced Edition only, our addition, 7.2): while the peace time lasts nobody can be attacked, so
+ * fighters show the arrow; the caller passes false in every other case (Classic, no peace time).
+ */
+export function worldCursor(patrol: boolean, fighters: boolean, peace = false): Slot {
   if (patrol) return Slot.Patrol;
-  if (fighters) return Slot.Sword;
+  if (fighters && !peace) return Slot.Sword;
   return Slot.Arrow;
 }
 
@@ -57,6 +61,8 @@ export interface CursorState {
   patrol: boolean;
   /** rule 4.2 holds for the current selection */
   fighters: boolean;
+  /** Enhanced Edition: the peace time lasts (fighters show the arrow, 7.2); absent = false */
+  peace?: boolean;
   /** minimap grab-scroll running (5.2) */
   minimapDrag: boolean;
 }
@@ -67,7 +73,7 @@ export function cursorFor(s: CursorState): Slot | 'none' {
     case 'video': case 'loading': return 'none';
     case 'menu': case 'panel': return Slot.Arrow;
     case 'minimap': return s.minimapDrag ? Slot.Palm : Slot.Cross;
-    case 'world': return s.placement ? 'none' : worldCursor(s.patrol, s.fighters);
+    case 'world': return s.placement ? 'none' : worldCursor(s.patrol, s.fighters, !!s.peace);
   }
 }
 

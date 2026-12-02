@@ -340,6 +340,29 @@ crop stock does not grow, so every farm delivery said "stores full" with plenty 
 hunter loads did the same. Now `Logistics.storesFullAtDoor` is the may-enter test (a) and the
 source put-down (b) loses the unit; test `test/stores-full.test.ts`.*
 
+### 1.2 Peace-time countdown (our addition, Enhanced Edition only)
+
+Not in the original. While the Enhanced Edition's peace time lasts (`docs/game/enhanced-edition.md`
+R1) the world view shows a countdown "Friedenszeit m:ss" (our text through `t()`; English "Peace
+time m:ss", French "Trêve m:ss"): the remaining game time (600 ticks a minute at normal speed),
+whole seconds rounded up, so it shows 0:01 in the last second and goes at the end tick.
+
+- Font `dv14pt.dvf` (the menus' button and label font, front-end.md 1.3; capitals only in the
+  German and English data), white, over a black copy 2 px lower (the tooltip's treatment, 4.3).
+- Centred horizontally in the world view, the text's top at y = 6.
+- Meanwhile the message list (overlay 1 above) starts below it, at y = 6 + font height + 10 (35
+  with the German font) instead of 12, still one line every 20 px, so a long advisor line never
+  runs into the countdown in a narrow world view. Without peace time the list is at 12 as in the
+  original.
+- It is drawn with the other overlays (`overlay.ts`; text and placement in `peace-timer.ts`) and
+  redrawn when its text changes, i.e. once a second of game time.
+
+When the peace time ends the countdown goes and the message list shows "Die Friedenszeit ist
+vorbei" once, for 5 s, without a voice. The side panel itself is unchanged (an earlier build drew
+the remaining time at the panel's bottom and shortened the page area; removed so that there is one
+timer). The world-view cursor shows the arrow for selected fighters meanwhile
+([cursors.md](cursors.md) 7.2).
+
 ## 2. Panel background and sprites
 
 - Background: `INTERFACE1024` (192x768), blitted opaque (its alpha is 0 everywhere; ignore
@@ -627,17 +650,6 @@ Consequences that a rebuild must reproduce:
   size only decides how long the counter, and so the open hold, lasts.
 - Mode bits used: 0x02 (once) while counting, 0x02 + 0x04 (once + reverse) at rest; speed 5
   in both; start frame 0 in both (`docs/rendering/objects.md` section 2 gives the frame formula).
-
-### 3.7 Peace-time line (our addition, Enhanced Edition only)
-
-Not in the original. While the Enhanced Edition's peace time lasts (`docs/game/enhanced-edition.md`
-R1) the panel shows one line "Friedenszeit: m:ss" (our text through `t()`; English "Peace time:",
-French "Trêve :"), the remaining game time (600 ticks a minute at normal speed, rounded up to whole
-seconds), in `dv7pts2`, pale yellow (255,255,150) with a black shadow, centred horizontally, its
-text's bottom 14 px above the panel's bottom edge (just above the bottom frame). Meanwhile the page
-area (section 5) is 24 px shorter, so no page draws under the line (grid pages lose a row when
-they need it, their scroll arrows move up). When the peace time ends the line goes and the message
-list (section 1) shows "Die Friedenszeit ist vorbei" once, for 5 s, without a voice (`overlay.ts`).
 
 ## 4. Panel-wide behaviour
 
@@ -1613,6 +1625,19 @@ player's own small drawing.
   (lists the uncovered pictures as a job list, assigns plain or tagged keys), `build_hdpack.py
   --jobs`, then `hashes.ts` with the same `--game <tag>=<Data>` list (a tagged key is hashed from
   the game with its tag).
+- **HD fonts (December 2026):** the four uncial fonts (`dv18pt`, `dv14pt`, `dv10pt`, `dv8pt`; the
+  menus' and panels' lettering) have HD atlases in the pack, made by `tools/hdpack/fonts.py`:
+  Real-ESRGAN x4plus anime 6B for the letters, Real-ESRGAN x4plus for punctuation and other marks
+  (anime 6B erases 1-px marks at the small sizes), traced into vector outlines (potrace) and filled
+  at 4x; a glyph whose outline lost more than a fifth of its ink (an underscore) keeps the raster.
+  Chosen by the maintainer from ten variants. Each atlas has exactly the client's glyph layout
+  (file order, glyphs 1 px apart) at 4x, so it links to the font's own atlas like a pack picture
+  and every tinted copy derives its HD version (`requestFontHd`, `tintAtlas`, `deriveHd`); glyph
+  widths and every layout stay the same. Key `font|<file>.dvf|0|<file length>[|<tag>]`, checksum
+  `fontHash` (`formats/dvf.ts`: height, then code, width and coverage of each glyph). The English
+  fonts are a different, larger set of the same design (222 glyphs; the French edition has the
+  same files), so the pack holds seven atlases: four German (Gold the same), three English (its
+  `dv8pt` is the German file). Shown at both HD levels, never with "Aus".
 - **Missing originals:** a building or ship portrait that cannot be found or decoded is logged in
   the browser console (object, name, reason) and generated from the world sprite while HD art is
   on (measured placement, else the box 3..42 x 3..43); with "Aus" the slot stays empty.

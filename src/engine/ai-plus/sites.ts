@@ -13,6 +13,7 @@
 
 import type { Ai } from '../ai.ts';
 import type { Town } from '../economy.ts';
+import type { Entity } from '../world.ts';
 import type { ObjectRule } from '../../formats/odb.ts';
 import { B, ring } from '../ai-defs.ts';
 import { HARBOUR, SHIPYARD } from '../naval.ts';
@@ -91,6 +92,65 @@ function shoreLikely(ai: Ai, r: ObjectRule, x: number, y: number, island: number
     if (w.terrain.cls[i] !== 11) { land++; if (w.islandAt(cx, cy) === island) home = true; }
   }
   return home && land >= 1 && land <= sy + 3;
+}
+
+/**
+ * The building room a town has left (2.6 "Room for outposts"): how many houses could still be
+ * placed in its territory, each with the free margin of the site finder and none on another's
+ * ground. Counted greedily over the territory cells of even x and y (in territory order: a site
+ * that passes `siteOk` and whose footprint grown by two touches no site counted before), stopping
+ * at `cap`. Read-only.
+ */
+export function houseRoom(ai: Ai, t: Town, cap: number): number {
+  const w = ai.w, r = ruleOf(ai, t, B.House);
+  if (!r || cap <= 0) return 0;
+  const m = w.size - 1;
+  const sx = Math.max(1, r.sizeX), sy = Math.max(1, r.sizeY);
+  const claimed = new Set<number>();
+  let n = 0;
+  for (const c of territoryCells(ai, t)) {
+    const x = c & m, y = c >> w.bits;
+    if ((x | y) & 1 || w.occupied(x, y)) continue;
+    const x0 = x - sx + 1, y0 = y - sy + 1;
+    let clash = false;
+    for (let dy = -2; dy <= sy + 1 && !clash; dy++) for (let dx = -2; dx <= sx + 1; dx++) {
+      if (claimed.has((((y0 + dy) & m) << w.bits) | ((x0 + dx) & m))) { clash = true; break; }
+    }
+    if (clash || !siteOk(ai, t, r, x, y)) continue;
+    for (let dy = 0; dy < sy; dy++) for (let dx = 0; dx < sx; dx++) claimed.add((((y0 + dy) & m) << w.bits) | ((x0 + dx) & m));
+    if (++n >= cap) break;
+  }
+  return n;
+}
+
+/**
+ * Would tearing down building b give a site for a building of rule r (2.6 "Making room")? The
+ * site finder's test (with the free margin, then the player's rule alone) on every anchor whose
+ * footprint, grown by three, touches b's footprint, with b's cells counted as free. b's cells are
+ * cleared for the test and restored exactly afterwards, so nothing of the world changes. Returns
+ * the first such anchor (rows outer, x inner), or null.
+ */
+export function siteWithout(ai: Ai, t: Town, r: ObjectRule, b: Entity): [number, number] | null {
+  const w = ai.w, m = w.size - 1;
+  const br = w.rules.get(b.oid);
+  if (!br) return null;
+  const [bx, by] = ai.cell(b);
+  const bsx = br.sizeX || 2, bsy = br.sizeY || 2;
+  const cells: number[] = [];
+  for (let dy = 0; dy < bsy; dy++) for (let dx = 0; dx < bsx; dx++) cells.push((((by - dy) & m) << w.bits) | ((bx - dx) & m));
+  const saved = cells.map(i => [w.blocked[i], w.buildingCells[i]]);
+  for (const i of cells) { w.blocked[i] = 0; w.buildingCells[i] = 0; }
+  try {
+    const sx = Math.max(1, r.sizeX), sy = Math.max(1, r.sizeY);
+    for (const margin of [true, false]) {
+      for (let y = by - bsy + 1 - 3; y <= by + sy - 1 + 3; y++) for (let x = bx - bsx + 1 - 3; x <= bx + sx - 1 + 3; x++) {
+        if (siteOk(ai, t, r, x & m, y & m, margin)) return [x & m, y & m];
+      }
+    }
+    return null;
+  } finally {
+    cells.forEach((i, k) => { w.blocked[i] = saved[k][0]; w.buildingCells[i] = saved[k][1]; });
+  }
 }
 
 /**

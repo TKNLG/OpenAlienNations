@@ -11,6 +11,7 @@ import type { Town } from '../economy.ts';
 import type { Ai } from '../ai.ts';
 import type { AiTown, Census } from '../ai-town.ts';
 import type { AiPlus } from './index.ts';
+import type { ObjectRule } from '../../formats/odb.ts';
 import { mixValue } from './mix.ts';
 import {
   aliveTown, census, classicTargets, buildingTypes, unitTypes, trainOne, navalNeeds, syncList, pending,
@@ -19,7 +20,8 @@ import {
 import { Grp, U, B, KIND_UNIT, KIND_BUILDING } from '../ai-defs.ts';
 import { ecoOf, FAR } from './economy.ts';
 import { outpostWanted } from './expansion.ts';
-import { findSite, ruleOf } from './sites.ts';
+import { findSite, ruleOf, houseRoom, siteWithout, territoryCells } from './sites.ts';
+import { HARBOUR, SHIPYARD } from '../naval.ts';
 
 /** the reserve while nothing is wanted (2.5: at least 6 wood and 6 stone) */
 export const DEFAULT_RESERVE = [0, 6, 6, 0, 0, 0, 0, 0, 0];
@@ -33,10 +35,23 @@ const DEMAND_TYPES = 4;
 const PRODUCER_WOOD = 4;
 /** ticks between two builders borrowed by one town */
 const BORROW_EVERY = 300;
-/** a town whose wanted buildings found no site for this many evaluations in a row may make room */
-const RAZE_FAILS = 10;
-/** at most one house demolished per this many ticks, and only while the town keeps this many houses */
-const RAZE_EVERY = 3000, RAZE_KEEP = 8;
+/** making room (2.6): an outpost whose search failed, after this many evaluations in a row with a miss;
+ *  or, after RAZE_FAILS of them, an outpost search made then that finds nothing */
+const RAZE_MISSES = 3, RAZE_FAILS = 10;
+/** at most one building demolished per this many ticks; a house only while the town keeps more than
+ *  this many houses; a search that found nothing to tear down is repeated after this many ticks */
+const RAZE_EVERY = 3000, RAZE_KEEP = 8, RAZE_RETRY = 1000;
+/** making room: a building other than a house counts this many cells farther from the border point */
+const RAZE_OTHER = 10;
+/** never torn down to make room: town hall, school, laboratory, the training buildings (barracks,
+ *  creature yard, mage tower), embassy, market, warehouses, outposts, mines, armouries, harbour, shipyard */
+const RAZE_NEVER: readonly number[] = [B.TownHall, B.School, B.Lab, B.Barracks, B.CreatureYard, B.MageTower, B.Embassy, B.Market,
+  B.Warehouse, B.SmallOutpost, B.LargeOutpost, B.Mine, B.Armoury, HARBOUR, SHIPYARD];
+/** room for outposts (2.6, 2.7): with fewer house sites left than this an outpost is wanted, and its
+ *  queue priority rises from the table's (12) to 3 (right after the school) as the room runs out;
+ *  the room is counted up to this many, every ROOM_EVERY ticks */
+export const ROOM_WANT = 8;
+const ROOM_EVERY = 500, ROOM_TOP_PRIO = 3;
 /** shares of the population the free porters must reach before A and B (gatherers, defence), then C, are trained */
 const TIER1_PORTERS = 0.2, TIER2_PORTERS = 0.3;
 
@@ -60,16 +75,21 @@ export interface PlanTown {
   back: number[];
   /** tick of the last builder borrowed from another town */
   borrow: number;
-  /** outpost goal: x, y (-1 none) and why (0 none, 1 no sites, 2 resource, 3 size) */
+  /** outpost goal: x, y (-1 none) and why (0 none, 1 no sites, 2 resource, 3 size, 4 room running out) */
   goal: number[];
   /** tick of the last house demolished to make room (-RAZE_EVERY none) */
   razed: number;
   /** a builder borrowed from another town that has not moved here yet (0 none) */
   lent: number;
+  /** house sites left in the territory, counted up to ROOM_WANT (-1 not counted yet), and the tick of the count */
+  room: number; roomAt: number;
+  /** tick of the last search for a building to tear down (making room) */
+  razeTry: number;
 }
 
 export const newPlanTown = (): PlanTown => ({
   v: 0, need: [...DEFAULT_RESERVE], reserve: [...DEFAULT_RESERVE], fails: 0, miss: 0, wants: 0, sites: [], back: [], borrow: -BORROW_EVERY, goal: [-1, -1, 0], razed: -RAZE_EVERY, lent: 0,
+  room: -1, roomAt: -ROOM_EVERY, razeTry: -RAZE_RETRY,
 });
 export function digestPlanTown(s: PlanTown, mix: (n: number) => void): void { mixValue(s, mix); }
 
@@ -110,8 +130,9 @@ export function plannerRun(plus: AiPlus, job: Job): number | undefined {
  * Building targets (phase 0): the original's table (1.4, with its gate: nothing while sites exceed
  * twice the builders), then the enhanced wants: a school whenever none is complete (also in the
  * porter-shortage branch), one more warehouse when the economy wants one, one more outpost when
- * expansion wants one (2.7: the large one once researched). The wanted types give the demand and
- * the reserve; each wanted type without a site is queued.
+ * expansion wants one (2.7: the large one once researched; also when the house sites left run low,
+ * the room counted every 500 ticks). The wanted types give the demand and the reserve; each wanted
+ * type without a site is queued, an outpost with the priority of the room left (`outpostPrio`).
  */
 function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void {
   const ai = plus.ai, w = ai.w, lg = w.logistics;
@@ -120,16 +141,20 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   p.miss = 0;
   const tg = classicTargets(ai, t, s, c);
   if (!tg) return;
+  if (w.tick - p.roomAt >= ROOM_EVERY || p.room < 0) { p.room = houseRoom(ai, t, ROOM_WANT); p.roomAt = w.tick; }
   if (c.done[B.School] === 0) tg[B.School] = Math.max(tg[B.School], 1);
   const e = ecoOf(plus, t.id);
   if (e.wantWh) tg[B.Warehouse] = Math.max(tg[B.Warehouse], c.all[B.Warehouse] + 1);
-  let room = -1;
+  // the outpost expansion wants, else the warehouse storage wants: the key building
+  let expand = -1;
   if (outpostWanted(plus, t, p, c)) {
-    const large = lg.menuState(t, B.LargeOutpost) !== 2 && lg.menuState(t, B.LargeOutpost) !== -1;
+    // the large outpost once researched; one whose last search found no site gives way to the
+    // small one meanwhile (2.6: a full territory may still hold the smaller footprint)
+    const large = lg.menuState(t, B.LargeOutpost) !== 2 && lg.menuState(t, B.LargeOutpost) !== -1 && !resting(p, B.LargeOutpost, w.tick);
     const ty = large ? B.LargeOutpost : B.SmallOutpost;
     tg[ty] = Math.max(tg[ty], c.all[ty] + 1);
-    room = ty;
-  } else if (e.wantWh) room = B.Warehouse;
+    expand = ty;
+  }
   // the wanted types without a site that the build menu offers (goods missing or not)
   const wanted: number[] = [];
   for (const ty of buildingTypes(ai, t.race)) {
@@ -138,59 +163,109 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
     if (st === 1 || st === 3) wanted.push(ty);
   }
   p.wants = wanted.length;
-  const byPrio = [...wanted].sort((a, b) => (BUILD_PRIO[a] ?? 16) - (BUILD_PRIO[b] ?? 16));
-  // the building that expansion or storage waits for (an outpost for want of sites or of a short
-  // good, else a wanted warehouse) is reserved like the first wanted building and may be placed
-  // before its goods are in stock
+  // the key building: the wanted outpost when the build menu offers it, else a wanted warehouse
+  const room = expand >= 0 && wanted.includes(expand) ? expand : e.wantWh ? B.Warehouse : -1;
+  // an outpost's priority follows the room left (outpostPrio)
+  const prio = outpostPrio(p.room);
+  const prioOf = (ty: number) => (ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : BUILD_PRIO[ty] ?? 16);
+  const byPrio = [...wanted].sort((a, b) => prioOf(a) - prioOf(b));
+  // the building that expansion or storage waits for (an outpost for want of sites, of room or of a
+  // short good, else a wanted warehouse) is reserved like the first wanted building and may be
+  // placed before its goods are in stock
   const key = room >= 0 && wanted.includes(room) && (room === B.Warehouse || p.goal[2] !== 3) ? room : -1;
   demand(ai, t, p, c, byPrio, key);
-  // while the ground of a torn-down house waits for the building it was cleared for, only that
-  // building (and a missing school) is queued, so nothing else takes the place first
-  const clearing = room >= 0 && wanted.includes(room) && w.tick - p.razed < RAZE_EVERY;
-  for (const ty of wanted) if (!clearing || ty === room || ty === B.School) queue(ai, t, s, c, ty, ty === key);
-  if (clearing) s.build = s.build.filter(r => r[0] === room || r[0] === B.School);
-  if (room >= 0 && wanted.includes(room)) makeRoom(plus, t, p, c, room);
+  if (expand >= 0 && wanted.includes(expand)) makeRoom(plus, t, p, c, expand);
+  // while the ground of a torn-down building waits for the outpost it was cleared for, only that
+  // outpost (and a missing school) is queued, so nothing else takes the place first
+  const clearing = expand >= 0 && wanted.includes(expand) && w.tick - p.razed < RAZE_EVERY;
+  for (const ty of wanted) {
+    if (!clearing || ty === expand || ty === B.School) queue(ai, t, s, c, ty, ty === key, ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : undefined);
+  }
+  if (clearing) s.build = s.build.filter(r => r[0] === expand || r[0] === B.School);
 }
 
 /**
- * Making room (2.6, when the territory is full): a town whose wanted buildings found no site for
- * 10 evaluations in a row, and whose outpost (else its wanted warehouse) found none either, tears
- * down one completed house at least as large as that building (the player's demolish command),
- * the one nearest to the outpost's goal (the warehouse's resource, else the town centre); its
- * ground takes the building once the rubble is carried off (a house's own ring of free cells is
- * kept free by every placement). At most one house per 3,000 ticks, and only while the town has
- * more than 8 houses; the residents are rehoused as usual.
+ * An outpost's queue priority (2.6 "Room for outposts"): the table's (12) while at least ROOM_WANT
+ * house sites are left, then rising with every site less, to 3 (right after the school) when none
+ * is left: 12 - ceil((ROOM_WANT - room) x 9 / ROOM_WANT).
+ */
+export function outpostPrio(room: number): number {
+  const base = BUILD_PRIO[B.SmallOutpost] ?? 12;
+  if (room < 0 || room >= ROOM_WANT) return base;
+  const a = (ROOM_WANT - room) * (base - ROOM_TOP_PRIO);
+  return base - Math.trunc((a + ROOM_WANT - 1) / ROOM_WANT);
+}
+
+/** a building type rests after a failed site search (placeOne's back-off) */
+function resting(p: PlanTown, type: number, tick: number): boolean {
+  for (let k = 0; k + 1 < p.back.length; k += 2) if (p.back[k] === type && p.back[k + 1] > tick) return true;
+  return false;
+}
+
+/**
+ * Making room (2.6, when not even an outpost fits): a town without a house site left whose wanted
+ * outpost has no site at all (its search failed and placements missed for three evaluations in a
+ * row, or after ten such evaluations a search made now finds nothing; and the small outpost finds
+ * none either) tears down one building near the border point where the outpost is wanted (the
+ * territory cell nearest to the outpost's goal) whose ground gives a site for the small outpost
+ * (`siteWithout`: the site finder's own test with that building's cells free). The
+ * nearest such building to the border point is taken, a building other than a house counting 10
+ * cells farther (houses first); never the town hall, school, laboratory, a training building,
+ * embassy, market, warehouse, outpost, mine, armoury, harbour or shipyard, nor a building with work
+ * in progress (a site, or one training); a house only while the town keeps more than 8. The
+ * player's demolish command; the ground takes the outpost once the rubble is carried off. At most
+ * one building per 3,000 ticks; a search that found nothing is repeated after 1,000 ticks. Only for
+ * an outpost: a warehouse or any other building never makes room.
  */
 function makeRoom(plus: AiPlus, t: Town, p: PlanTown, c: Census, type: number): void {
-  const ai = plus.ai, w = ai.w, tick = w.tick;
-  if (p.fails < RAZE_FAILS || tick - p.razed < RAZE_EVERY || c.done[B.House] + c.done[B.LargeHouse] <= RAZE_KEEP) return;
-  const r = ruleOf(ai, t, type);
+  const ai = plus.ai, w = ai.w, lg = w.logistics, tick = w.tick;
+  // only in a full territory (no house site left) and toward a goal
+  if (p.room !== 0 || p.goal[0] < 0 || tick - p.razed < RAZE_EVERY || tick - p.razeTry < RAZE_RETRY) return;
+  // the outpost's last search failed (it rests) and placements missed three evaluations in a row;
+  // or ten, and a search now
+  const rests = resting(p, type, tick);
+  if (rests ? p.fails < RAZE_MISSES : p.fails < RAZE_FAILS || p.fails % 5 !== 0) return;
+  // no site at all: neither the wanted outpost nor the small one fits anywhere
+  const small = lg.menuState(t, B.SmallOutpost) === 1 || lg.menuState(t, B.SmallOutpost) === 3 ? B.SmallOutpost : -1;
+  for (const ty of type === small ? [type] : [type, small]) {
+    if (ty < 0 || (ty === type && rests)) continue;
+    if (findSite(ai, t, ty, [p.goal[0], p.goal[1]])) return;
+  }
+  const r = ruleOf(ai, t, small >= 0 ? small : type);
   if (!r) return;
-  let gx = t.x, gy = t.y;
-  if ((type === B.SmallOutpost || type === B.LargeOutpost) && p.goal[0] >= 0) [gx, gy] = [p.goal[0], p.goal[1]];
-  else if (type === B.Warehouse) {
-    const e = ecoOf(plus, t.id), k = e.far[0] >= e.far[1] ? 0 : 1;
-    if (e.far[k] > FAR) [gx, gy] = [e.farAt[2 * k], e.farAt[2 * k + 1]];
-  }
-  // only when the building itself has no site (resting after a failed search, or searched now
-  // every fifth evaluation)
-  let resting = false;
-  for (let k = 0; k + 1 < p.back.length; k += 2) if (p.back[k] === type && p.back[k + 1] > tick) resting = true;
-  if (!resting && (p.fails % 5 !== 0 || findSite(ai, t, type, [gx, gy]))) return;
-  let pick: Entity | undefined, pd = Infinity;
-  for (const b of w.entities) {
-    if (b.kind !== KIND_BUILDING || b.town !== t.id || !b.alive || !b.complete || (b.oid >>> 16) !== t.race) continue;
-    const ty = b.oid & 0xffff;
-    if (ty !== B.House && ty !== B.LargeHouse) continue;
-    const hr = w.rules.get(b.oid);
-    if (!hr || hr.sizeX < r.sizeX || hr.sizeY < r.sizeY) continue;
-    const [bx, by] = ai.cell(b);
-    const d = ai.dist(bx, by, gx, gy);
-    if (d < pd) { pd = d; pick = b; }
-  }
+  p.razeTry = tick;
+  const pick = roomFor(ai, t, r, p.goal[0], p.goal[1], c.done[B.House] + c.done[B.LargeHouse] > RAZE_KEEP);
   if (!pick) return;
   w.logistics.buildingAction(pick, 'demolish');
   p.razed = tick;
+}
+
+/**
+ * The building to tear down for an outpost of rule r wanted toward (gx, gy) (makeRoom): the border
+ * point is the territory cell nearest to the goal; candidates are the town's completed buildings
+ * that may go (not RAZE_NEVER, no training under way; houses only with `houses`), nearest to the
+ * border point first (others 10 cells farther, ties by id); the first whose ground gives a site.
+ */
+export function roomFor(ai: Ai, t: Town, r: ObjectRule, gx: number, gy: number, houses: boolean): Entity | undefined {
+  const w = ai.w, m = w.size - 1;
+  let px = t.x, py = t.y, pd = Infinity;
+  for (const c of territoryCells(ai, t)) {
+    const x = c & m, y = c >> w.bits, d = ai.dist(x, y, gx, gy);
+    if (d < pd) { pd = d; px = x; py = y; }
+  }
+  const cands: [number, Entity][] = [];
+  for (const b of w.entities) {
+    if (b.kind !== KIND_BUILDING || b.town !== t.id || !b.alive || (b.oid >>> 16) !== t.race) continue;
+    const ty = b.oid & 0xffff;
+    if (RAZE_NEVER.includes(ty) || !b.complete || b.queue.length > 0 || b.trainProgress > 0) continue;
+    const house = ty === B.House || ty === B.LargeHouse;
+    if (house && !houses) continue;
+    const [bx, by] = ai.cell(b);
+    cands.push([ai.dist(bx, by, px, py) + (house ? 0 : RAZE_OTHER), b]);
+  }
+  cands.sort((a, b) => a[0] - b[0] || a[1].id - b[1].id);
+  for (const [, b] of cands) if (siteWithout(ai, t, r, b)) return b;
+  return undefined;
 }
 
 /**
@@ -233,17 +308,27 @@ function demand(ai: Ai, t: Town, p: PlanTown, c: Census, byPrio: number[], key: 
  * outpost or warehouse the town waits for) while the town has no open site: like a player, the
  * site is placed and the goods come later (dead end 2 of ADT 1.15).
  */
-function queue(ai: Ai, t: Town, s: AiTown, c: Census, type: number, key = false): void {
+function queue(ai: Ai, t: Town, s: AiTown, c: Census, type: number, key = false, prio?: number): void {
   const lg = ai.w.logistics;
-  if (s.build.some(r => r[0] === type)) return;
+  const at = s.build.findIndex(r => r[0] === type);
+  if (at >= 0) {
+    // an outpost's priority follows the room left (2.6): a queued request moves when it changed
+    if (prio !== undefined && s.build[at][1] !== prio) {
+      const [req] = s.build.splice(at, 1);
+      req[1] = prio;
+      const i = s.build.findIndex(r => r[1] >= prio);
+      if (i < 0) s.build.push(req); else s.build.splice(i, 0, req);
+    }
+    return;
+  }
   const st = lg.menuState(t, type);
   const early = st === 3 && ((type === B.School && c.done[B.School] === 0) || (key && c.sites === 0));
   if (st !== 1 && !early) return;
   let ty = type;
   if (type === B.House && lg.menuState(t, B.LargeHouse) === 1 && t.population > 20 && ai.rand() % 3 !== 0) ty = B.LargeHouse;
-  const prio = BUILD_PRIO[ty] ?? 16;
-  const i = s.build.findIndex(r => r[1] >= prio);
-  const req = [ty, prio, 0, t.x, t.y];
+  const pr = prio ?? BUILD_PRIO[ty] ?? 16;
+  const i = s.build.findIndex(r => r[1] >= pr);
+  const req = [ty, pr, 0, t.x, t.y];
   if (i < 0) s.build.push(req); else s.build.splice(i, 0, req);
 }
 

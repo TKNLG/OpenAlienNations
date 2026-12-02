@@ -306,17 +306,30 @@ variants (single player and multiplayer) get extra rows after "Lagerstand:", in 
 | row | label (ours) | values | default |
 |---|---|---|---|
 | peace time (`docs/game/enhanced-edition.md` R1) | "Friedenszeit:" (English "Peace time:", French "Trêve :") | "Aus" (English "Off", French "Aucune"), "5 min", "15 min", "30 min", "60 min", one click to the next, wrapping | Aus |
-| map type (`docs/game/enhanced-edition.md` R2) | "Kartentyp:" (English "Map type:", French "Type de carte :") | "Klassisch", "Seen", "Binnenmeer", "Küsten" (English "Classic", "Lakes", "Inland sea", "Coasts"; French "Classique", "Lacs", "Mer intérieure", "Côtes"), one click to the next, wrapping | Klassisch |
+| difficulty of the computer players (`docs/game/enhanced-edition.md` 2.12) | "Schwierigkeit:" (English "Difficulty:", French "Difficulté :") | "Leicht" (English "Easy", French "Facile"), the game's own `#295 "Mittel"` (the middle value of every row here; English "Medium", French "Moyen"), "Schwer" (English "Hard", French "Difficile"); one click to the next, wrapping (Mittel -> Schwer -> Leicht -> Mittel) | Mittel |
+| map type (`docs/game/enhanced-edition.md` R2) | "Kartentyp:" (English "Map type:", French "Type de carte :") | "Klassisch", "Seen", "Binnenmeer", "Küsten" (English "Classic", "Lakes", "Inland sea", "Coasts"; French "Classique", "Lacs", "Mer intérieure", "Côtes"), one click to the next, wrapping. Not shown with "Addon: Ja" | Klassisch |
+| seafaring (`docs/game/enhanced-edition.md` R2; Gold data only) | "Seefahrt:" (English "Seafaring:", French "Navigation :"), the row after the map type | the game's own `#204 "Ja"` / `#205 "Nein"` as in the Addon row, one click toggles. Shown only with "Addon: Nein" and a map type other than Klassisch | Nein |
 
 Layout of all rows: the original's (Addon at 290, the four at 320 + 30 i) as long as every row
-fits above the buttons at 470 with 30 px per row; otherwise all rows from y = 290 share 175 px
-evenly, leaving a gap of at least 5 px above the buttons (step = 175 / rows, rounded down: 29 for
-six rows, 25 for seven). Classic shows only the original rows.
+fits above the buttons at 470 with 30 px per row (always in Classic, which shows only the original
+rows). Otherwise (always in the Enhanced Edition) the frame moves: the title to (230,225)-(565,255),
+the buttons 30 px down (single player "Zurück" (260,500)-(370,520), "Weiter" (410,500)-(550,520);
+multiplayer "Zurück" (340,500)-(460,520)), and the rows from y = 260 share the space down to 495
+evenly, at most 30 px each (step = min(30, 235 / rows rounded down): 30 for seven rows, 29 for
+eight, 26 for nine). The title and buttons therefore stay where they are when a row comes or goes
+(Kartentyp, Seefahrt).
 
-With the Gold Edition's "Addon:" row: "Ja" with Kartentyp Klassisch is the original island free
-play (size Klein not offered); "Ja" with another map type plays that landscape with the add-on
-rules (ships, harbours; Klein allowed, enhanced-edition.md R2); "Nein" plays the landscape with
-the base rules.
+With the Gold Edition's "Addon:" row, the rows choose one of three worlds (`worldChoice` in
+`src/client/frontend/freeplay.ts`):
+
+| rows | world | record (6.2) |
+|---|---|---|
+| "Addon: Ja" | the original island free play, ships always on (size Klein not offered; the Kartentyp and Seefahrt rows are hidden) | `InfiniteAO.mdb`, no map type |
+| "Addon: Nein", a map type, "Seefahrt: Ja" | that landscape with the add-on rules (harbours, ships; Klein allowed, enhanced-edition.md R2) | `InfiniteAO.mdb` with the map type |
+| "Addon: Nein", a map type, "Seefahrt: Nein" (or Klassisch) | that landscape with the base rules | `Infinite.mdb` with the map type |
+
+The hidden rows keep their values while hidden (switching Addon back to Nein shows them as they
+were), but only the shown rows count.
 
 ### 3.8 Loading screen (C)
 
@@ -531,8 +544,12 @@ will use.
 
 *Our build:* the Enhanced Edition's world-parameter rows (3.7) belong to the session too: the peace
 time travels in the session setup (`GameSetup.peace`, minutes) and the start message, so every
-player's world has the same end tick, and the map type (`GameSetup.mapType`), so every player
-builds the same terrain (`docs/architecture/multiplayer.md` "Editions").
+player's world has the same end tick, the map type (`GameSetup.mapType`), so every player
+builds the same terrain, and the computer players' difficulty (`GameSetup.difficulty`, only when
+not Mittel), so every peer's computer players play the same (`docs/architecture/multiplayer.md`
+"Editions"). With Gold data the
+session's world parameters have the Addon and Seefahrt rows as in single player; the host sends
+their choice as the add-on flag (`GameSetup.addon`, as the original's AO flag) and the map type.
 
 #### 3.13.5 Multiplayer race selection
 
@@ -581,7 +598,7 @@ Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
   menu (3.9, from the main menu and from the in-game options menu) has a fifth button
   "Erweitert" at (230,431)-(565,460), `dv14pt` brown / red, with the comfort options
   (docs/roadmap.md); menu pictures may be replaced by edition art (side-panel.md 10); the world
-  parameters (3.7) have the Enhanced rows (peace time, map type).
+  parameters (3.7) have the Enhanced rows (peace time, difficulty, map type, with Gold data seafaring).
 - **Per edition:** saves (3.10: every list shows only the saves of the edition in use; the
   autosave and quicksave slots exist once per edition), campaign progress (5: Classic keeps the
   existing storage, the Enhanced Edition has its own) and multiplayer sessions (3.13.3: a client
@@ -662,7 +679,9 @@ from the save. (The rebuild has its own save format; this is for reference and p
 | players | 2..3 (multiplayer only) | - | 2 |
 | human race | chosen on the race selection | - | each player's choice |
 | peace time (Friedenszeit; ours, Enhanced Edition only, 3.7) | Aus / 5 / 15 / 30 / 60 minutes | Aus | Aus |
+| difficulty (Schwierigkeit; ours, Enhanced Edition only, 3.7) | Leicht / Mittel / Schwer (0/1/2) | Mittel | Mittel |
 | map type (Kartentyp; ours, Enhanced Edition only, 3.7) | Klassisch / Seen / Binnenmeer / Küsten | Klassisch | Klassisch |
+| seafaring (Seefahrt; ours, Enhanced Edition with Gold data, 3.7) | Ja / Nein | Nein | Nein |
 
 The single-player defaults are reset every time the single-player mode menu opens; the
 multiplayer defaults every time "Mehrspielermodus" is chosen.

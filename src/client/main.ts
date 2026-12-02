@@ -16,7 +16,7 @@ import { buildGeneratedWorld, isGeneratedWorld } from '../world/free-play.ts';
 import { addonTerrainFromStored, aoPickTables } from '../world/addon-terrain.ts';
 import { animalTypeCount } from '../formats/addon.ts';
 import type { DvmFile } from '../formats/mission.ts';
-import { World, SUB, TICK_MS, Kind, peaceTicks, type Entity } from '../engine/world.ts';
+import { World, SUB, TICK_MS, Kind, peaceTicks, difficultyOf, type Entity } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
 import { Lockstep } from '../net/lockstep.ts';
 import { NetClient } from './net.ts';
@@ -134,6 +134,8 @@ class Game implements HudHost {
   private hints = { at: -1e9, on: false };
   /** entity count of the last frame: a removed object re-runs the cursor rule (4.1) */
   private cursorEntities = 0;
+  /** Enhanced peace time at the last frame: its end re-runs the cursor rule (cursors.md 7.2) */
+  private cursorPeace = false;
   private ownTowns = 0;
   private strings = new Map<number, string>();
   private mentor = new Map<number, string>();
@@ -276,6 +278,8 @@ class Game implements HudHost {
       : new World(terrain, objs, this.data.rules, { races, costs: this.data.researchCosts, edition: ed ?? edition(),
           // free play / multiplayer peace time (Enhanced only, enhanced-edition.md R1; the world ignores it in Classic)
           peaceEnd: peaceTicks(m.peace ?? 0),
+          // free play / multiplayer difficulty (Enhanced only, enhanced-edition.md 2.12; absent = Normal, as every campaign)
+          difficulty: difficultyOf(m.difficulty),
           prerequisites: this.data.inventions.map(l => l.map(i => i.prerequisites)), goals: m.goals, weapons: this.data.weapons, orders: extras?.orders ?? [], lists: extras?.lists,
           // a lockstep game is a network game: goals ignored, the last nation alive wins (mdb.md "Goals")
           network: !!humans });
@@ -315,6 +319,7 @@ class Game implements HudHost {
     this.patrol = null;
     this.cursorWanted = Slot.Arrow;   // a new game starts with the arrow (cursors.md 3)
     this.cursorEntities = world.entities.length;
+    this.cursorPeace = world.peace();
     this.applyCursor();
     const hq = world.entities.find(e => e.kind === Kind.Building && e.owner === this.player)
             ?? world.entities.find(e => e.kind === Kind.Unit && e.owner === this.player)
@@ -661,6 +666,9 @@ class Game implements HudHost {
       // an object left the world: the cursor rule runs again (cursors.md 4.1)
       if (w.entities.length < this.cursorEntities) this.recomputeCursor();
       this.cursorEntities = w.entities.length;
+      // the Enhanced peace time ended (or a save switched it): the rule runs again, so selected
+      // fighters show the sword from the end tick on without a mouse event (cursors.md 7.2)
+      if (w.peace() !== this.cursorPeace) { this.cursorPeace = w.peace(); this.recomputeCursor(); }
       if (this.frames % 3 === 1) this.updateHints(w, t);
     }
     // placement mode: hovering another own town's territory makes it the current town (economy.md 11.7)
@@ -719,7 +727,8 @@ class Game implements HudHost {
    */
   private recomputeCursor(): void {
     const w = this.world;
-    this.cursorWanted = worldCursor(!!this.patrol, !!w && selectionHasFighters(this.selection, this.player, w.addon));
+    // Enhanced peace time: fighters show the arrow while nobody can be attacked (cursors.md 7.2)
+    this.cursorWanted = worldCursor(!!this.patrol, !!w && selectionHasFighters(this.selection, this.player, w.addon), !!w && w.peace());
     this.applyCursor();
   }
 
@@ -1143,7 +1152,7 @@ class Game implements HudHost {
       races = [...(slotRaces ?? [])];
       for (const r of [0, 1, 2]) if (!races.includes(r)) races.push(r);
       const base = (await this.data.missions(FREEPLAY_CAMPAIGN))[0];
-      const fp = applyFreePlay(base, { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players, peace: setup.peace ?? 0, mapType: setup.mapType ?? 0 }, setup.seed ?? 1);
+      const fp = applyFreePlay(base, { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players, peace: setup.peace ?? 0, mapType: setup.mapType ?? 0, difficulty: difficultyOf(setup.difficulty) }, setup.seed ?? 1);
       const m = { ...fp, sizeBits: setup.sizeBits ?? fp.sizeBits, goals: [] };
       await this.loadMission(FREEPLAY_CAMPAIGN, races[you], races[you], undefined, races.slice(0, players), m, editionOf(setup));
     } else {

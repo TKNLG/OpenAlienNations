@@ -19,16 +19,16 @@ import { NJ, ShipType, HARBOUR, SHIPYARD } from '../naval.ts';
 import { MAX_TOWNS } from '../economy.ts';
 import { CLASS_WATER } from '../../world/terrain.ts';
 import { ecoOf, FAR } from './economy.ts';
-import { planOf } from './planner.ts';
+import { planOf, ROOM_WANT } from './planner.ts';
 import { ruleOf } from './sites.ts';
+import { levelOf } from './military.ts';
 
 /** a needed resource up to this far from the stores (and outside the territory) asks for an outpost
  *  toward it; one outpost reaches 10..20 cells, so farther resources are reached by a chain of them */
 const OUTPOST_REACH = 70;
 /** a nation founds at most this many towns (2.7), and one per this many free land cells */
 const MAX_PLUS_TOWNS = 8, LAND_PER_TOWN = 2500;
-/** founding: smallest town above this population, or a town without sites (2.7) */
-const FOUND_POP = 25;
+/** founding: smallest town above this population (military.ts `DIFFICULTY` `found`: 25 on Normal), or a town without sites (2.7) */
 /** new town sites: distance to own towns, minimum distance to foreign towns (2.7) */
 const OWN_MIN = 35, OWN_MAX = 70, FOREIGN_MIN = 40;
 /** the free land is recounted, the best site searched again, after this many ticks */
@@ -76,9 +76,10 @@ export function expOf(plus: AiPlus, race: number): ExpNation {
  * Does the town want one more outpost (asked by the planner's targets)? Not while an outpost site
  * is open. Wanted (and the goal set) when (b) a short good (wanted buildings and sites ask for
  * more than the stock) has its nearest wood or stone more than 25 and at most 70 cells from every
- * store and outside the territory: toward it; (a) wanted buildings found no
- * site in the last three evaluations, or (c) the town has more than 40 people and fewer outposts
- * than population / 20: toward the direction with the most free land.
+ * store and outside the territory: toward it; (a) wanted buildings found no site in the last three
+ * evaluations, (d) fewer than 8 house sites are left in the territory (`PlanTown.room`, 2.6 "Room
+ * for outposts"), or (c) the town has more than 40 people and fewer outposts than population / 20
+ * (the difficulty's `perOutpost`): toward the direction with the most free land.
  */
 export function outpostWanted(plus: AiPlus, t: Town, p: PlanTown, c: Census): boolean {
   const ai = plus.ai, w = ai.w;
@@ -94,7 +95,7 @@ export function outpostWanted(plus: AiPlus, t: Town, p: PlanTown, c: Census): bo
     p.goal = [x, y, 2];
     return true;
   }
-  const reason = p.fails >= 3 ? 1 : t.population > 40 && all < Math.trunc(t.population / 20) ? 3 : 0;
+  const reason = p.fails >= 3 ? 1 : p.room >= 0 && p.room < ROOM_WANT ? 4 : t.population > 40 && all < Math.trunc(t.population / levelOf(ai).perOutpost) ? 3 : 0;
   if (!reason) return false;
   const g = freeDirection(ai, t);
   if (!g) { p.goal = [-1, -1, 0]; return false; }
@@ -232,7 +233,7 @@ export function expansionThink(plus: AiPlus, ps: AiPlayer): boolean {
   if (w.tick - x.landAt >= LAND_EVERY || x.land < 0) { x.land = freeLand(ai); x.landAt = w.tick; }
   let small = towns[0], large = towns[0];
   for (const t of towns) { if (t.population < small.population) small = t; if (t.population > large.population) large = t; }
-  const developed = small.population > FOUND_POP || towns.some(t => planOf(plus, t.id).fails >= 3);
+  const developed = small.population > levelOf(ai).found || towns.some(t => planOf(plus, t.id).fails >= 3);
   if (p.towns.length >= Math.min(MAX_PLUS_TOWNS, MAX_TOWNS) || x.land < LAND_PER_TOWN || !developed) return true;
   if (w.tick - x.siteAt >= SITE_EVERY) {
     x.site = townSite(plus, ps.race) ?? [-1, -1];

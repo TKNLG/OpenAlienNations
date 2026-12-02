@@ -80,17 +80,24 @@ const TEXTS: Record<string, [string, string]> = {
   'Glattes Gelände:': ['Smooth terrain:', 'Terrain lissé :'],
 
   // Enhanced Edition peace time (docs/game/enhanced-edition.md R1): world parameters (frontend/app.ts),
-  // the panel's remaining time (hud.ts) and the end message (overlay.ts)
+  // the countdown in the world view (peace-timer.ts) and the end message (overlay.ts)
   'Friedenszeit:': ['Peace time:', 'Trêve :'],
-  // world parameters, Enhanced Edition map types (frontend/app.ts, enhanced-edition.md R2)
+  // world parameters, Enhanced Edition map types (frontend/app.ts, enhanced-edition.md R2) and,
+  // with the Gold data, the add-on rules on them ("Seefahrt", front-end.md 3.7)
   'Kartentyp:': ['Map type:', 'Type de carte :'],
   'Seen': ['Lakes', 'Lacs'],
   'Binnenmeer': ['Inland sea', 'Mer intérieure'],
   'Küsten': ['Coasts', 'Côtes'],
+  'Seefahrt:': ['Seafaring:', 'Navigation :'],
   'Aus': ['Off', 'Aucune'],
   '{0} min': ['{0} min', '{0} min'],
-  'Friedenszeit: {0}': ['Peace time: {0}', 'Trêve : {0}'],
+  'Friedenszeit {0}': ['Peace time {0}', 'Trêve {0}'],
   'Die Friedenszeit ist vorbei': ['The peace time is over', 'La trêve est terminée'],
+  // world parameters, the Enhanced computer players' difficulty (frontend/app.ts, enhanced-edition.md
+  // 2.12); the middle value is the game's own "Mittel" (DV.tdb 295)
+  'Schwierigkeit:': ['Difficulty:', 'Difficulté :'],
+  'Leicht': ['Easy', 'Facile'],
+  'Schwer': ['Hard', 'Difficile'],
 
   // load / save lists (frontend/app.ts)
   'Spielstand exportieren': ['Export save game', 'Exporter une partie'],

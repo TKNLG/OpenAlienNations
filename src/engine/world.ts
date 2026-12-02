@@ -240,6 +240,18 @@ export interface WorldSetup {
   /** Enhanced Edition, free play and multiplayer: the tick at which the peace time ends
    *  (docs/game/enhanced-edition.md R1, `peaceTicks`); 0 or absent = none. Ignored in Classic */
   peaceEnd?: number;
+  /** Enhanced Edition, free play and multiplayer: the computer players' difficulty
+   *  (docs/game/enhanced-edition.md 2.12): 0 Leicht, 1 Normal, 2 Schwer; absent = Normal.
+   *  Ignored in Classic (always Normal there) */
+  difficulty?: number;
+}
+
+/** the computer players' difficulty levels (enhanced-edition.md 2.12) */
+export const DIFFICULTY_EASY = 0, DIFFICULTY_NORMAL = 1, DIFFICULTY_HARD = 2;
+/** a difficulty setting as a level: 0 or 2 as given, anything else (absent, unknown) Normal */
+export function difficultyOf(v: unknown): number {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+  return n === DIFFICULTY_EASY || n === DIFFICULTY_HARD ? n : DIFFICULTY_NORMAL;
 }
 
 /** ticks per minute at normal speed (10 ticks per second, economy.md 1.2): game speed changes the
@@ -289,8 +301,10 @@ export interface ScheduledCommand { tick: number; seq: number; cmd: Command; }
  *  26: construction orders keep their placement tick (`BuildOrder.placed`, units-and-jobs.md 6.4 "Site
  *  destroyed"; older sites count from tick 0); 27: the world's edition (`World.edition`,
  *  docs/roadmap.md "Enhanced Edition"; older saves are classic); 28: the Enhanced Edition's
- *  peace-time end tick (`World.peaceEnd`, enhanced-edition.md R1; older saves have none) */
-export const SNAPSHOT_VERSION = 28;
+ *  peace-time end tick (`World.peaceEnd`, enhanced-edition.md R1; older saves have none); 29: the
+ *  Enhanced Edition's difficulty (`World.difficulty`, enhanced-edition.md 2.12; stored only when
+ *  not Normal, older saves are Normal) */
+export const SNAPSHOT_VERSION = 29;
 /** `convert` command value for UMWANDELN (the original's byte 0xFF) */
 export const CONVERT_NOW = 255;
 export interface WorldSnapshot {
@@ -328,6 +342,8 @@ export interface WorldSnapshot {
   edition?: Edition;
   /** the peace time's end tick (version 28, enhanced only); absent = none */
   peaceEnd?: number;
+  /** the computer players' difficulty (version 29, enhanced only, 0 or 2); absent = Normal (1) */
+  difficulty?: number;
 }
 
 export class World {
@@ -393,6 +409,10 @@ export class World {
   /** Enhanced Edition: the tick at which the peace time ends (WorldSetup.peaceEnd, enhanced-edition.md
    *  R1); 0 = none, always 0 in Classic. Saved (version 28) and hashed when set */
   peaceEnd = 0;
+  /** Enhanced Edition: the computer players' difficulty (WorldSetup.difficulty, enhanced-edition.md
+   *  2.12): 0 Leicht, 1 Normal, 2 Schwer; always Normal in Classic. Saved (version 29) and hashed
+   *  only when not Normal */
+  difficulty = DIFFICULTY_NORMAL;
   /** add-on mode (docs/game/addon.md 0.1): islands, ships, harbours */
   readonly addon: boolean;
   /** Gold behaviour switches, resolved */
@@ -427,6 +447,7 @@ export class World {
     // before every subsystem is built, so none ever sees another edition
     this.edition = (setup?.edition ?? restoredEdition) === 'enhanced' ? 'enhanced' : 'classic';
     if (this.edition === 'enhanced') this.peaceEnd = Math.max(0, Math.trunc(Number(setup?.peaceEnd) || 0));
+    if (this.edition === 'enhanced') this.difficulty = difficultyOf(setup?.difficulty);
     const ao = terrain as Partial<AddonTerrain>;
     this.addon = setup?.addon ?? (ao.addon === true && !!ao.island);
     this.gold = { ...goldDefaults(this.addon), ...(setup?.gold ?? {}) };
@@ -1468,16 +1489,19 @@ export class World {
       ...(this.addon ? { addon: true, gold: { ...this.gold }, naval: this.naval.snapshot() } : {}),
       edition: this.edition,
       ...(this.peaceEnd ? { peaceEnd: this.peaceEnd } : {}),
+      ...(this.difficulty !== DIFFICULTY_NORMAL ? { difficulty: this.difficulty } : {}),
     };
   }
 
   /** rebuild a world from a snapshot taken on the same mission */
   static restore(terrain: Terrain, snap: WorldSnapshot, rules: Map<number, ObjectRule> = new Map(), weapons: Weapon[] = []): World {
-    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
+    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
     // before version 27 there was only the classic edition (an unknown value is classic too)
     const w = new World(terrain, [], rules, undefined, snap.edition === 'enhanced' ? 'enhanced' : 'classic');
     // the peace time's end (version 28; older saves and Classic worlds have none)
     if (w.edition === 'enhanced') w.peaceEnd = Math.max(0, Math.trunc(Number(snap.peaceEnd) || 0));
+    // the difficulty (version 29; absent in older saves and Classic worlds = Normal)
+    if (w.edition === 'enhanced') w.difficulty = difficultyOf(snap.difficulty);
     w.weapons = weapons;
     // terrain edits go onto the freshly generated terrain before anything reads it
     for (const [i, h, c, tl, p] of snap.ground ?? []) {
@@ -1593,6 +1617,8 @@ export class World {
     if (this.edition === 'enhanced') mix(0x45ed1);
     // the peace time's end: mixed only when set (version 28), so other worlds hash as before
     if (this.peaceEnd) { mix(0x9eace); mix(this.peaceEnd); }
+    // the difficulty: mixed only when not Normal (version 29), so other worlds hash as before
+    if (this.difficulty !== DIFFICULTY_NORMAL) { mix(0xd1ff1c); mix(this.difficulty); }
     for (const e of this.entities) {
       mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
       mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);

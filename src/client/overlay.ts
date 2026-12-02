@@ -1,5 +1,6 @@
 // Overlay on the world view: advisor/message lines top-left and the panel's tooltip at the
-// bottom-right corner of the world view. Spec: docs/ui/side-panel.md 1 and 4.3.
+// bottom-right corner of the world view. Spec: docs/ui/side-panel.md 1 and 4.3. Enhanced Edition:
+// the peace-time countdown at the top (side-panel.md 1.2, our addition).
 //
 // Advisor lines come from World.events (mentor ids, already filtered by the nation's per-line
 // intervals in the simulation). The voice player (advisor-voice.ts, side-panel.md 1.1.2) decides
@@ -14,6 +15,7 @@ import { Hud } from './hud.ts';
 import { loadSettings, comfortOn } from './frontend/settings.ts';
 import { t } from './i18n.ts';
 import { AdvisorVoice, AdvisorQueue, type AdvisorPlayer, type AdvisorQueueIo } from './advisor-voice.ts';
+import { peaceTimerText, PEACE_FONT, PEACE_TOP, PEACE_LINES_GAP } from './peace-timer.ts';
 
 const LINE_MS = 5000;
 
@@ -101,7 +103,9 @@ export class Overlay {
     const now = performance.now();
     this.lines = this.lines.filter(l => l.until > now);
     const tip = this.hud.tooltip || hint || (placing ? t('Linksklick: Bauplatz wählen · Rechtsklick/Esc: abbrechen') : '');
-    const key = this.lines.map(l => l.text).join('|') + '#' + tip + '#' + this.canvas.clientWidth + 'x' + this.canvas.clientHeight + '@' + this.hud.scale;
+    // Enhanced peace time (enhanced-edition.md R1): the countdown, part of the key so that it ticks
+    const peace = peaceTimerText(w);
+    const key = this.lines.map(l => l.text).join('|') + '#' + tip + '#' + peace + '#' + this.canvas.clientWidth + 'x' + this.canvas.clientHeight + '@' + this.hud.scale;
     if (key === this.lastKey || !this.fonts) return;
     this.lastKey = key;
     const dpr = window.devicePixelRatio || 1;
@@ -114,7 +118,17 @@ export class Overlay {
     ctx.imageSmoothingEnabled = !(this.hud.constructor as typeof Hud).crisp;
     const W = cw / s, H = ch / s;
     const small = this.fonts.get('dv7pts2')!;
-    this.lines.slice(-12).forEach((l, i) => small.draw(ctx, l.text, 20, 12 + 20 * i, '#ffffff', '#000000'));
+    // the peace-time countdown (our addition, side-panel.md 1.2): centred at the top of the world
+    // view, white over a black copy 2 px lower as the tooltip; the message list starts below it
+    let top = 12;
+    if (peace) {
+      const f = this.fonts.get(PEACE_FONT)!;
+      const x = Math.round((W - f.measure(peace)) / 2);
+      f.draw(ctx, peace, x, PEACE_TOP + 2, '#000000');
+      f.draw(ctx, peace, x, PEACE_TOP, '#ffffff');
+      top = PEACE_TOP + f.height + PEACE_LINES_GAP;
+    }
+    this.lines.slice(-12).forEach((l, i) => small.draw(ctx, l.text, 20, top + 20 * i, '#ffffff', '#000000'));
     if (tip) {
       const f = this.fonts.get('dv10pt')!;
       const tw = f.measure(tip) + 5;

@@ -11,7 +11,7 @@ import type { Town } from '../economy.ts';
 import { B } from '../ai-defs.ts';
 import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
-import { milNation, fighting, standDown } from './military.ts';
+import { milNation, fighting, standDown, levelOf } from './military.ts';
 
 /** per-nation diplomacy state (integers only) */
 export interface DipNation {
@@ -62,6 +62,8 @@ export interface Factors {
   crowded: boolean;
   /** our army took a town of theirs in the last 12,000 ticks / theirs took one of ours */
   victory?: boolean; defeat?: boolean;
+  /** the difficulty's addition to the personality's tendency (tenths, military.ts `DIFFICULTY`; 0 on Normal) */
+  bias?: number;
 }
 
 /** the calm personalities (cautious, builder): long ceasefires and peaces bring them closer */
@@ -77,10 +79,11 @@ const RESTLESS = [true, false, false, true, false, true];
  * calm ones for good, while the restless ones grow restless after 24,000 ticks and the opportunist
  * stops gaining; a ceasefire is a truce that does not last: beyond 6,000 ticks it drifts toward
  * peace for the calm, toward war for the restless, and for the opportunist toward war when it is
- * the stronger, toward peace when it is the weaker; a common enemy.
+ * the stronger, toward peace when it is the weaker; a common enemy. The difficulty adds to the
+ * personality's tendency (2.12: Leicht more peaceful, Schwer more warlike).
  */
 export function opinionTarget(f: Factors): number {
-  let v = BIAS[f.profile] ?? 0;
+  let v = (BIAS[f.profile] ?? 0) + (f.bias ?? 0);
   if (f.theirs * 2 < f.mine) v -= f.profile === 1 ? 400 : 250;
   else if (f.theirs * 3 < f.mine * 2) v -= 150;
   else if (f.theirs * 5 < f.mine * 4) v -= 100;
@@ -174,6 +177,7 @@ export function diplomacyThink(plus: AiPlus, ps: AiPlayer): boolean {
       common, crowded: border < 80 && myCrowd > crowd(theirTowns),
       victory: m.won[i] >= 0 && tick - m.won[i] < MIN_PEACE,
       defeat: (plus.state.nations[i]?.mil?.won?.[me] ?? -1) >= 0 && tick - (plus.state.nations[i]?.mil?.won?.[me] ?? 0) < MIN_PEACE,
+      bias: levelOf(ai).bias,
     });
     // an eighth of the way, at least one tenth, so the opinion reaches its target
     const dlt = target - d.op[i];

@@ -51,6 +51,10 @@ export interface GameSetup {
   /** Enhanced Edition: the map type ("Kartentyp", docs/game/enhanced-edition.md R2); absent or 0 =
    *  Klassisch. Every peer builds the same terrain from it (world/free-play.ts) */
   mapType?: number;
+  /** Enhanced Edition: the computer players' difficulty ("Schwierigkeit", docs/game/enhanced-edition.md
+   *  2.12): 0 Leicht, 2 Schwer; absent = Normal (1). Never sent by a Classic host; every peer builds
+   *  its world with it (World.difficulty) */
+  difficulty?: number;
 }
 
 /** who plays a race in a started game. Humans carry their lockstep slot; computer players run

@@ -49,6 +49,10 @@ export interface Mission {
    *  docs/game/enhanced-edition.md R2; world/map-types.ts MapType); absent or 0 = Klassisch, the
    *  original generator alone; not part of the record */
   mapType?: number;
+  /** free play / multiplayer random map, Enhanced Edition: the computer players' difficulty
+   *  ("Schwierigkeit", docs/game/enhanced-edition.md 2.12): 0 Leicht, 2 Schwer; absent = Normal
+   *  (1, also for every campaign mission); not part of the record */
+  difficulty?: number;
   /** map is (1 << sizeBits) cells square */
   sizeBits: number;
   /** Gold Edition add-on ("AO") mission: record field +0xA50 >= 1 (docs/formats/addon.md 1.1).

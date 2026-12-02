@@ -21,6 +21,7 @@ import { mpDefaults, mpMission, randomSeed, slotRaces, SIZE_BITS, FREEPLAY_CAMPA
 import { errText, type FrontEndApp, type GameHost } from './app.ts';
 import { t } from '../i18n.ts';
 import { edition, editionOf } from '../edition.ts';
+import { difficultyOf, DIFFICULTY_NORMAL } from '../../engine/world.ts';
 
 type View = 'name' | 'sessions' | 'join-password' | 'new' | 'new-password' | 'race' | 'chat' | null;
 
@@ -207,13 +208,18 @@ export class Multiplayer {
    *  addon.md 11.5), and the edition in use (ours) */
   private create(): void {
     const p = this.params;
+    // the rows' choice (front-end.md 3.7): island free play ("Addon: Ja"), or a map type with the
+    // add-on rules ("Seefahrt: Ja") or without them; sent as the add-on flag and the map type
+    const k = this.app.worldOf(p);
     this.net?.send({
       t: 'create', name: this.sessionName || this.s(107), maxPlayers: p.players, password: this.password,
-      setup: { mode: 'random', seed: randomSeed(), sizeBits: SIZE_BITS[p.size], resources: p.resources, development: p.development, stock: p.stock, addon: !!p.addon, edition: edition(),
+      setup: { mode: 'random', seed: randomSeed(), sizeBits: SIZE_BITS[p.size], resources: p.resources, development: p.development, stock: p.stock, addon: k.addon, edition: edition(),
         // the Enhanced peace time (our addition, enhanced-edition.md R1); never in a Classic session
         ...(edition() === 'enhanced' && p.peace ? { peace: p.peace } : {}),
         // the Enhanced map type (our addition, enhanced-edition.md R2); never in a Classic session
-        ...(edition() === 'enhanced' && p.mapType ? { mapType: p.mapType } : {}) },
+        ...(edition() === 'enhanced' && k.mapType ? { mapType: k.mapType } : {}),
+        // the Enhanced difficulty (our addition, enhanced-edition.md 2.12); only when not Normal, never in a Classic session
+        ...(edition() === 'enhanced' && difficultyOf(p.difficulty) !== DIFFICULTY_NORMAL ? { difficulty: difficultyOf(p.difficulty) } : {}) },
     });
   }
 
