@@ -20,6 +20,11 @@ it adds each image's source pixel checksum ("hash"), which the client requires b
 
 Usage: build_hdpack.py --game <Data folder> [--game <another Data folder>] [--out hd]
        [--onnx <dir with realesr-animevideov3.onnx>] [--only mainmenu|interface|portraits] [--limit N]
+       build_hdpack.py --jobs <jobs.json> [--out hd] [--onnx ...]
+--jobs builds exactly the pictures listed by missing.ts (other language editions, Gold variants):
+each job names its game folder, archive, entry, frame and key; a key with a fifth field (the
+game's tag) is a variant whose stored length another edition's different picture uses, and its
+file gets the tag before the extension (<entry>.f<frame>.<n>.<tag>.webp).
 The model is converted from the official Real-ESRGAN release weights with esrgan_onnx.py; pass
 --onnx to a folder that has realesr-animevideov3.onnx (downloaded on first use otherwise).
 """
@@ -89,14 +94,60 @@ def upscale_frame(rgba, icon):
     return U.neural(MODEL, rgba, 'bleed')
 
 
+def save_frame(big, out, rel):
+    dst = os.path.join(out, rel)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    im = Image.fromarray(big, 'RGBA')
+    if big[..., 3].min() == 255:
+        im.convert('RGB').save(dst, 'WEBP', quality=92, method=4)
+    else:
+        im.save(dst, 'WEBP', quality=92, alpha_quality=100, method=4)
+
+
+def build_jobs(a, items, man_path, manifest, t0):
+    """the pictures listed by missing.ts, grouped by game, archive and entry (frames decode in order)"""
+    jobs = json.load(open(a.jobs))
+    groups = {}
+    for j in jobs:
+        groups.setdefault((j['dir'], j['arc'], j['name']), []).append(j)
+    done = 0
+    for (game, key_arc, name), js in groups.items():
+        arc = GdArchive(find(game, key_arc))
+        e = next(x for x in arc.entries if x['name'] == name)
+        l, t, r, b = e['rect']
+        w, h = r - l, b - t
+        panel = key_arc.endswith('interface.gd')
+        icon = panel and max(w, h) <= ICON_MAX
+        frames = frames_of(arc, e)
+        for j in js:
+            f = j['frame']
+            rgba = frames[f]
+            if name in OPAQUE or rgba[..., 3].max() == 0:
+                rgba = rgba.copy(); rgba[..., 3] = 255
+            big = upscale_frame(rgba, icon)
+            assert big.shape[0] == h * SCALE and big.shape[1] == w * SCALE, (name, big.shape)
+            parts = j['key'].split('|')
+            tag = '.' + parts[4] if len(parts) > 4 else ''
+            rel = f"ui/{key_arc.replace('/interface.gd', '')}/{safe(name)}.f{f}.{j['len']}{tag}.webp"
+            save_frame(big, a.out, rel)
+            items[j['key']] = rel
+            done += 1
+        json.dump(manifest, open(man_path, 'w'), indent=0, sort_keys=True)
+        print(f"{time.time() - t0:7.1f}s {key_arc} {name} x{len(js)} {'icon' if icon else 'esrgan'}", flush=True)
+    return done
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--game', action='append', required=True, help='a Data folder (repeat for GOG and Gold)')
+    ap.add_argument('--game', action='append', default=[], help='a Data folder (repeat for GOG and Gold)')
+    ap.add_argument('--jobs', help='a job list from missing.ts: build exactly these pictures')
     ap.add_argument('--out', default='hd')
     ap.add_argument('--onnx', default=os.path.join(os.path.expanduser('~'), '.cache', 'an-rebuild'))
     ap.add_argument('--only', choices=['mainmenu', 'interface', 'portraits'])
     ap.add_argument('--limit', type=int, default=0, help='at most N entries per archive (testing)')
     a = ap.parse_args()
+    if not a.game and not a.jobs:
+        ap.error('--game or --jobs is required')
     U.ONNX_DIR = a.onnx
     if a.only != 'portraits':   # the portraits use the icon method only
         ensure_model(a.onnx)
@@ -107,6 +158,8 @@ def main():
     items = manifest['items']
     t0 = time.time()
     done = 0
+    if a.jobs:
+        done = build_jobs(a, items, man_path, manifest, t0)
     for game in a.game:
         archives = []
         if a.only in (None, 'mainmenu'):

@@ -67,11 +67,14 @@ the German install:
 | videos, advisor speech (`Sound/mentor`) | English | French |
 | other | race folders `Amazons` / `Pimons` / `Sajiki` (German: upper case) | the same; no `8x8.dvf`, `dv7pts.dvf`, `db.gdb`, `Sajiki.mdb` (unused by the rebuild) |
 
-Consequence for the HD UI pack (`hd/`, made from the German pictures and keyed by archive, name,
-frame and stored length): the 14 dressed Amazon portraits and the English lollipop icon have the
-same stored length as their German counterparts, so the pack's German images (topless portraits,
-cigar) would replace the player's own pictures. The menu pictures with text differ in length and
-are not affected.
+Consequence for the HD UI pack (`hd/`, keyed by archive, name, frame and stored length, each image
+checked against the pixels it was made from, `ui/side-panel.md` 10): the 14 dressed Amazon
+portraits and the English lollipop icon have the same stored length as their German counterparts,
+so a key alone would have given them the German images (topless portraits, cigar); the checksum
+prevents that. Since December 2026 the pack also holds images made from the English pictures
+(menu texts, the lollipop as a tagged variant), which the French edition shares: its menu text
+pictures are pixel-identical to the English ones. The dressed portraits have none, because the
+client never takes portraits from the pack.
 
 ### French executable (Dec 2001 build)
 

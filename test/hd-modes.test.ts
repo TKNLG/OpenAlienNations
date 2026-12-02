@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { DATA } from './helpers/mission.ts';
 import { parseGdIndex, decodeGdFrames, pixelHash } from '../src/formats/gd.ts';
 import { pickPackKey, type HdManifest } from '../src/client/hd-pack.ts';
@@ -31,6 +31,19 @@ test('pack lookup: the checksum decides, under any stored variant', {}, () => {
   // stored with another length but the same pixels: the matching variant
   assert.equal(pickPackKey(m, 'dv.gd', 'A', 0, 999, 'h2'), 'dv.gd|A|0|200');
   assert.equal(pickPackKey(m, 'dv.gd', 'A', 1, 100, 'h1'), undefined);
+  // a tagged variant: same name, frame and length, other pixels (Gold icons, English lollipop)
+  const v: HdManifest = {
+    scale: 4,
+    items: { 'x.gd|I|0|64': 'i.webp', 'x.gd|I|0|64|gold': 'i-gold.webp' },
+    hash: { 'x.gd|I|0|64': 'de', 'x.gd|I|0|64|gold': 'go' },
+  };
+  assert.equal(pickPackKey(v, 'x.gd', 'I', 0, 64, 'de'), 'x.gd|I|0|64');
+  assert.equal(pickPackKey(v, 'x.gd', 'I', 0, 64, 'go'), 'x.gd|I|0|64|gold');
+  assert.equal(pickPackKey(v, 'x.gd', 'I', 0, 64, 'en'), undefined);
+  assert.equal(pickPackKey(v, 'x.gd', 'I', 1, 64, 'go'), undefined);
+  // a checksum without an image is never picked
+  const h: HdManifest = { scale: 4, items: {}, hash: { 'x.gd|J|0|8': 'j' } };
+  assert.equal(pickPackKey(h, 'x.gd', 'J', 0, 8, 'j'), undefined);
   // a pack without checksums (older --hd folder): by key as before
   const old: HdManifest = { scale: 4, items: { 'dv.gd|A|0|100': 'a.webp' } };
   assert.equal(pickPackKey(old, 'dv.gd', 'A', 0, 100, 'anything'), 'dv.gd|A|0|100');
@@ -73,6 +86,45 @@ test('English edition: the dressed Amazon portraits keep their own pictures', { 
   assert.ok(refused.every(n => n.startsWith('BIAZ\\MI\\')));
   assert.ok(used.length > 140, 'unchanged pictures keep their HD image');
 });
+
+/** case-insensitive file of a Data folder */
+function findIn(dir: string, rel: string): string | undefined {
+  let cur = dir;
+  for (const part of rel.split('/')) {
+    let hit: string | undefined;
+    try { hit = readdirSync(cur).find(n => n.toLowerCase() === part.toLowerCase()); } catch { return undefined; }
+    if (!hit) return undefined;
+    cur = `${cur}/${hit}`;
+  }
+  return cur;
+}
+
+const MENU_OPAQUE = new Set(['MAINMENU', 'RASSENWAHL', 'BRIEFINGSCREEN', 'LOADING']);
+/** every menu and side-panel picture of an install without a pack image (decoded like the client) */
+function uncovered(dir: string): string[] {
+  const out: string[] = [];
+  for (const arc of ['mainmenu.gd', 'amazons/interface.gd', 'pimons/interface.gd', 'sajiki/interface.gd']) {
+    const p = findIn(dir, arc);
+    if (!p) continue;
+    const buf = readFileSync(p);
+    for (const [name, e] of parseGdIndex(buf, statSync(p).size).byName) {
+      let frames: Uint8Array[];
+      try { frames = decodeGdFrames(e, buf.subarray(e.dataOffset, e.dataOffset + e.dataLength), e.frames - 1, MENU_OPAQUE.has(name), true); } catch { continue; }
+      for (let f = 0; f < e.frames; f++) {
+        if (frames[f] && !pickPackKey(MANIFEST, arc, name, f, e.dataLength, pixelHash(frames[f]))) out.push(`${arc}|${name}|${f}`);
+      }
+    }
+  }
+  return out;
+}
+
+// every menu and panel picture of each edition at hand has its HD image (side-panel.md 10 "Coverage");
+// AN_DATA_EN / AN_DATA_FR: the Data folders of an English / French GOG install
+for (const [label, dir] of [['German', DATA], ['Gold', process.env.AN_GOLD ?? ''], ['English', EN ?? ''], ['French', process.env.AN_DATA_FR ?? '']]) {
+  test(`the shipped pack covers every menu and panel picture of the ${label} edition`, { skip: !(dir && existsSync(`${dir}/dv.gd`)) && `no ${label} data` }, () => {
+    assert.deepEqual(uncovered(dir), []);
+  });
+}
 
 test('settings: the HD level and older boolean settings', {}, () => {
   const base = { hd: 'all' } as Settings;

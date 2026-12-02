@@ -1566,10 +1566,24 @@ player's own small drawing.
 - **HD pack check** (`hd/manifest.json` "hash", written by `tools/hdpack/hashes.ts`): every pack
   image carries the pixel checksum (`gd.ts` `pixelHash`) of the picture it was made from. The
   client uses a pack image only for a picture with exactly those pixels, under any stored variant
-  of the entry. Language editions change some pictures under the same names and sizes (the
-  English and French Amazons wear tops, the English good 8 is a lollipop, `game/editions.md`):
-  those keep the player's own picture. A pack without checksums (an older `--hd` folder) is
-  matched by key as before.
+  of the entry, so no edition ever gets another edition's picture. A pack without checksums (an
+  older `--hd` folder) is matched by key as before.
+- **Pack keys and variants:** `<archive>|<entry>|<frame>|<stored length>`; the length tells most
+  edition variants apart (the English menu pictures with text, the Gold variants of some menu
+  pictures). Where two editions store **different pictures with the same length**, the second one
+  is a tagged variant with a fifth field, `...|<length>|<tag>`, and its file carries the tag
+  (`<entry>.f<frame>.<length>.<tag>.webp`): the English lollipop icon (`en`, 3 entries) and 23
+  resource icons the Gold Edition redrew (`gold`). `pickPackKey` groups every key of a picture by
+  its first three fields and takes the one whose checksum matches.
+- **Coverage (December 2026):** every menu and side-panel picture of the German, English and
+  French GOG editions and of the German Gold Edition has a pack image. The French edition uses
+  the English pictures for its menu texts (identical pixels), so it shares their images. The
+  only pictures without one are the pack's unused portraits of the dressed English / French
+  Amazons. Editions not available when the pack was built (an English or French Gold Edition)
+  keep their own pictures wherever they differ. Adding an edition: `tools/hdpack/missing.ts`
+  (lists the uncovered pictures as a job list, assigns plain or tagged keys), `build_hdpack.py
+  --jobs`, then `hashes.ts` with the same `--game <tag>=<Data>` list (a tagged key is hashed from
+  the game with its tag).
 - **Missing originals:** a building or ship portrait that cannot be found or decoded is logged in
   the browser console (object, name, reason) and generated from the world sprite while HD art is
   on (measured placement, else the box 3..42 x 3..43); with "Aus" the slot stays empty.
