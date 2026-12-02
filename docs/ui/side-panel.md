@@ -1826,6 +1826,13 @@ player's own small drawing.
   copies (sprite buttons, race figures) keep the original. Code: `pickEditionArt` in
   `src/client/edition.ts` (test `test/edition.test.ts`), loading and drawing in `ui-assets.ts`.
   The pack tools (`tools/hdpack`) do not write this map: keep it when the manifest is rebuilt.
+- **Shipped edition art:** `MAINMENU` frame 0. On the original board, right under the title, a
+  plank with the words "Enhanced Edition" (the same in every language, maintainer's choice). The
+  plank's wood and riveted strips are cut from the board itself, and the lettering is the HD
+  title font (`dv18pt`), gold with a dark rim. `hd/enhanced/mainmenu-de.webp` is drawn on the
+  German "Die Völker" picture (`de`); `mainmenu-en.webp` on the "Alien Nations" picture (`en`,
+  `fr`, `*`). Both are 3200 x 2400 and were made with local tooling (not in the repo). Like `hd/`,
+  they are derived from the original art (NOTICE).
 
 ## 11. Open points
 

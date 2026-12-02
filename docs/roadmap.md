@@ -66,8 +66,9 @@ resuming the game (the advisor player switches at the next line it gets while id
 the HD setting; Classic never uses it. An optional `"enhanced"` map in `hd/manifest.json`, key
 `"<archive>|<name>|<frame>"`, value `{ "de": file, "en": file, "fr": file, "*": file }` (the
 language of the player's game data, "*" = any), files under `hd/enhanced/`; format and rules in
-`ui/side-panel.md` 10 "Edition art". Planned: a main-menu picture with a slogan, possibly one
-per language. No art ships yet.
+`ui/side-panel.md` 10 "Edition art". Ships (December 2026): the main-menu picture with a plank
+"Enhanced Edition" (in every language, maintainer's choice) mounted on the board's lower edge
+under the title.
 
 Ideas (Enhanced Edition only):
 
