@@ -68,6 +68,10 @@ export interface AddonTerrain extends Terrain {
   aoCls: Uint8Array;
   /** island id per cell (addon.md 8.5): the land label of 9.3 truncated to a byte, 0 on sea */
   island: Uint8Array;
+  /** an Enhanced Edition map type played with the add-on rules (map-types.ts `addonMapType`,
+   *  docs/game/enhanced-edition.md R2): a base-generator terrain, so land is every cell that is
+   *  not water (base land starts at height 0, not above 120) and the base height limits stay */
+  baseHeights?: true;
 }
 
 /** the add-on class whose tile range contains a global tile number */
@@ -225,8 +229,12 @@ export function runsByLabel(r: Runs): Map<number, number[]> {
   return out;
 }
 
-/** label the land (height > 120) of an add-on terrain */
+/** label the land (height > 120) of an add-on terrain; of an Enhanced map type: every cell that is not water */
 export function labelLand(t: Terrain): Runs {
+  if ((t as Partial<AddonTerrain>).baseHeights) {
+    const c = t.cls;
+    return labelRuns(t.sizeBits, i => c[i] !== CLASS_WATER);
+  }
   const h = t.height;
   return labelRuns(t.sizeBits, i => h[i] > AO_SEA_LEVEL);
 }

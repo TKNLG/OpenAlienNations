@@ -16,7 +16,7 @@ import { buildGeneratedWorld, isGeneratedWorld } from '../world/free-play.ts';
 import { addonTerrainFromStored, aoPickTables } from '../world/addon-terrain.ts';
 import { animalTypeCount } from '../formats/addon.ts';
 import type { DvmFile } from '../formats/mission.ts';
-import { World, SUB, TICK_MS, Kind, type Entity } from '../engine/world.ts';
+import { World, SUB, TICK_MS, Kind, peaceTicks, type Entity } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
 import { Lockstep } from '../net/lockstep.ts';
 import { NetClient } from './net.ts';
@@ -33,7 +33,7 @@ import { t, setLang, detectLang, lang, locale } from './i18n.ts';
 import { Looks, type Pick } from './looks.ts';
 import { Displays, isFish, offsetPixels, type DisplayRng } from './display.ts';
 import { compositeHit, frontToBack, categoryOf, chooseSelection, combineSelection, targetUnderCursor, CLICK_PX, CLICK_GROW, DOUBLE_MS,
-  commandableUnits, doubleClickUnit, sameTypeNear, type Hit, type HitLayer, type Selection } from './picking.ts';
+  commandableUnits, doubleClickUnit, sameTypeNear, ownUnitsMax, type Hit, type HitLayer, type Selection } from './picking.ts';
 import { comfortOn } from './frontend/settings.ts';
 import { edition, setEdition, editionOf, type Edition } from './edition.ts';
 import { Hud, type HudHost } from './hud.ts';
@@ -232,7 +232,9 @@ class Game implements HudHost {
   async loadMission(c: Campaign, index: number, player?: number, snapshot?: WorldSnapshot, humans?: number[], override?: Mission, ed?: Edition): Promise<void> {
     this.lockstep = null;
     status(t('Lade Mission …'));
-    const m = override ?? (await this.data.missions(c))[index];
+    const m0 = override ?? (await this.data.missions(c))[index];
+    // the Enhanced map type (enhanced-edition.md R2) never shapes a Classic world
+    const m = m0.mapType && (ed ?? edition()) !== 'enhanced' ? { ...m0, mapType: undefined } : m0;
     this.player = player ?? (m.humanRace >= 0 ? m.humanRace : 0);
     this.mission = m;
     // add-on missions use the merged object, weapon and research tables (docs/formats/addon.md)
@@ -272,6 +274,8 @@ class Game implements HudHost {
     const extras = populated ? { lists: populated.lists, camera: [0, 0] as [number, number], orders: [] } : file ? file.extras : await this.data.mapExtras(m);
     const world = snapshot ? World.restore(terrain, ed ? { ...snapshot, edition: ed } : snapshot, this.data.rules, this.data.weapons)
       : new World(terrain, objs, this.data.rules, { races, costs: this.data.researchCosts, edition: ed ?? edition(),
+          // free play / multiplayer peace time (Enhanced only, enhanced-edition.md R1; the world ignores it in Classic)
+          peaceEnd: peaceTicks(m.peace ?? 0),
           prerequisites: this.data.inventions.map(l => l.map(i => i.prerequisites)), goals: m.goals, weapons: this.data.weapons, orders: extras?.orders ?? [], lists: extras?.lists,
           // a lockstep game is a network game: goals ignored, the last nation alive wins (mdb.md "Goals")
           network: !!humans });
@@ -502,7 +506,7 @@ class Game implements HudHost {
 
   /**
    * double click (objects.md 8): own non-criminal units of the type of the frontmost unit hit
-   * (any owner) within 5 cells of it, drawn, up to 12 (nearest first); nothing for a criminal
+   * (any owner) within 5 cells of it, drawn, up to 12 (Enhanced 100; nearest first); nothing for a criminal
    */
   private sameTypeAround(id: number): Selection {
     const w = this.world!, u = w.get(id);
@@ -513,7 +517,7 @@ class Game implements HudHost {
       .map(d => d.e)
       .filter(e => e.kind === Kind.Unit && e.alive)
       .map(e => ({ e, d: Math.hypot(wrap(e.x - u.x), wrap(e.y - u.y)) / SUB }));
-    return sameTypeNear(u, near, this.player);
+    return sameTypeNear(u, near, this.player, ownUnitsMax(w.edition));
   }
 
   /** mouse-up of the left button: click or box selection (objects.md 8), sfx_043 when not empty */
@@ -526,7 +530,9 @@ class Game implements HudHost {
     const click = x1 - x0 <= CLICK_PX * dpr && y1 - y0 <= CLICK_PX * dpr;
     if (click) { const g = CLICK_GROW * dpr; x0 -= g; y0 -= g; x1 += g; y1 += g; }
     const hits = this.hitsIn(x0, y0, x1, y1);
-    let next = chooseSelection(hits, click);
+    // own units: 12, the Enhanced Edition 100 (enhanced-edition.md R4)
+    const max = ownUnitsMax(w.edition);
+    let next = chooseSelection(hits, click, max);
     let dbl = false;
     if (click) {
       const lc = this.lastClick;
@@ -538,8 +544,8 @@ class Game implements HudHost {
       if (anchor) next = this.sameTypeAround(anchor.id); else dbl = false;
     }
     // a double click only adds with Shift/Ctrl, it never removes (00440e40)
-    const sel = dbl ? combineSelection(this.currentSelection(), next, shift || ctrl, false)
-      : combineSelection(this.currentSelection(), next, shift, ctrl);
+    const sel = dbl ? combineSelection(this.currentSelection(), next, shift || ctrl, false, max)
+      : combineSelection(this.currentSelection(), next, shift, ctrl, max);
     this.selected = new Set(sel.ids);
     this.hud.selectionChanged(this.selection);   // side-panel.md 5.1 "Selecting"
     if (sel.ids.length) this.sfx.play(43, 0, 0);
@@ -1137,7 +1143,7 @@ class Game implements HudHost {
       races = [...(slotRaces ?? [])];
       for (const r of [0, 1, 2]) if (!races.includes(r)) races.push(r);
       const base = (await this.data.missions(FREEPLAY_CAMPAIGN))[0];
-      const fp = applyFreePlay(base, { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players }, setup.seed ?? 1);
+      const fp = applyFreePlay(base, { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players, peace: setup.peace ?? 0, mapType: setup.mapType ?? 0 }, setup.seed ?? 1);
       const m = { ...fp, sizeBits: setup.sizeBits ?? fp.sizeBits, goals: [] };
       await this.loadMission(FREEPLAY_CAMPAIGN, races[you], races[you], undefined, races.slice(0, players), m, editionOf(setup));
     } else {

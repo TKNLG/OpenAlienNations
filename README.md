@@ -60,7 +60,7 @@ More in [docs/server.md](docs/server.md#multiplayer-hosting).
 
 ## Classic and Enhanced Edition
 
-The first screen asks for the edition. **Classic** is the faithful rebuild of the original game, quirks included. The **Enhanced Edition** is the version that will get fixes, rebalancing and a smarter computer player; that work is still to come, so for now it differs only by the optional comforts below. Saves, campaign progress and multiplayer sessions are kept separately for each edition, and **Exit game** in the main menu leads back to this screen. German edition: **Klassisch** / **Erweiterte Edition**, **Spiel verlassen**.
+The first screen asks for the edition. **Classic** is the faithful rebuild of the original game, quirks included. The **Enhanced Edition** fixes and rebalances the game: a smarter computer player that keeps growing (outposts, warehouses, new towns), builds up before it attacks, keeps a defence, sends small raids and changes its diplomacy; peace time, map types with large lakes or seas (ships with the Gold Edition), selections of up to 100 units, more food from farms, and the optional comforts below. Details: [docs/game/enhanced-edition.md](docs/game/enhanced-edition.md). Saves, campaign progress and multiplayer sessions are kept separately for each edition, and **Exit game** in the main menu leads back to this screen. German edition: **Klassisch** / **Erweiterte Edition**, **Spiel verlassen**.
 
 ## Saves
 

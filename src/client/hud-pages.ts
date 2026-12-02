@@ -4,7 +4,7 @@
 import type { Hud, HudHost } from './hud.ts';
 import { lookOf, type Tint, type LookFlags } from './ui-tint.ts';
 import { CONVERT_NOW, type World, type Entity } from '../engine/world.ts';
-import type { Town } from '../engine/economy.ts';
+import { cropFood, type Town } from '../engine/economy.ts';
 import type { ObjectRule } from '../formats/odb.ts';
 import { LJ, HG, HV, HuntChild } from '../engine/logistics.ts';
 import { marketPage, tradeRoutePage, diplomacyPage, marketPagesAllowed } from './hud-pages-trade.ts';
@@ -517,14 +517,63 @@ function natureInfo(pc: PageCtx, n: Entity): void {
   }
 }
 
+/** group page grid (5.2 class 2): three columns from y = 50, rows of 45 px */
+const GROUP_Y = 50, GROUP_ROW = 45;
+/** Enhanced scrolled group page (enhanced-edition.md R4): columns 54 px apart, so the iron track
+ *  (`SLIDERFORSCHUNG`, 21 px wide, with the `RING` handle) fits at the right edge */
+const GROUP_SCROLLED_COL = 54, GROUP_TRACK_X = 167;
+
 function groupPage(pc: PageCtx): void {
   header(pc, 'INFO', pc.hud.str(2));
-  pc.sel.slice(0, 12).forEach((u, i) => {
-    const x = (i % 3) * 60, y = 50 + Math.floor(i / 3) * 45;
+  const cell = (u: Entity, x: number, y: number) => {
     const r = ruleOf(pc, u);
     button(pc, pc.hud.portrait(u.oid >>> 16, u.oid & 0xffff), x, y, { id: `grp:${u.id}`, tip: r?.name ?? '', w: 45, h: 45, onClick: () => pc.host.select([u.id]) });
     if (r?.hp) text(pc, String(u.hp), x + 35, y, { w: 30, h: 45, align: 1, valign: 5, color: hpColor(u.hp, r.hp) });
-  });
+  };
+  // Classic: the 12 portraits of the original (a selection never holds more)
+  if (pc.world.edition !== 'enhanced') {
+    pc.sel.slice(0, 12).forEach((u, i) => cell(u, (i % 3) * 60, GROUP_Y + Math.floor(i / 3) * GROUP_ROW));
+    return;
+  }
+  // Enhanced (R4): every selected unit; the rows that fit are shown as in the original, more rows
+  // scroll by whole rows with the iron scrollbar at the right edge and the mouse wheel
+  const vis = Math.max(1, Math.floor((pc.h - GROUP_Y) / GROUP_ROW));
+  const rows = Math.ceil(pc.sel.length / 3), maxScroll = Math.max(0, rows - vis);
+  const hud = pc.hud;
+  hud.groupScroll = Math.max(0, Math.min(hud.groupScroll, maxScroll));
+  if (!maxScroll) {
+    pc.sel.forEach((u, i) => cell(u, (i % 3) * 60, GROUP_Y + Math.floor(i / 3) * GROUP_ROW));
+    return;
+  }
+  const first = hud.groupScroll * 3;
+  for (let i = 0; i < vis * 3 && first + i < pc.sel.length; i++) {
+    cell(pc.sel[first + i], (i % 3) * GROUP_SCROLLED_COL, GROUP_Y + Math.floor(i / 3) * GROUP_ROW);
+  }
+  groupScrollbar(pc, GROUP_Y, vis * GROUP_ROW, maxScroll);
+}
+
+/**
+ * The scrolled group page's scrollbar (enhanced-edition.md R4): the base game's iron rod
+ * (`SLIDERFORSCHUNG`, its two ends kept, the rod stretched to the track's height) with the `RING`
+ * handle; dragging or clicking the track scrolls by whole rows, the wheel steps one row.
+ */
+function groupScrollbar(pc: PageCtx, top: number, height: number, maxScroll: number): void {
+  const hud = pc.hud, ui = hud.ui!, g = hud.g;
+  const rod = ui.get('SLIDERFORSCHUNG'), ring = ui.get('RING');
+  const x = pc.x0 + GROUP_TRACK_X, y0 = pc.y0 + top;
+  if (rod) {
+    const cap = Math.min(24, rod.height >> 1), mid = rod.height - 2 * cap;
+    g.drawImage(rod, 0, 0, rod.width, cap, x, y0, rod.width, cap);
+    g.drawImage(rod, 0, cap, rod.width, mid, x, y0 + cap, rod.width, Math.max(0, height - 2 * cap));
+    g.drawImage(rod, 0, rod.height - cap, rod.width, cap, x, y0 + height - cap, rod.width, cap);
+  }
+  const rs = ring?.height ?? 21, travel = Math.max(1, height - rs);
+  const ry = y0 + Math.round((travel * hud.groupScroll) / maxScroll);
+  const id = 'grp:scroll';
+  if (ring) g.drawImage(hud.tint(ring, hud.isHover(id) ? 'hover' : 'normal'), x, ry);
+  hud.addButton({ x, y: y0, w: rod?.width ?? 21, h: height, id, tip: '',
+    onDrag: (_px, py) => { hud.groupScroll = Math.max(0, Math.min(maxScroll, Math.round(((py - y0 - rs / 2) * maxScroll) / travel))); } });
+  hud.pageWheel = d => { hud.groupScroll = Math.max(0, Math.min(maxScroll, hud.groupScroll + d)); };
 }
 
 // ---------------------------------------------------------------- grid pages (5.3)
@@ -812,7 +861,7 @@ function stockPage(pc: PageCtx): void {
   wrapped(pc, pc.hud.str(223 + t.race), 5, 168, 172, 30);
   text(pc, '1x', 5, 200, { h: 30, valign: 4 });
   img(pc, goodIcon(pc, 0), 35, 200, 30, 30);
-  text(pc, '=2x', 65, 200, { h: 30, valign: 4 });
+  text(pc, `=${cropFood(pc.world.edition)}x`, 65, 200, { h: 30, valign: 4 });   // Enhanced: 4 (enhanced-edition.md R3)
   img(pc, goodIcon(pc, 4), 95, 200, 30, 30);
   // the ring is the town's standing conversion share (economy.md 7): moving it sends the new value
   // at once (`0041b7a0`), and every later crop delivery is converted by it; UMWANDELN converts that

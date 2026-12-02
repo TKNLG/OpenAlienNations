@@ -90,6 +90,21 @@ Classic sessions; the developer lobby (`main.ts`) sends the edition in use (Clas
 `?edition=enhanced`). The client also filters the list itself. The protocol has no version
 number.
 
+The Enhanced Edition's peace time (enhanced-edition.md R1) travels in the setup as
+`setup.peace`, in minutes (absent or 0 = none; a Classic host never sends it). `mpMission` copies
+it into the record (`Mission.peace`) and `loadMission` gives every World the same end tick,
+`WorldSetup.peaceEnd = minutes x 600` (`peaceTicks`); a Classic world ignores it. The server
+passes the setup through unchanged. Commands with unit ids (`move`, `order`, `unit`) have no
+length limit in the protocol or the server (one WebSocket message may hold 16 MB), so the
+Enhanced selections of up to 100 units (R4) go through as they are.
+
+The Enhanced map type (enhanced-edition.md R2) travels as `setup.mapType` (1 Seen, 2 Binnenmeer,
+3 Küsten; absent or 0 = Klassisch; a Classic host never sends it, and a Classic world ignores it).
+`mpMission` copies it into the record (`Mission.mapType`); every peer runs the same
+`buildGeneratedWorld` (`world/free-play.ts`): the original generator, the map type's pass from the
+seed and the populator, so all peers get the same terrain and objects without any terrain data in
+the messages. With `setup.addon` the seas carry ships (the add-on record and rules).
+
 ## Why this model
 
 - Traffic is tiny: a few bytes per player per tick, so it works over any home network or the

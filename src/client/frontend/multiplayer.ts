@@ -209,7 +209,11 @@ export class Multiplayer {
     const p = this.params;
     this.net?.send({
       t: 'create', name: this.sessionName || this.s(107), maxPlayers: p.players, password: this.password,
-      setup: { mode: 'random', seed: randomSeed(), sizeBits: SIZE_BITS[p.size], resources: p.resources, development: p.development, stock: p.stock, addon: !!p.addon, edition: edition() },
+      setup: { mode: 'random', seed: randomSeed(), sizeBits: SIZE_BITS[p.size], resources: p.resources, development: p.development, stock: p.stock, addon: !!p.addon, edition: edition(),
+        // the Enhanced peace time (our addition, enhanced-edition.md R1); never in a Classic session
+        ...(edition() === 'enhanced' && p.peace ? { peace: p.peace } : {}),
+        // the Enhanced map type (our addition, enhanced-edition.md R2); never in a Classic session
+        ...(edition() === 'enhanced' && p.mapType ? { mapType: p.mapType } : {}) },
     });
   }
 

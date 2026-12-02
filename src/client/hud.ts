@@ -6,7 +6,8 @@
 // matches what is on screen. Clicks fire on mouse-up inside the same button (3.1).
 
 import { deriveHd, type UiImages, type BitmapFont, type FontName } from './ui-assets.ts';
-import type { World, Entity, Command } from '../engine/world.ts';
+import { TICKS_PER_MINUTE, type World, type Entity, type Command } from '../engine/world.ts';
+import { t } from './i18n.ts';
 import type { Town } from '../engine/economy.ts';
 import type { GameData } from './data.ts';
 import type { ObjectDesc } from '../formats/od.ts';
@@ -23,6 +24,11 @@ export const PANEL_H = 768;
 const STRETCH_A = 420, STRETCH_B = 700;
 export const MINIMAP_SLOT = { x: 6, y: 6, w: 152, h: 152 };
 export const PAGE_ORIGIN = { x: 4, y: 335 };
+/** Enhanced peace-time line (enhanced-edition.md R1): the strip it takes from the page area, and
+ *  its text's distance from the panel's bottom edge (above the stone frame) */
+const PEACE_STRIP = 24, PEACE_BOTTOM = 14;
+/** the panel's caption colour (pale yellow, side-panel.md 3.3) */
+const YELLOW_TEXT = '#ffff96';
 
 /** what the panel needs from the game */
 export interface HudHost {
@@ -63,8 +69,8 @@ export interface Button {
   picture?: boolean;
   onClick?: () => void;
   onRight?: () => void;
-  /** slider: called with the pointer x inside the panel while dragging */
-  onDrag?: (px: number) => void;
+  /** slider: called with the pointer position inside the panel while dragging */
+  onDrag?: (px: number, py: number) => void;
 }
 
 const UI_SCALE_KEY = 'an.uiScale';
@@ -89,6 +95,11 @@ export class Hud {
   /** grid page scroll (rows) */
   scroll = 0;
   townScroll = 0;
+  /** Enhanced Edition: the group page's scroll (rows; enhanced-edition.md R4), back to 0 with
+   *  every new selection */
+  groupScroll = 0;
+  /** the shown page takes the mouse wheel itself (the scrolled group page); set while drawing */
+  pageWheel: ((d: number) => void) | null = null;
   /** town page, selection page and type pages (5.1); fresh for every world */
   private pageMem: PanelPages | null = null;
   private pageWorld: World | null = null;
@@ -115,7 +126,7 @@ export class Hud {
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('pointermove', e => {
       this.setMouse(e);
-      if (this.dragging?.onDrag) { this.dragging.onDrag(this.mouse.x); return; }
+      if (this.dragging?.onDrag) { this.dragging.onDrag(this.mouse.x, this.mouse.y); return; }
       const id = this.hit()?.id ?? '';
       if (id !== this.hover) { this.hover = id; this.draw(); }
     });
@@ -128,7 +139,7 @@ export class Hud {
       canvas.setPointerCapture(e.pointerId);
       if (e.button === 0) {
         this.onClickSound();
-        if (b.onDrag && !b.disabled) { this.dragging = b; b.onDrag(this.mouse.x); this.draw(); return; }
+        if (b.onDrag && !b.disabled) { this.dragging = b; b.onDrag(this.mouse.x, this.mouse.y); this.draw(); return; }
         this.pressed = b.id;
       } else if (e.button === 2) this.pressed = 'r:' + b.id;
     });
@@ -146,7 +157,8 @@ export class Hud {
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       if (this.mouse.y < PAGE_ORIGIN.y) return;
-      this.scroll = Math.max(0, this.scroll + (e.deltaY > 0 ? 1 : -1));
+      if (this.pageWheel) this.pageWheel(e.deltaY > 0 ? 1 : -1);
+      else this.scroll = Math.max(0, this.scroll + (e.deltaY > 0 ? 1 : -1));
       this.draw();
     }, { passive: false });
     this.layout();
@@ -350,7 +362,7 @@ export class Hud {
   }
 
   /** the player changed the selection (5.1 "Selecting"): the build menu gives way to INFO */
-  selectionChanged(sel: Entity[]): void { this.pages.selected(sel.map(pageObj)); }
+  selectionChanged(sel: Entity[]): void { this.groupScroll = 0; this.pages.selected(sel.map(pageObj)); }
 
   // ---------------------------------------------------------------- drawing
 
@@ -364,17 +376,23 @@ export class Hud {
     ctx.imageSmoothingEnabled = !Hud.crisp;
     ctx.imageSmoothingQuality = 'high';
     this.buttons = [];
+    this.pageWheel = null;
     this.drawBackground();
     const w = host.world;
     if (w) {
       this.drawFixed(w, host);
       const sel = host.selection;
       const page = pageFor(this, host, sel);
-      const pc: PageCtx = { hud: this, host, world: w, sel, x0: PAGE_ORIGIN.x, y0: PAGE_ORIGIN.y, h: this.logicalH - PAGE_ORIGIN.y };
+      // Enhanced peace time (enhanced-edition.md R1): a line at the bottom of the panel; the page
+      // area ends above it while it is shown
+      const left = w.peace() ? w.peaceEnd - w.tick : 0;
+      const ph = this.logicalH - PAGE_ORIGIN.y - (left > 0 ? PEACE_STRIP : 0);
+      const pc: PageCtx = { hud: this, host, world: w, sel, x0: PAGE_ORIGIN.x, y0: PAGE_ORIGIN.y, h: ph };
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, PAGE_ORIGIN.y, PANEL_W, this.logicalH - PAGE_ORIGIN.y); ctx.clip();
+      ctx.beginPath(); ctx.rect(0, PAGE_ORIGIN.y, PANEL_W, ph); ctx.clip();
       drawPage(pc, page);
       ctx.restore();
+      if (left > 0) this.drawPeace(left);
       // advisor line 12 when the info page of an own inactive building opens (side-panel.md 1.1.5)
       const b = infoBuilding(page, sel), r = b ? w.rules.get(b.oid) : undefined;
       if (this.operatorLine.build(!!b, b ? { id: b.id, own: b.owner === host.player, upkeep: r?.money ?? 0, active: b.active } : null))
@@ -455,6 +473,19 @@ export class Hud {
     const up = ui.get('SIDE_PFEILOBEN'), down = ui.get('SIDE_PFEILUNTEN');
     if (up && this.townScroll > 0) this.imageButton(up, 140, 200, { id: 'towns:up', tip: '', onClick: () => { this.townScroll--; } });
     if (down && this.townScroll + rows < towns.length) this.imageButton(down, 140, 247, { id: 'towns:down', tip: '', onClick: () => { this.townScroll++; } });
+  }
+
+  /**
+   * The Enhanced peace time's remaining time (enhanced-edition.md R1, our addition): one line in
+   * the panel's page font, centred in the strip above the panel's bottom frame, "Friedenszeit:
+   * m:ss" in game time (600 ticks a minute at normal speed), counting down.
+   */
+  private drawPeace(ticks: number): void {
+    const f = this.font('dv7pts2');
+    const s = Math.ceil(ticks / (TICKS_PER_MINUTE / 60));
+    const txt = t('Friedenszeit: {0}', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
+    const y = this.logicalH - PEACE_BOTTOM - f.height;
+    f.draw(this.ctx, txt, Math.round((PANEL_W - f.measure(txt)) / 2), y, YELLOW_TEXT, '#000000');
   }
 
   private moneyWorld: World | null = null;

@@ -69,7 +69,20 @@ export class Overlay {
     } catch { return null; }
   }
 
+  /** the world and tick of the last draw: the Enhanced peace time's end is noticed once, when the
+   *  tick passes it while the world is shown (not when a save from after the end is loaded) */
+  private peaceWorld: World | null = null;
+  private peaceTick = 0;
+
+  /** "Die Friedenszeit ist vorbei" once, as a message line without a voice (enhanced-edition.md R1) */
+  private watchPeace(w: World): void {
+    if (w !== this.peaceWorld) { this.peaceWorld = w; this.peaceTick = w.tick; return; }
+    if (w.peaceEnd > 0 && this.peaceTick < w.peaceEnd && w.tick >= w.peaceEnd) this.say(t('Die Friedenszeit ist vorbei'));
+    this.peaceTick = w.tick;
+  }
+
   draw(w: World, player: number, placing: boolean, hint = ''): void {
+    this.watchPeace(w);
     const evs = w.events.splice(0).filter(ev => ev.race === player);
     const client = this.client.splice(0);
     if (evs.length || client.length || this.advisor.queued) {

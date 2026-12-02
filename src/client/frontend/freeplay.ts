@@ -21,11 +21,20 @@ export interface FreePlayParams {
   players: number;
   /** Gold Edition: island free play (InfiniteAO.mdb, docs/formats/addon.md 11.4) */
   addon?: boolean;
+  /** Enhanced Edition: peace time in minutes, one of PEACE_MINUTES (docs/game/enhanced-edition.md
+   *  R1, our addition); 0 = Aus, the default */
+  peace?: number;
+  /** Enhanced Edition: map type ("Kartentyp", docs/game/enhanced-edition.md R2, our addition;
+   *  world/map-types.ts MapType); 0 = Klassisch, the default */
+  mapType?: number;
 }
 
-/** 6.1 defaults */
-export const spDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 0, stock: 0, players: 2 });
-export const mpDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 2, stock: 2, players: 2 });
+/** the peace-time settings in minutes, 0 = Aus (Enhanced Edition, docs/game/enhanced-edition.md R1) */
+export const PEACE_MINUTES: readonly number[] = [0, 5, 15, 30, 60];
+
+/** 6.1 defaults (peace time: Aus; map type: Klassisch) */
+export const spDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 0, stock: 0, players: 2, peace: 0, mapType: 0 });
+export const mpDefaults = (): FreePlayParams => ({ size: 1, resources: 2, development: 2, stock: 2, players: 2, peace: 0, mapType: 0 });
 
 /** size bits per world size: 128, 256, 512 cells (6.2) */
 export const SIZE_BITS = [7, 8, 9];
@@ -51,6 +60,10 @@ export function applyFreePlay(base: Mission, p: FreePlayParams, seed: number): M
     ...base,
     seed,
     resources: p.resources,
+    // Enhanced peace time (R1): only when set, so a Classic record stays as it was
+    ...(p.peace ? { peace: p.peace } : {}),
+    // Enhanced map type (R2): likewise only when not Klassisch
+    ...(p.mapType ? { mapType: p.mapType } : {}),
     sizeBits: SIZE_BITS[p.size] ?? 8,
     races: base.races.map(r => ({
       ...r,
@@ -70,7 +83,7 @@ export function applyFreePlay(base: Mission, p: FreePlayParams, seed: number): M
  * clients build the identical World whatever race they play.
  */
 export function mpMission(base: Mission, setup: GameSetup, seats: Seat[]): Mission {
-  const p: FreePlayParams = { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players: 0 };
+  const p: FreePlayParams = { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players: 0, peace: setup.peace ?? 0, mapType: setup.mapType ?? 0 };
   const fp = applyFreePlay(base, p, setup.seed ?? 1);
   const kind = (race: number) => seats.find(s => s.race === race)?.kind ?? 'empty';
   const humans = slotRaces(seats);

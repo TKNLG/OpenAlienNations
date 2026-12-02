@@ -433,7 +433,8 @@ export class Ai {
 
   /** relation state 0 none, 1 war, 2 ceasefire, 3 peace */
   relation(a: number, b: number): number { return this.w.diplomacy.relation(a, b); }
-  hostile(a: number, b: number): boolean { const r = this.relation(a, b); return r === 0 || r === 1; }
+  /** no contact or war, and never during the Enhanced peace time (one decision: `Diplomacy.hostile`) */
+  hostile(a: number, b: number): boolean { return this.w.diplomacy.hostile(a, b); }
 
   // ---------------------------------------------------------------- the think job (0x30, 1.2, 2.3, 2.4, 3.5)
 
@@ -559,7 +560,7 @@ export class Ai {
    * them differ by at most 64; the site's cell and every offset of the nation's circle list (the
    * outline of the town-hall radius) lie in no territory.
    */
-  private siteValid(race: number, x: number, y: number): boolean {
+  siteValid(race: number, x: number, y: number): boolean {
     const w = this.w;
     for (let dy = -6; dy <= 0; dy++) for (let dx = -6; dx <= 0; dx++) {
       const cx = this.mask(x + dx), cy = this.mask(y + dy);
@@ -693,7 +694,7 @@ export class Ai {
    * The founder's goal (1.12 step f, `0046ef70`): the 30-ring site search around the site
    * (world-populate.md 2.3) for a cell that is free land and 8..15 cells from it.
    */
-  private approachCell(x: number, y: number): [number, number] | null {
+  approachCell(x: number, y: number): [number, number] | null {
     return this.w.naval.siteSearch(x, y, 30, (px, py) => {
       const dist = this.dist(px, py, x, y);
       if (dist < 8 || dist > 15 || this.w.blocked[(py << this.w.bits) | px]) return false;
@@ -734,6 +735,8 @@ export class Ai {
    * round after rand() % 5 + 1 ticks once the walk is over (arrived, or no way to another sea).
    */
   private exploreShip(u: Entity): number {
+    // Enhanced Edition: warships patrol their own coast (enhanced-edition.md 2.11)
+    if (this.enhanced()) { const r = this.plus.shipPatrol(u); if (r !== undefined) return r; }
     const x = this.rand() % this.w.size, y = this.rand() % this.w.size;
     const c = this.w.naval.spiral(x, y, this.w.size >> 1, (px, py) => this.w.shipBlocked[(this.mask(py) << this.w.bits) | this.mask(px)] === 0);
     if (c) this.walk(u, c[0], c[1]);

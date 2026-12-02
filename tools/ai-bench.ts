@@ -12,12 +12,23 @@
 //     --edition classic|enhanced|both   (default both)
 //     --res 2 --dev 0 --stock 0 --size 1   free-play menu settings (front-end.md 6), menu defaults
 //     --quiet              only the final summary
+//     --peace 0            Enhanced worlds: peace time in ticks (enhanced-edition.md R1), e.g. the
+//                          whole run to measure the economy without wars; Classic ignores it
+// Economy columns (enhanced-edition.md 2.5..2.7): area = cells of the blocks the nation's towns
+// own (counted, not the AI's inflated block count), wh = completed warehouses, and the stall flags
+// split by cause: W wood at 0 for 5,000 ticks, B no new building for 20,000 ticks although the town
+// wanted one in the last 2,000 ticks (its build queue, or the Enhanced planner's wants, not empty),
+// counted as X instead of B (and not as a stall) once the map has no stone left (stones never come
+// back, units-and-jobs.md 7.5), and the trees and stones left on the map per report.
+// Military lines (enhanced-edition.md 2.9): defenders (defence group 52 and outpost garrisons),
+// armies launched (won / retreated), raids (raiders lost), fighters / other units lost, towns lost,
+// the tick a nation lost its last town, and relation changes per run.
 import { readFileSync } from 'node:fs';
 import { parseMdb, type Mission } from '../src/formats/mission.ts';
 import { parseOs } from '../src/formats/os.ts';
 import { parseIdb } from '../src/formats/idb.ts';
 import { CLASS_TILESET } from '../src/world/terrain.ts';
-import { World, type WorldSetup } from '../src/engine/world.ts';
+import { World, type WorldSetup, type Entity } from '../src/engine/world.ts';
 import { buildGeneratedWorld } from '../src/world/free-play.ts';
 import { applyFreePlay, spDefaults } from '../src/client/frontend/freeplay.ts';
 import { rulesOf, DATA } from '../test/helpers/mission.ts';
@@ -55,28 +66,43 @@ function world(seed: number, edition: string): World {
   const g = buildGeneratedWorld(m, { player: mode === 'idle' ? humanRace : 0, hallOf, pick });
   const setup = {
     races: m.races, costs: idb.map(l => l.map(i => i.cost)), prerequisites: idb.map(l => l.map(i => i.prerequisites)),
-    goals: m.goals, weapons: rules.weapons, orders: [], lists: g.result.lists, edition,
+    goals: m.goals, weapons: rules.weapons, orders: [], lists: g.result.lists, edition, peaceEnd: Number(arg('peace', '0')),
   } as WorldSetup;
   return new World(g.terrain, g.result.objects, rules.rules, setup);
 }
 
-interface Sample { towns: number; bld: number; sites: number; pop: number; area: number; outposts: number; units: number; fighters: number; research: number; money: number; stalls: number }
-interface Watch { lastBuild: number; woodZeroSince: number; stalled: boolean }
+interface Sample { towns: number; bld: number; sites: number; pop: number; area: number; outposts: number; units: number; fighters: number; research: number; money: number; stalls: number; def: number; mil: Mil; wh: number; wstall: number; bstall: number; xstall: number }
+/** military metrics per nation (enhanced-edition.md 2.9): armies and raids launched, units lost, towns lost, tick the nation died (-1 alive) */
+interface Mil { armies: number; raids: number; wins: number; retreats: number; raidLost: number; fLost: number; cLost: number; townsLost: number; dead: number; enh: number }
+const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost: 0, fLost: 0, cLost: 0, townsLost: 0, dead: -1, enh: 0 });
+interface Watch { lastBuild: number; woodZeroSince: number; stalled: boolean; wood: boolean; build: boolean; wantSeen: number; gone: boolean }
 
 function sample(w: World, race: number, watch: Map<number, Watch>): Sample {
   const eco = w.economy, p = eco.players[race];
-  const s: Sample = { towns: 0, bld: 0, sites: 0, pop: 0, area: 0, outposts: 0, units: 0, fighters: 0, research: 0, money: p?.money ?? 0, stalls: 0 };
+  const s: Sample = { towns: 0, bld: 0, sites: 0, pop: 0, area: 0, outposts: 0, units: 0, fighters: 0, research: 0, money: p?.money ?? 0, stalls: 0, def: 0, mil: { ...(mils.get(race) ?? newMil()) }, wh: 0, wstall: 0, bstall: 0, xstall: 0 };
   if (!p) return s;
   for (const t of eco.towns) {
     if (!t || t.race !== race || !t.alive) continue;
-    s.towns++; s.pop += t.population; s.area += w.territory.area(t.id);
-    if (watch.get(t.id)?.stalled) s.stalls++;
+    s.towns++; s.pop += t.population;
+    const wt = watch.get(t.id);
+    if (wt?.stalled) s.stalls++;
+    if (wt?.wood) s.wstall++;
+    if (wt?.build) s.bstall++;
+    if (wt?.gone) s.xstall++;
   }
+  // the cells of the blocks the nation's living towns own (the AI's own count is inflated, economy.md 11.5)
+  const own = new Set(eco.towns.filter(t => t && t.alive && t.race === race).map(t => t.id));
+  for (const o of w.territory.owner) if (own.has(o)) s.area += 4;
   for (const e of w.entities) {
     if (!e.alive || (e.oid >>> 16) !== race) continue;
     const ty = e.oid & 0xffff;
-    if (e.kind === KIND_BUILDING) { if (e.complete) { s.bld++; if (OUTPOST(ty)) s.outposts++; } else s.sites++; }
-    else if (e.kind === KIND_UNIT) { s.units++; if (SOLDIER(ty) || ty === HUNTER) s.fighters++; }
+    if (e.kind === KIND_BUILDING) { if (e.complete) { s.bld++; if (OUTPOST(ty)) s.outposts++; if (ty === 41) s.wh++; } else s.sites++; }
+    else if (e.kind === KIND_UNIT) {
+      s.units++;
+      if (SOLDIER(ty) || ty === HUNTER) s.fighters++;
+      // defenders: the defence group (52) outside and garrisons inside outposts
+      if ((SOLDIER(ty) || ty === HUNTER) && (e.group === 52 || (e.inside >= 0 && OUTPOST((w.get(e.inside)?.oid ?? 0) & 0xffff)))) s.def++;
+    }
   }
   for (let i = 0; i < p.costs.length; i++) if (eco.researched(p, i)) s.research++;
   return s;
@@ -84,7 +110,20 @@ function sample(w: World, race: number, watch: Map<number, Watch>): Sample {
 
 const WOOD = 1;
 /** stall flags per town (enhanced-edition.md 4): wood 0 for 5,000 ticks, or no new building for 20,000 ticks */
+/** trees and stones (with rubble) left on the map; recounted every 1,000 ticks */
+const nature = { tick: -1, trees: 0, stones: 0 };
+function natureLeft(w: World): typeof nature {
+  if (nature.tick >= 0 && w.tick - nature.tick < 1000 && w.tick >= nature.tick) return nature;
+  nature.tick = w.tick; nature.trees = 0; nature.stones = 0;
+  for (const e of w.entities) {
+    if (e.kind !== 2 || !e.alive) continue;
+    const cls = w.rules.get(e.oid)?.cls ?? -1;
+    if (cls === 8) nature.trees++; else if (cls === 13 || (e.oid & 0xffff) === 38) nature.stones++;
+  }
+  return nature;
+}
 function track(w: World, watch: Map<number, Watch>, seen: Set<number>): void {
+  const stoneGone = natureLeft(w).stones === 0;
   for (const e of w.entities) {
     if (e.kind !== KIND_BUILDING || seen.has(e.id)) continue;
     seen.add(e.id);
@@ -94,34 +133,119 @@ function track(w: World, watch: Map<number, Watch>, seen: Set<number>): void {
   for (const t of w.economy.towns) {
     if (!t || !t.alive || !w.economy.players[t.race]?.computer) continue;
     let wt = watch.get(t.id);
-    if (!wt) watch.set(t.id, wt = { lastBuild: w.tick, woodZeroSince: -1, stalled: false });
+    if (!wt) watch.set(t.id, wt = { lastBuild: w.tick, woodZeroSince: -1, stalled: false, wood: false, build: false, wantSeen: -1, gone: false });
+    if ((w.ai.towns[t.id]?.build.length ?? 0) > 0 || ((w.ai.plus.state.towns[t.id]?.plan as { wants?: number } | undefined)?.wants ?? 0) > 0) wt.wantSeen = w.tick;
     if (t.stock[WOOD] > 0) wt.woodZeroSince = -1; else if (wt.woodZeroSince < 0) wt.woodZeroSince = w.tick;
-    wt.stalled = (wt.woodZeroSince >= 0 && w.tick - wt.woodZeroSince >= 5000) || w.tick - wt.lastBuild >= 20000;
+    wt.wood = wt.woodZeroSince >= 0 && w.tick - wt.woodZeroSince >= 5000;
+    const idle = w.tick - wt.lastBuild >= 20000 && wt.wantSeen >= 0 && w.tick - wt.wantSeen <= 2000;
+    wt.build = idle && !stoneGone;
+    wt.gone = idle && stoneGone;
+    wt.stalled = wt.wood || wt.build;
   }
 }
 
-const fmt = (s: Sample) => `towns ${s.towns} bld ${String(s.bld).padStart(3)}${s.sites ? '+' + s.sites : ''} pop ${String(s.pop).padStart(3)} area ${String(s.area).padStart(5)} outp ${s.outposts} units ${String(s.units).padStart(3)} fight ${String(s.fighters).padStart(3)} res ${String(s.research).padStart(2)} money ${String(s.money).padStart(6)}${s.stalls ? ` STALLED ${s.stalls}` : ''}`;
+/** military tracking (every 50 ticks): unit deaths by nation, towns lost, armies and raids launched, relation changes */
+const mils = new Map<number, Mil>();
+/**
+ * relation changes: all (polled every 50 ticks), per 30,000-tick window; every change as it happens
+ * (`World.onRelation`) by cause: accepted offers, embassy contact or closure, impacts on a ceasefire or
+ * peace partner (war again); the shortest time between two changes of one pair
+ */
+interface MilWatch { units: Map<number, [number, boolean]>; towns: Set<number>; armyIds: Set<number>; rel: number[]; relChanges: number; windows: number[]; offers: number; hits: number; contact: number; last: number[]; gap: number }
+function newMilWatch(w: World): MilWatch {
+  mils.clear();
+  for (const p of w.economy.players) if (p) mils.set(p.race, newMil());
+  const mw: MilWatch = { units: new Map(), towns: new Set(), armyIds: new Set(), rel: [w.diplomacy.relation(0, 1), w.diplomacy.relation(0, 2), w.diplomacy.relation(1, 2)], relChanges: 0, windows: [], offers: 0, hits: 0, contact: 0, last: [-1, -1, -1], gap: Infinity };
+  // count what changes the relations (a measuring tool: the world's own methods wrapped)
+  const dip = w.diplomacy;
+  let cause = '';
+  const decide = dip.decide.bind(dip), act = dip.embassyActivated.bind(dip), deact = dip.embassyDeactivated.bind(dip);
+  dip.decide = (a: number, b: number, st: number) => { cause = 'offer'; try { return decide(a, b, st); } finally { cause = ''; } };
+  dip.embassyActivated = (b: Entity) => { cause = 'contact'; try { act(b); } finally { cause = ''; } };
+  dip.embassyDeactivated = (b: Entity) => { cause = 'contact'; try { deact(b); } finally { cause = ''; } };
+  const prev = w.onRelation;
+  w.onRelation = (a: number, b: number, state: number) => {
+    prev?.(a, b, state);
+    if (cause === 'offer') mw.offers++; else if (cause === 'contact') mw.contact++; else mw.hits++;
+    const k = a + b - 1;   // pairs 0-1, 0-2, 1-2
+    if (mw.last[k] >= 0) mw.gap = Math.min(mw.gap, w.tick - mw.last[k]);
+    mw.last[k] = w.tick;
+  };
+  return mw;
+}
+function trackMil(w: World, mw: MilWatch): void {
+  const seen = new Set<number>();
+  for (const e of w.entities) {
+    if (e.kind !== KIND_UNIT || !e.alive || e.owner < 0 || e.owner > 2) continue;
+    const ty = e.oid & 0xffff;
+    seen.add(e.id);
+    // units are retyped in place (training), so the kind seen last counts
+    mw.units.set(e.id, [e.owner, SOLDIER(ty) || ty === HUNTER]);
+  }
+  for (const [id, [race, fighter]] of mw.units) {
+    if (seen.has(id)) continue;
+    mw.units.delete(id);
+    const m = mils.get(race);
+    if (m) { if (fighter) m.fLost++; else m.cLost++; }
+  }
+  for (const t of w.economy.towns) {
+    if (!t) continue;
+    if (t.alive) mw.towns.add(t.id);
+    else if (mw.towns.delete(t.id)) { const m = mils.get(t.race); if (m) m.townsLost++; }
+  }
+  for (const p of w.economy.players) {
+    if (!p) continue;
+    const m = mils.get(p.race)!;
+    if (m.dead < 0 && w.tick > 1000 && !p.towns.some(id => w.economy.towns[id]?.alive)) m.dead = w.tick;
+    // armies and raids: the Enhanced military's counters (ai-plus/military.ts `st`), else the Classic army job ids
+    const ms = w.ai.plus.state.nations[p.race]?.mil as { st?: number[]; job?: number } | undefined;
+    const st = ms?.job ? ms.st : undefined;
+    if (st) { m.enh = 1; m.armies = st[0] ?? 0; m.raids = st[1] ?? 0; m.wins = st[2] ?? 0; m.retreats = st[3] ?? 0; m.raidLost = st[4] ?? 0; }
+    else { const a = w.ai.players[p.race]?.army ?? 0; if (a && !mw.armyIds.has(a)) { mw.armyIds.add(a); m.armies++; } }
+  }
+  const rel = [w.diplomacy.relation(0, 1), w.diplomacy.relation(0, 2), w.diplomacy.relation(1, 2)];
+  for (let k = 0; k < 3; k++) if (rel[k] !== mw.rel[k]) {
+    mw.relChanges++; mw.rel[k] = rel[k];
+    const win = Math.trunc((w.tick - 1) / 30000);
+    while (mw.windows.length <= win) mw.windows.push(0);
+    mw.windows[win]++;
+  }
+}
+
+const fmtMil = (s: Sample) => `def ${String(s.def).padStart(3)} armies ${s.mil.armies} ${s.mil.enh ? `(won ${s.mil.wins}, back ${s.mil.retreats}) raids ${s.mil.raids} (lost ${s.mil.raidLost})` : '(Classic: won/back n/a)'} lost ${s.mil.fLost}f/${s.mil.cLost}c towns lost ${s.mil.townsLost}${s.mil.dead >= 0 ? ` DEAD@${s.mil.dead}` : ''}`;
+
+const fmt = (s: Sample) => `towns ${s.towns} bld ${String(s.bld).padStart(3)}${s.sites ? '+' + s.sites : ''} pop ${String(s.pop).padStart(3)} area ${String(s.area).padStart(5)} outp ${s.outposts} units ${String(s.units).padStart(3)} fight ${String(s.fighters).padStart(3)} res ${String(s.research).padStart(2)} money ${String(s.money).padStart(6)} wh ${s.wh}${s.stalls ? ` STALLED ${s.stalls} (W${s.wstall} B${s.bstall})` : ''}${s.xstall ? ` X${s.xstall}` : ''}`;
 
 const finals = new Map<string, Sample[]>();   // edition -> final samples of every computer nation
+const relChanges = new Map<string, number>();  // edition -> relation changes summed over the runs
+const dipWatch = new Map<string, { offers: number; hits: number; contact: number; gap: number; windows: number[] }>();
 for (const edition of editions) {
   for (const seed of seeds) {
     const w = world(seed, edition);
     const watch = new Map<number, Watch>(), seen = new Set<number>(w.entities.filter(e => e.kind === KIND_BUILDING).map(e => e.id));
     const comp = w.economy.players.filter(p => p && p.computer).map(p => p!.race);
+    const mw = newMilWatch(w);
     if (!quiet) console.log(`\n== ${edition}, seed ${seed}, ${mode}${mode === 'idle' ? ` (human ${NAMES[humanRace]})` : ''}, profiles ${JSON.stringify(w.ai.players.map(p => p ? p.profile : null))}`);
     const t0 = Date.now();
     for (let i = 1; i <= TICKS; i++) {
       w.step();
-      if (i % 50 === 0) track(w, watch, seen);
+      if (i % 50 === 0) { track(w, watch, seen); trackMil(w, mw); }
       if (!quiet && i % EVERY === 0) {
-        for (const race of comp) console.log(`t${String(w.tick).padStart(6)} ${NAMES[race].padEnd(8)} ${fmt(sample(w, race, watch))}`);
+        for (const race of comp) { const sm = sample(w, race, watch); console.log(`t${String(w.tick).padStart(6)} ${NAMES[race].padEnd(8)} ${fmt(sm)}\n        ${''.padEnd(8)} ${fmtMil(sm)}`); }
         const rel = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => `${a}-${b}:${w.diplomacy.relation(a, b)}`).join(' ');
-        console.log(`        relations ${rel}`);
+        const nl = natureLeft(w);
+        console.log(`        relations ${rel} (changes so far ${mw.relChanges}: offers ${mw.offers}, contact/closure ${mw.contact}, impacts ${mw.hits}, shortest gap ${mw.gap}); trees ${nl.trees} stones ${nl.stones} left`);
       }
     }
     const list = finals.get(edition) ?? [];
     for (const race of comp) list.push(sample(w, race, watch));
     finals.set(edition, list);
+    relChanges.set(edition, (relChanges.get(edition) ?? 0) + mw.relChanges);
+    const dw = dipWatch.get(edition) ?? { offers: 0, hits: 0, contact: 0, gap: Infinity, windows: [] as number[] };
+    dw.offers += mw.offers; dw.hits += mw.hits; dw.contact += mw.contact; dw.gap = Math.min(dw.gap, mw.gap);
+    mw.windows.forEach((c, k) => { while (dw.windows.length <= k) dw.windows.push(0); dw.windows[k] += c; });
+    dipWatch.set(edition, dw);
+    if (!quiet) console.log(`        relation changes per 30,000 ticks ${mw.windows.join(' / ')}`);
     if (!quiet) console.log(`   (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   }
 }
@@ -129,7 +253,13 @@ for (const edition of editions) {
 console.log(`\nsummary after ${TICKS} ticks, mean per computer nation over ${seeds.length} seed(s), mode ${mode}:`);
 for (const [edition, list] of finals) {
   const n = list.length || 1;
-  const mean = (k: keyof Sample) => (list.reduce((a, s) => a + s[k], 0) / n).toFixed(1);
+  const mean = (k: Exclude<keyof Sample, 'mil'>) => (list.reduce((a, s) => a + s[k], 0) / n).toFixed(1);
   const stalled = list.filter(s => s.stalls > 0).length;
-  console.log(`  ${edition.padEnd(9)} towns ${mean('towns')} bld ${mean('bld')} pop ${mean('pop')} area ${mean('area')} outposts ${mean('outposts')} fighters ${mean('fighters')} research ${mean('research')}; nations with a stalled town ${stalled}/${list.length}; dead nations ${list.filter(s => s.towns === 0).length}`);
+  console.log(`  ${edition.padEnd(9)} towns ${mean('towns')} bld ${mean('bld')} pop ${mean('pop')} area ${mean('area')} outposts ${mean('outposts')} wh ${mean('wh')} fighters ${mean('fighters')} research ${mean('research')} money ${mean('money')}; nations with a stalled town ${stalled}/${list.length} (wood ${list.filter(s => s.wstall > 0).length}, no building ${list.filter(s => s.bstall > 0).length}; idle with the stone gone ${list.filter(s => s.xstall > 0).length}); dead nations ${list.filter(s => s.towns === 0).length}`);
+  const mm = (k: keyof Mil) => (list.reduce((a, s) => a + (s.mil[k] as number), 0) / n).toFixed(1);
+  const deaths = list.map(s => s.mil.dead).filter(d => d >= 0).sort((a, b) => a - b);
+  const enh = list.some(s => s.mil.enh);
+  console.log(`  ${''.padEnd(9)} military: defenders ${mean('def')} armies ${mm('armies')} ${enh ? `(won ${mm('wins')}, retreated ${mm('retreats')}) raids ${mm('raids')} (raiders lost ${mm('raidLost')})` : '(won, retreated, raids: n/a in Classic)'} fighters lost ${mm('fLost')} others lost ${mm('cLost')} towns lost ${mm('townsLost')}; nations without defenders ${list.filter(s => s.towns > 0 && s.def === 0).length}; deaths at ${deaths.length ? deaths.join(', ') : '-'}; relation changes per run ${((relChanges.get(edition) ?? 0) / seeds.length).toFixed(1)}`);
+  const dw = dipWatch.get(edition);
+  if (dw) console.log(`  ${''.padEnd(9)} diplomacy per run: accepted offers ${(dw.offers / seeds.length).toFixed(1)}, contact or closure ${(dw.contact / seeds.length).toFixed(1)}, war again by impacts ${(dw.hits / seeds.length).toFixed(1)}, shortest gap between two changes of a pair ${dw.gap}, relation changes per 30,000-tick window ${dw.windows.map(c => (c / seeds.length).toFixed(1)).join(' / ')}`);
 }

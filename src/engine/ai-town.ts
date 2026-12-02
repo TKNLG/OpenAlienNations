@@ -49,14 +49,14 @@ export function newTownState(town: number, width = TYPES): AiTown {
 }
 
 /** build priorities (table `004afee8`, 1.5) */
-const BUILD_PRIO: Record<number, number> = {
+export const BUILD_PRIO: Record<number, number> = {
   55: 2, 46: 4, 37: 5, 38: 5, 41: 7, 54: 7, 61: 7, 39: 8, 45: 9, 50: 11, 48: 12, 52: 12, 53: 12,
   43: 13, 49: 13, 56: 13, 42: 14, 44: 14, 57: 14, 60: 14, 47: 15, 51: 16, 58: 16, 59: 16,
   // add-on (table 0x4BD078, docs/game/addon.md 8.1)
   62: 8, 63: 4,
 };
 /** unit priorities (1.6) */
-function unitPrio(t: number): number {
+export function unitPrio(t: number): number {
   switch (t) {
     case 9: return 1;
     case 11: return 2;
@@ -73,9 +73,9 @@ function unitPrio(t: number): number {
   }
 }
 /** essential workers per race (1.6 step 1) */
-const ESSENTIAL = [[U.Woodcutter, U.Stonemason, U.Builder], [U.Stonemason, U.Woodcutter, U.Builder], [U.Builder, U.Stonemason, U.Woodcutter]];
+export const ESSENTIAL = [[U.Woodcutter, U.Stonemason, U.Builder], [U.Stonemason, U.Woodcutter, U.Builder], [U.Builder, U.Stonemason, U.Woodcutter]];
 /** gang factors wood / stone per race (1.8) */
-const GANG_FACTOR = [[4, 2], [2, 4], [3, 3]];
+export const GANG_FACTOR = [[4, 2], [2, 4], [3, 3]];
 const WOOD = 1, STONE = 2, IRON = 3, FOOD = 4;
 /** nature classes (odb.md 4) */
 const NC = { Animal: 7, Tree: 8, Bush: 9, Stone: 13 } as const;
@@ -83,7 +83,7 @@ const NC = { Animal: 7, Tree: 8, Bush: 9, Stone: 13 } as const;
 // ---------------------------------------------------------------- census
 
 /** one pass over the town's objects */
-interface Census {
+export interface Census {
   /** buildings of each type: all (incl. sites), complete, active */
   all: number[]; done: number[]; active: number[];
   /** units of each type */
@@ -97,7 +97,7 @@ interface Census {
   gang: number;
 }
 
-function census(ai: Ai, t: Town): Census {
+export function census(ai: Ai, t: Town): Census {
   const W = ai.w.typeWidth;
   const z = () => new Array<number>(W).fill(0);
   const c: Census = { all: z(), done: z(), active: z(), units: z(), opBld: z(), sites: 0, completed: 0, porters: 0, freePorters: 0, freeBuilders: 0, gang: 0 };
@@ -120,10 +120,10 @@ function census(ai: Ai, t: Town): Census {
   return c;
 }
 
-const pending = (t: Town, type: number) => t.pending[type] ?? 0;
+export const pending = (t: Town, type: number) => t.pending[type] ?? 0;
 
 /** the town's jobs only run while it lives and its town hall is active (0045ff30) */
-function aliveTown(ai: Ai, job: Job, slot: 'planner' | 'economy' | 'military'): { t: Town; s: AiTown } | null {
+export function aliveTown(ai: Ai, job: Job, slot: 'planner' | 'economy' | 'military'): { t: Town; s: AiTown } | null {
   const t = ai.w.economy.town(job.owner);
   const s = ai.town(job.owner);
   if (!s || s[slot] !== job.id) return null;
@@ -149,8 +149,23 @@ export function runPlanner(ai: Ai, job: Job): number {
 
 /** building targets (1.4, `0046b490`) */
 function buildTargets(ai: Ai, t: Town, s: AiTown, c: Census): void {
+  const tg = classicTargets(ai, t, s, c);
+  if (!tg) return;
+  for (const ty of buildingTypes(ai, t.race)) {
+    const target = tg[ty] + s.C[ty];
+    if (c.all[ty] < target && c.all[ty] === c.done[ty]) queueBuild(ai, t, s, c, ty);
+  }
+}
+
+/**
+ * The target table of 1.4 (`0046b490`) without the queueing: null while the town has more sites
+ * than twice its builders (nothing is planned), else the target per building type. Draws the
+ * urgent-need rand() as the original does (before the queueing's draws). The Enhanced planner
+ * starts from these targets too.
+ */
+export function classicTargets(ai: Ai, t: Town, s: AiTown, c: Census): number[] | null {
   const builders = c.units[U.Builder] + pending(t, U.Builder);
-  if (c.sites > 2 * builders) return;
+  if (c.sites > 2 * builders) return null;
   const w = ai.w, eco = w.economy, p = eco.players[t.race]!;
   const P = Math.max(1, t.population);
   const W = ai.w.typeWidth;
@@ -206,10 +221,7 @@ function buildTargets(ai: Ai, t: Town, s: AiTown, c: Census): void {
       if (roll === 0 && need < W && c.all[need] === c.active[need]) tg[need] = c.all[need] + 1;
     }
   }
-  for (const ty of buildingTypes(ai, t.race)) {
-    const target = tg[ty] + s.C[ty];
-    if (c.all[ty] < target && c.all[ty] === c.done[ty]) queueBuild(ai, t, s, c, ty);
-  }
+  return tg;
 }
 
 /**
@@ -240,7 +252,7 @@ function urgentNeed(ai: Ai, t: Town): number {
  * in a building (town hall, criminal) are in the original's lists too, but their targets and
  * wants are never above their counts, so they are left out here.
  */
-function buildingTypes(ai: Ai, race: number): number[] {
+export function buildingTypes(ai: Ai, race: number): number[] {
   return [...ai.w.rules.values()].filter(r => r.group === race && r.kind === KIND_BUILDING && r.madeAt >= 37 && r.type < ai.w.typeWidth)
     .map(r => r.type);
 }
@@ -471,7 +483,7 @@ export function porterGang(ai: Ai, t: Town): void {
  * group (or changed town or type) leave; living group members missing from the list (saves
  * from before version 20, units grouped elsewhere) are appended in town-list order.
  */
-function syncList(ai: Ai, t: Town, ids: number[], type: number, group: number): void {
+export function syncList(ai: Ai, t: Town, ids: number[], type: number, group: number): void {
   const w = ai.w;
   const member = (e: Entity) => e.kind === KIND_UNIT && e.town === t.id && (e.oid & 0xffff) === type && (e.oid >>> 16) === t.race &&
     e.alive && e.group === group;
@@ -483,7 +495,7 @@ function syncList(ai: Ai, t: Town, ids: number[], type: number, group: number): 
 }
 
 /** training execution (1.7, `0046c670`): at most one order per run */
-function trainOne(ai: Ai, t: Town, s: AiTown, c: Census): void {
+export function trainOne(ai: Ai, t: Town, s: AiTown, c: Census): void {
   const w = ai.w;
   // the gate: a free group-0 porter (the trainee) and a non-empty porter gang
   if (c.freePorters < 1 || c.gang < 1) {
@@ -525,7 +537,7 @@ function flushSchools(ai: Ai, t: Town): void {
  * walk over the town's list); a type whose build count stays above 0 is put at the front of the
  * training queue (priority 0) unless queued, and the training needs end there for this phase.
  */
-function navalNeeds(ai: Ai, t: Town, s: AiTown, pl: Planner): boolean {
+export function navalNeeds(ai: Ai, t: Town, s: AiTown, pl: Planner): boolean {
   const w = ai.w;
   let naval = false;
   for (const ty of [ShipType.Light, ShipType.Heavy, ShipType.Transport]) {
@@ -560,7 +572,7 @@ export function runEconomy(ai: Ai, job: Job): number {
 }
 
 /** the gang list of a unit type (1.8): member ids in join order, dead members included */
-function gangIds(ai: Ai, t: Town, s: AiTown, type: number): number[] {
+export function gangIds(ai: Ai, t: Town, s: AiTown, type: number): number[] {
   s.gangs ??= {};
   const ids = (s.gangs[type] ??= []);
   syncList(ai, t, ids, type, Grp.Economy);
@@ -568,7 +580,7 @@ function gangIds(ai: Ai, t: Town, s: AiTown, type: number): number[] {
 }
 
 /** the living members of a gang, in join order */
-function gangOf(ai: Ai, t: Town, s: AiTown, type: number): Entity[] {
+export function gangOf(ai: Ai, t: Town, s: AiTown, type: number): Entity[] {
   const out: Entity[] = [];
   for (const id of gangIds(ai, t, s, type)) { const e = ai.w.get(id); if (e && e.alive) out.push(e); }
   return out;
@@ -580,7 +592,7 @@ function gangOf(ai: Ai, t: Town, s: AiTown, type: number): Entity[] {
  * that joined first) leaves: group 0 and, if the town has a school, a go-into job to the first
  * school of the town's list, first run after 5 ticks (1.8). Returns the list.
  */
-function resize(ai: Ai, t: Town, s: AiTown, type: number, n: number): number[] {
+export function resize(ai: Ai, t: Town, s: AiTown, type: number, n: number): number[] {
   const g = gangIds(ai, t, s, type);
   if (g.length < n) {
     for (const e of ai.w.entities) {
@@ -733,7 +745,7 @@ function gather(ai: Ai, t: Town, s: AiTown): void {
 }
 
 /** motivation 0; research from the money left after overheads and a reserve (1.9, `0046e180`) */
-function sliders(ai: Ai, t: Town): void {
+export function sliders(ai: Ai, t: Town): void {
   const p = ai.w.economy.players[t.race]!;
   t.motivationPct = 0;
   const I = t.income;
@@ -745,7 +757,7 @@ function sliders(ai: Ai, t: Town): void {
 }
 
 /** market settings and merchants (phase 2, 4.6, `0046dd50`) */
-function markets(ai: Ai, t: Town, s: AiTown): void {
+export function markets(ai: Ai, t: Town, s: AiTown): void {
   marketPass(ai, t, s, 48, U.Merchant);
   // add-on: a second pass for harbours and transport ships (addon.md 8.6)
   if (ai.w.addon) marketPass(ai, t, s, HARBOUR, ShipType.Transport);
@@ -848,13 +860,13 @@ function defenceTargets(ai: Ai, t: Town, s: AiTown, c: Census): void {
  * The target class of a unit's running attack job (its top-level job is an attack, 0x08), also of
  * a dead target or one that has left the world (its class is kept); undefined without one
  */
-function attackClass(ai: Ai, u: Entity): number | undefined {
+export function attackClass(ai: Ai, u: Entity): number | undefined {
   const j = u.job ? ai.w.sched.get(u.job) : undefined;
   return j && !j.cancelled && j.kind === 0x08 ? ai.w.combat.attackTier(j) ?? 2 : undefined;
 }
 
 /** the target of a unit's running attack job */
-function attackTarget(ai: Ai, u: Entity): Entity | undefined {
+export function attackTarget(ai: Ai, u: Entity): Entity | undefined {
   const j = u.job ? ai.w.sched.get(u.job) : undefined;
   return j && !j.cancelled && j.kind === 0x08 ? ai.w.get(j.data[0]) : undefined;
 }

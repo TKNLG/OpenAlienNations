@@ -45,6 +45,12 @@ export interface GameSetup {
   /** the host's edition (docs/roadmap.md "Enhanced Edition"); every peer builds its world with
    *  it. Absent = classic; the server fills it in when a session is created */
   edition?: Edition;
+  /** Enhanced Edition: the peace time in minutes (docs/game/enhanced-edition.md R1); absent or
+   *  0 = none. Every peer builds the same end tick from it (World.peaceEnd) */
+  peace?: number;
+  /** Enhanced Edition: the map type ("Kartentyp", docs/game/enhanced-edition.md R2); absent or 0 =
+   *  Klassisch. Every peer builds the same terrain from it (world/free-play.ts) */
+  mapType?: number;
 }
 
 /** who plays a race in a started game. Humans carry their lockstep slot; computer players run

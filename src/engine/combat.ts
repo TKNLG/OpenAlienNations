@@ -124,6 +124,9 @@ export class Combat {
     if (ut === U.Priest && this.w.isShip(t)) return false;
     if (ur !== tr) {
       if (ut === U.Priest) return ally && t.kind === Kind.Unit && t.hp < (this.rule(t)?.hp ?? 0) && this.relation(ur, tr) === 3;
+      // Enhanced peace time (enhanced-edition.md R1): no armed unit acts on another nation, so no
+      // order, help rule, guard, army or defence response can start an attack on one
+      if (this.w.diplomacy.truce(ur, tr)) return false;
       if (ut === U.Saboteur) return t.kind === Kind.Building;
       if (ut === T.Criminal) return false;
       return true;
@@ -566,8 +569,9 @@ export class Combat {
     // advisor (5 step 5, side-panel.md 1.1.3): every impact on a building that was alive, whatever
     // the damage; #20 and #22 each at most once per 2 D = 120 s
     if (t.kind === Kind.Building) this.w.notify(this.race(t), this.type(t) === T.TownHall ? M.HallAttacked : M.TownAttacked, true, ADVISOR_REPEAT_MS);
-    // diplomacy (5.1 step 6, 11): hitting a race at ceasefire or peace means war
-    if (t.kind !== Kind.Nature) {
+    // diplomacy (5.1 step 6, 11): hitting a race at ceasefire or peace means war; not while the
+    // Enhanced peace time lasts (enhanced-edition.md R1)
+    if (t.kind !== Kind.Nature && !this.w.diplomacy.truce(this.race(t), aRace)) {
       const st = this.relation(this.race(t), aRace);
       if (st === 2 || st === 3) this.setRelation(this.race(t), aRace, 1);
     }
@@ -838,7 +842,7 @@ export class Combat {
       const tt = this.type(t);
       if (t.kind === Kind.Unit && (tt === U.Merchant || tt === U.Diplomat)) continue;
       const tr = this.race(t);
-      if (raceFilter === -1) { const st = this.relation(cRace, tr); if (st !== 0 && st !== 1) continue; }
+      if (raceFilter === -1) { if (!this.w.diplomacy.hostile(cRace, tr, this.relation(cRace, tr))) continue; }
       else if (tr !== raceFilter) continue;
       const tier = this.tier(t);
       if (tier > tierCap) continue;
@@ -892,8 +896,8 @@ export class Combat {
       const sr = this.race(s);
       for (let k = 0; k < cands.length; k++) {
         const c = cands[k];
-        const st = this.relation(sr, this.race(c));
-        if ((st !== 0 && st !== 1) || (c.kind === Kind.Unit && this.type(c) === U.Diplomat)) { cands.splice(k--, 1); continue; }
+        const cr = this.race(c);
+        if (!this.w.diplomacy.hostile(sr, cr, this.relation(sr, cr)) || (c.kind === Kind.Unit && this.type(c) === U.Diplomat)) { cands.splice(k--, 1); continue; }
         if (!this.inRange(x, y, c, wpn, b)) continue;
         s.job = this.w.sched.create(CJ.GarrisonFire, s.id, 1, [c.id, b.id, Combat.garrisonBonus(wpn.range), 0]).id;
         break;

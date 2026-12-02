@@ -14,6 +14,7 @@
 // `digest`). Randomness only through `ai.rand()`.
 
 import type { Job } from '../scheduler.ts';
+import type { Entity } from '../world.ts';
 import type { Ai, AiPlayer } from '../ai.ts';
 import { AiJob } from '../ai-defs.ts';
 import * as eco from './economy.ts';
@@ -86,6 +87,9 @@ export class AiPlus {
   diplomacyThink(ps: AiPlayer): boolean { return dip.diplomacyThink(this, ps); }
   militaryThink(ps: AiPlayer): boolean { return mil.militaryThink(this, ps); }
   expansionThink(ps: AiPlayer): boolean { return exp.expansionThink(this, ps); }
+
+  /** the patrol of a computer warship (explore job 0x28): its delay, or undefined for the Classic random cell (2.11) */
+  shipPatrol(u: Entity): number | undefined { return mil.shipPatrol(this, u); }
 
   /** a Classic hook point the enhanced research order replaces (laboratory activation, 1.11 / 2.8) */
   labActive(ps: AiPlayer, townId: number): boolean { return exp.labActive(this, ps, townId); }

@@ -79,6 +79,19 @@ const TEXTS: Record<string, [string, string]> = {
   'Berater-Warteschlange:': ['Mentor queue:', 'File du mentor :'],
   'Glattes Gelände:': ['Smooth terrain:', 'Terrain lissé :'],
 
+  // Enhanced Edition peace time (docs/game/enhanced-edition.md R1): world parameters (frontend/app.ts),
+  // the panel's remaining time (hud.ts) and the end message (overlay.ts)
+  'Friedenszeit:': ['Peace time:', 'Trêve :'],
+  // world parameters, Enhanced Edition map types (frontend/app.ts, enhanced-edition.md R2)
+  'Kartentyp:': ['Map type:', 'Type de carte :'],
+  'Seen': ['Lakes', 'Lacs'],
+  'Binnenmeer': ['Inland sea', 'Mer intérieure'],
+  'Küsten': ['Coasts', 'Côtes'],
+  'Aus': ['Off', 'Aucune'],
+  '{0} min': ['{0} min', '{0} min'],
+  'Friedenszeit: {0}': ['Peace time: {0}', 'Trêve : {0}'],
+  'Die Friedenszeit ist vorbei': ['The peace time is over', 'La trêve est terminée'],
+
   // load / save lists (frontend/app.ts)
   'Spielstand exportieren': ['Export save game', 'Exporter une partie'],
   'Importieren': ['Import', 'Importer'],

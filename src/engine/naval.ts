@@ -827,7 +827,10 @@ export class Naval {
   request(race: number, units: number, goods: number, px: number, py: number, dx: number, dy: number, flags = 0): number {
     const pl = this.planners[race];
     if (!pl || (units <= 0 && goods <= 0)) return 0;
-    if ((flags & 1) && pl.requests.length > 50) return 0;
+    // Enhanced Edition (enhanced-edition.md 2.11): only open requests count, and served ones are
+    // dropped by the planner run, so the cap never blocks armies for good
+    const held = this.w.edition === 'enhanced' ? pl.requests.filter(r => r.state < 3).length : pl.requests.length;
+    if ((flags & 1) && held > 50) return 0;
     const r: PlannerRequest = { id: pl.nextReq++, state: 2, px: this.m(px), py: this.m(py), dx: this.m(dx), dy: this.m(dy), waiting: [], goods };
     pl.requests.push(r);
     let n = units, g = goods;
@@ -849,6 +852,16 @@ export class Naval {
     if (!r.waiting.includes(u.id)) r.waiting.push(u.id);
     // set directly, like the original (no eject, +0x78 kept)
     this.setJob(u, NJ.Wait, 5, []);
+  }
+
+  /**
+   * Enhanced Edition (enhanced-edition.md 2.11): a unit no longer waits for a ship (its army
+   * ended): it leaves the waiting lists of the nation's open requests, so no ship fetches it later.
+   */
+  dropWaiting(race: number, u: Entity): void {
+    const pl = this.planners[race];
+    if (!pl) return;
+    for (const r of pl.requests) if (r.state < 3) { const k = r.waiting.indexOf(u.id); if (k >= 0) r.waiting.splice(k, 1); }
   }
 
   /** the request still runs (not served or cancelled) */
@@ -946,7 +959,15 @@ export class Naval {
     }
     if (unserved > 3) { pl.build[ShipType.Transport] = unserved >> 1; pl.claim[ShipType.Transport] = unserved - (unserved >> 1); }
     else if (pl.ships.length < unserved) pl.claim[ShipType.Transport] = 1;
-    // served requests stay (8.4): they count for the 50-request refusal; only a cancel removes one
+    // served requests stay (8.4): they count for the 50-request refusal; only a cancel removes one.
+    // Enhanced Edition (enhanced-edition.md 2.11): a served request no ship works for any more is
+    // dropped, and so is an open one whose waiting units all left (an ended army) with no goods
+    // and no ship on the way
+    if (this.w.edition === 'enhanced') {
+      const used = new Set<number>();
+      for (const s of pl.ships) if (s.state >= 2 && s.state <= 4) used.add(s.req);
+      pl.requests = pl.requests.filter(r => used.has(r.id) || (r.state < 3 && (r.waiting.length > 0 || r.goods > 0)));
+    }
     return 10;
   }
 

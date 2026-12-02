@@ -19,7 +19,9 @@ addition, `ui/front-end.md` 3.14):
 - **Enhanced Edition** ("Erweiterte Edition", "Édition améliorée"): a fixed and rebalanced
   edition. Its rule changes and its smarter computer player are designed in
   `game/enhanced-edition.md`; until they are built it plays like Classic apart from the comfort
-  options below.
+  options below. Built so far (December 2026): peace time (R1, snapshot version 28), 4 food per
+  crop (R3), selections of up to 100 units with a scrolled group page (R4), map types Seen /
+  Binnenmeer / Küsten for free play and multiplayer, with ships on a Gold install (R2).
 
 The names live in one place (`editionName` in `src/client/edition.ts`, texts in `i18n.ts`). The
 HD UI pack is available in both editions (graphics settings, unchanged).

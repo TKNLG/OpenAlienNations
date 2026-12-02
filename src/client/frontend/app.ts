@@ -15,7 +15,8 @@ import type { MenuAssets } from './assets.ts';
 import { FrontEnd, type Screen } from './layer.ts';
 import { C, Figure, Image, Label, ListBox, R, ScrollRing, Slider, TextButton, TextEdit, type Align, type Rect, type Widget } from './widgets.ts';
 import { loadSettings, saveSettings, getUiScale, setUiScale, UI_SCALES, getProgress, recordWin, type Settings } from './settings.ts';
-import { applyFreePlay, randomSeed, spDefaults, FREEPLAY_CAMPAIGN, type FreePlayParams } from './freeplay.ts';
+import { applyFreePlay, randomSeed, spDefaults, FREEPLAY_CAMPAIGN, PEACE_MINUTES, type FreePlayParams } from './freeplay.ts';
+import { mapTypeOf, MAP_TYPE_COUNT } from '../../world/map-types.ts';
 import { Multiplayer } from './multiplayer.ts';
 import { setHdMode } from '../ui-assets.ts';
 import { t, type TextError } from '../i18n.ts';
@@ -55,6 +56,10 @@ type From = 'main' | 'game';
 const RACE_CAMPAIGN = ['amazons', 'pimmons', 'sajiki'];
 const RACE_CAMPAIGN_AO = ['amazons-ao', 'pimmons-ao', 'sajiki-ao'];
 const isAo = (c: Campaign) => c.id.endsWith('-ao');
+/** a peace-time setting as the world parameters show it (enhanced-edition.md R1): "Aus", "5 min" */
+export const peaceText = (minutes: number) => (minutes > 0 ? t('{0} min', minutes) : t('Aus'));
+/** the Enhanced Edition's map type names ("Kartentyp", enhanced-edition.md R2) */
+export const mapTypeName = (type: number) => [t('Klassisch'), t('Seen'), t('Binnenmeer'), t('Küsten')][mapTypeOf(type)];
 
 export class FrontEndApp {
   readonly fe: FrontEnd;
@@ -307,20 +312,48 @@ export class FrontEndApp {
     const vals = [[294, 295, 296], [297, 295, 298], [299, 295, 300], [299, 295, 300]];
     const keys = ['size', 'resources', 'development', 'stock'] as const;
     const again = () => this.worldParams(mode, p, mpBack);
-    const rows: Widget[] = [];
+    /** one row: label (its rect's right edge), value text, click */
+    type Row = { label: string; right: number; value: string; click: () => void };
+    const list: Row[] = [];
+    // size Klein is not offered for island free play (addon.md 11.4); an Enhanced map type with the
+    // add-on rules uses the base populator, which works on Klein maps (enhanced-edition.md R2)
+    const noKlein = () => !!p.addon && !(edition() === 'enhanced' && p.mapType);
     if (this.addon) {
       // "Addon:" row (addon.md 11.4): island free play; size Klein is not offered with it
-      rows.push(this.label(R(230, 290, 470, 320), this.s(325)));
-      rows.push(this.value(R(490, 290, 570, 320), this.s(p.addon ? 204 : 205), () => { p.addon = !p.addon; if (p.addon && p.size === 0) p.size = 1; again(); }));
+      list.push({ label: this.s(325), right: 470, value: this.s(p.addon ? 204 : 205), click: () => { p.addon = !p.addon; if (noKlein() && p.size === 0) p.size = 1; again(); } });
     }
     keys.forEach((k, i) => {
-      const y = 320 + i * 30;
-      rows.push(this.label(R(230, y, i < 2 ? 539 : 470, y + 30), this.s(301 + i)));
-      rows.push(this.value(R(490, y, 570, y + 30), this.s(vals[i][p[k]]), () => {
+      list.push({ label: this.s(301 + i), right: i < 2 ? 539 : 470, value: this.s(vals[i][p[k]]), click: () => {
         p[k] = (p[k] + 1) % 3;
-        if (k === 'size' && p.addon && p.size === 0) p.size = 1;
+        if (k === 'size' && noKlein() && p.size === 0) p.size = 1;
         again();
-      }));
+      } });
+    });
+    if (edition() === 'enhanced') {
+      // "Friedenszeit" (our addition, Enhanced Edition only, enhanced-edition.md R1): Aus, 5, 15,
+      // 30, 60 minutes, one click to the next
+      const k = Math.max(0, PEACE_MINUTES.indexOf(p.peace ?? 0));
+      list.push({ label: t('Friedenszeit:'), right: 470, value: peaceText(PEACE_MINUTES[k]), click: () => { p.peace = PEACE_MINUTES[(k + 1) % PEACE_MINUTES.length]; again(); } });
+      // "Kartentyp" (our addition, Enhanced Edition only, enhanced-edition.md R2): Klassisch, Seen,
+      // Binnenmeer, Küsten; with "Addon: Ja" the seas carry ships (Klassisch: the island generator)
+      const mt = mapTypeOf(p.mapType);
+      list.push({ label: t('Kartentyp:'), right: 470, value: mapTypeName(mt), click: () => {
+        p.mapType = (mt + 1) % MAP_TYPE_COUNT;
+        if (noKlein() && p.size === 0) p.size = 1;
+        again();
+      } });
+    }
+    // the original's rows: Addon at 290, the four at 320 + 30 i; rows we add follow below them;
+    // when that would reach the buttons (470), every row from 290 on shares the space evenly,
+    // leaving a small gap above the buttons
+    const first = this.addon ? 290 : 320, fits = first + 30 * list.length <= 470;
+    const step = fits ? 30 : Math.floor((465 - 290) / list.length);
+    const top = fits ? first : 290;
+    const rows: Widget[] = [];
+    list.forEach((r, i) => {
+      const y = top + i * step;
+      rows.push(this.label(R(230, y, r.right, y + step), r.label));
+      rows.push(this.value(R(490, y, 570, y + step), r.value, r.click));
     });
     const back = mode === 'sp' ? () => this.singlePlayer() : () => mpBack?.();
     const buttons = mode === 'sp'

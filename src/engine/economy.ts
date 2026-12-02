@@ -14,6 +14,13 @@ import { goalCell } from '../formats/mission.ts';
 
 const f32 = Math.fround;
 
+/** food per converted crop (7 "Crop conversion"): 2 in the original (handbook p. 29) */
+export const CROP_FOOD_CLASSIC = 2;
+/** food per converted crop in the Enhanced Edition (docs/game/enhanced-edition.md R3, option A) */
+export const CROP_FOOD_ENHANCED = 4;
+/** food per converted crop for an edition (both conversion paths and the raw-material page use it) */
+export const cropFood = (edition: string | undefined): number => (edition === 'enhanced' ? CROP_FOOD_ENHANCED : CROP_FOOD_CLASSIC);
+
 /** goods indices (odb.md); luxuries are 6 + race */
 export const Good = { Crop: 0, Wood: 1, Stone: 2, Food: 4 } as const;
 export const GOODS = 9;
@@ -169,6 +176,9 @@ export interface EconomyHost {
   islandAt?(x: number, y: number): number;
   /** torus size, for the distance of goal 17 */
   readonly size?: number;
+  /** the world's edition (World.edition); absent = classic. The Enhanced Edition converts a crop
+   *  into 4 food (`cropFood`, enhanced-edition.md R3) */
+  readonly edition?: string;
   /** computer players (ai-diplomacy-trade.md 1.11): a laboratory of a computer town became active */
   aiLabActive?(t: Town): void;
   /** computer players (1.11): a computer town completed its research project */
@@ -644,7 +654,8 @@ export class Economy {
   /**
    * Add goods to the town stock (7, `0046e820`). A crop delivery with the ring on (7 "Crop
    * conversion") first feeds the accumulator; n = trunc(min(accumulator / divisor, food space))
-   * crops become 2n food (capped by the space) and are taken off the delivery. n is not capped by
+   * crops become 2n food (capped by the space; Enhanced: 4n, see `cropFood`) and are taken off the
+   * delivery. n is not capped by
    * the delivery: an accumulator that grew while the food store was full converts the backlog,
    * which comes out of the crop stock (ours keeps that stock at 0 or more).
    */
@@ -654,8 +665,12 @@ export class Economy {
       t.cropAcc = f32(t.cropAcc + amount);
       if (t.cropAcc >= t.cropDiv) {
         const space = t.capacity - t.stock[Good.Food];
-        const n = Math.trunc(Math.min(t.cropAcc / t.cropDiv, space));
-        const food = Math.min(2 * n, space);
+        // Enhanced (enhanced-edition.md R3): 4 food per crop, and only the crops whose food fits are
+        // converted (the original caps n by the food space itself, so part of the food is lost
+        // when the store is nearly full: kept in Classic)
+        const k = cropFood(this.host.edition);
+        const n = Math.trunc(Math.min(t.cropAcc / t.cropDiv, k === CROP_FOOD_CLASSIC ? space : space / k));
+        const food = Math.min(k * n, space);
         t.stock[Good.Food] += food;
         t.foodNow += food;
         amount -= n;
@@ -685,10 +700,11 @@ export class Economy {
    * as food produced this round.
    */
   convertNow(t: Town): void {
-    const n = Math.min(Math.trunc((t.stock[Good.Crop] * t.cropPct) / 100), Math.trunc((t.capacity - t.stock[Good.Food]) / 2));
+    const k = cropFood(this.host.edition);   // 2, Enhanced 4 (enhanced-edition.md R3)
+    const n = Math.min(Math.trunc((t.stock[Good.Crop] * t.cropPct) / 100), Math.trunc((t.capacity - t.stock[Good.Food]) / k));
     t.stock[Good.Crop] = Math.max(0, t.stock[Good.Crop] - n);
-    t.foodNow += 2 * n;
-    t.stock[Good.Food] = Math.min(t.stock[Good.Food] + 2 * n, t.capacity);
+    t.foodNow += k * n;
+    t.stock[Good.Food] = Math.min(t.stock[Good.Food] + k * n, t.capacity);
   }
 
   removeGood(t: Town, good: number, amount: number): void {

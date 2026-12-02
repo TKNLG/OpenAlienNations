@@ -78,8 +78,24 @@ export class Diplomacy {
     return pa?.relations[b] ?? pb?.relations[a] ?? 0;
   }
 
-  /** hostile in AI, patrol and outpost code: no contact or war (3.1, combat.md 2.2) */
-  hostile(a: number, b: number): boolean { const r = this.relation(a, b); return r === Rel.None || r === Rel.War; }
+  /**
+   * The Enhanced Edition's peace time holds between races a and b (enhanced-edition.md R1): two
+   * different nations while the world's peace time lasts. Never in Classic (`peaceEnd` 0). Every
+   * hostility test asks this, through `hostile` or combat's attack check (`Combat.mayAct`).
+   */
+  truce(a: number, b: number): boolean {
+    return a !== b && a >= 0 && b >= 0 && a < RACES && b < RACES && this.w.peace();
+  }
+
+  /**
+   * Hostile in AI, patrol and outpost code: no contact or war (3.1, combat.md 2.2), and never while
+   * the peace time lasts (`truce`). `rel`: the caller's own reading of the relation (combat keeps
+   * its own lookup), default this module's.
+   */
+  hostile(a: number, b: number, rel = this.relation(a, b)): boolean {
+    if (this.truce(a, b)) return false;
+    return rel === Rel.None || rel === Rel.War;
+  }
 
   /**
    * Set the state of a race pair (both directions). Trade and the market pages read the state
@@ -118,6 +134,7 @@ export class Diplomacy {
    * ceasefire or peace sets the pair to war. Called for every impact; cheap when nothing changes.
    */
   onHit(attacker: number, victim: number): void {
+    if (this.truce(attacker, victim)) return;   // peace time: impacts set no war (enhanced-edition.md R1)
     const r = this.relation(attacker, victim);
     if (r === Rel.Ceasefire || r === Rel.Peace) this.setRelation(attacker, victim, Rel.War);
   }

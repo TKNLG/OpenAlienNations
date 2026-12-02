@@ -17,6 +17,16 @@ gameplay is [../game/addon.md](../game/addon.md) and not covered here.
 | `test/helpers/mission.ts` (additive) | `GOLD` / `HAS_GOLD` (env `AN_GOLD`), `dataReader(dir)` (case-insensitive), `rulesOf`, `addonPickTables`, `islandGenerator`, `loadAddonMission(mdb, order)` |
 | `test/addon.test.ts` | 10 tests, see section 8 |
 
+### Enhanced map types with the add-on rules
+
+`src/world/map-types.ts` `addonMapType` turns a base-generator terrain with an Enhanced map type
+into an `AddonTerrain` (`docs/game/enhanced-edition.md` R2 "Ships"): `aoCls` by tile set (`weg`
+= beach), coastal water next to land and in bodies below 200 cells, open sea elsewhere; the flag
+`baseHeights` makes `labelLand` label every non-water cell (instead of height > 120) and keeps the
+World's mountain limit at 250. `World` detects add-on mode from it as from any `AddonTerrain`, and
+a save rebuilds it the same way (`world/free-play.ts`). Harbours and shipyards on such a terrain
+also need open sea within two cells (`Logistics.canPlaceShore`, ours).
+
 ### Two class numberings
 
 An `AddonTerrain` is a normal `Terrain` whose **`cls` is in base-game numbering** (the base class

@@ -583,6 +583,10 @@ A larger one is a **box**.
 | foreign building | kind 1, foreign | 1 |
 | trees | kind 2, class 8 | 1 |
 
+*Enhanced Edition (our addition, `docs/game/enhanced-edition.md` R4):* the "own units" maximum is
+**100** instead of 12, for the box, Shift / Ctrl and the double click (`client/picking.ts`
+`ownUnitsMax`); every rule below stays, with that number in place of 12. Classic keeps 12.
+
 - **Order on overlap (C, `004404a0`, `00440e40`; Gold the same):**
   - The world frame draws the drawn list from head to tail, painter's style (`00443a10`). Each
     object is followed directly by its garrison units, and the placement ghost comes last. The

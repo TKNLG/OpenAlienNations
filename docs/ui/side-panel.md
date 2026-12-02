@@ -628,6 +628,17 @@ Consequences that a rebuild must reproduce:
 - Mode bits used: 0x02 (once) while counting, 0x02 + 0x04 (once + reverse) at rest; speed 5
   in both; start frame 0 in both (`docs/rendering/objects.md` section 2 gives the frame formula).
 
+### 3.7 Peace-time line (our addition, Enhanced Edition only)
+
+Not in the original. While the Enhanced Edition's peace time lasts (`docs/game/enhanced-edition.md`
+R1) the panel shows one line "Friedenszeit: m:ss" (our text through `t()`; English "Peace time:",
+French "Trêve :"), the remaining game time (600 ticks a minute at normal speed, rounded up to whole
+seconds), in `dv7pts2`, pale yellow (255,255,150) with a black shadow, centred horizontally, its
+text's bottom 14 px above the panel's bottom edge (just above the bottom frame). Meanwhile the page
+area (section 5) is 24 px shorter, so no page draws under the line (grid pages lose a row when
+they need it, their scroll arrows move up). When the peace time ends the line goes and the message
+list (section 1) shows "Die Friedenszeit ist vorbei" once, for 5 s, without a voice (`overlay.ts`).
+
 ## 4. Panel-wide behaviour
 
 ### 4.1 Mouse wheel
@@ -962,6 +973,23 @@ Header `INFO` + T2. Up to 12 units in a grid of 3 columns: x = 0, 60, 120; y = 5
 Each: portrait button (click selects that unit alone, tooltip = unit name), HP `%d` in
 (x+35, y)-(x+65, y+45) centred at the bottom with the HP colouring, experience icon at
 (x+43, y+25).
+
+**Enhanced Edition: the scrolled group page (our addition, `docs/game/enhanced-edition.md` R4).**
+A selection may hold up to 100 own units. The page shows every selected unit; the visible rows are
+(page height - 50) / 45 rounded down (8 on a 768-pixel panel). While all rows fit, the page is the
+one above. With more rows:
+
+| element | position (page) | details |
+|---|---|---|
+| portraits | x = 0, 54, 108; y = 50 + 45 * visible row | the rows from the scroll position on; HP as above, at x + 35 of each column |
+| track | (167, 50), 21 wide, 45 x visible rows high | `SLIDERFORSCHUNG` (a vertical iron rod, 21 x 168, in every race's `interface.gd`; the original does not use it): its top and bottom 24 rows as they are, the rod between stretched |
+| handle | x = 167, y = 50 + (track height - 21) x scroll / last scroll | `RING` (21 x 21), hover look as the zoom slider's (3.1) |
+
+Scrolling is by whole rows: pressing on the track moves the handle's centre to the pointer and
+dragging follows it; the mouse wheel over the page area steps one row (4.1). A new selection
+starts at the top; units leaving the selection clamp the position. Classic keeps the 12-portrait
+page. *Our build* (`hud-pages.ts` `groupPage`, `groupScrollbar`; `Hud.groupScroll`) draws only the
+visible portraits (*our build* draws no experience icons on this page, in either edition).
 
 ### 5.3 Grid pages (build menu, training, inhabitants, buildings list)
 

@@ -42,6 +42,13 @@ export interface PopulateOptions {
   /** give human players the computer start set (town hall, builder, porters) instead of a lone
    *  founder; used while founding new towns is not available */
   humanTownHall?: boolean;
+  /** Enhanced Edition map types (docs/game/enhanced-edition.md R2): cells that count as occupied
+   *  (no nature, no start area), the land off the main land mass where nobody can go on a base
+   *  install. Absent in Classic */
+  offLimits?: Uint8Array;
+  /** Enhanced Edition map types: start positions only where this is true (the main land mass); a
+   *  player placed elsewhere fails the population, so the seed is re-rolled. Absent in Classic */
+  startOk?: (x: number, y: number) => boolean;
 }
 
 export interface PopulateResult {
@@ -65,10 +72,11 @@ export function populate(t: Terrain, rand: MsRand, opt: PopulateOptions): Popula
   const territory: [number, number, number][] = [];
 
   const heightOf = (x: number, y: number) => t.height[at(x, y)];
+  const off = opt.offLimits;
   const flags = (x: number, y: number): number => {
     const i = at(x, y), h = t.height[i];
     let f = 0;
-    if (occupied[i]) f |= F_OBJECT;
+    if (occupied[i] || (off && off[i])) f |= F_OBJECT;
     if (t.cls[i] === CLASS_WATER) f |= F_WATER;
     f |= h > 250 ? F_MOUNTAIN : h >= 130 ? F_HILL : 0x400;
     return f;
@@ -241,7 +249,7 @@ export function populate(t: Terrain, rand: MsRand, opt: PopulateOptions): Popula
     for (const [sx, sy] of lists[4]) d = Math.min(d, dist(cx, cy, sx, sy));
     if (d <= Math.trunc(n / 3)) continue;
     const f = areaSearch(cx, cy, 9, 9, 35);
-    if (f) lists[4].push([f[0] - 3, f[1] - 3]);
+    if (f && (!opt.startOk || opt.startOk(wrap(f[0]), wrap(f[1])))) lists[4].push([f[0] - 3, f[1] - 3]);
   }
 
   // ---------------------------------------------------------------- 9. players
@@ -254,6 +262,7 @@ export function populate(t: Terrain, rand: MsRand, opt: PopulateOptions): Popula
     const f = areaSearch(px, py, 6, 6, n >> 1);
     if (f) [px, py] = f;
     px = wrap(px); py = wrap(py);
+    if (opt.startOk && !opt.startOk(px, py)) return { ok: false, objects, lists, starts, randState: rand.state };
     const town = p.race;   // map id of the settlement: one per race at the start
     if (p.computer || opt.humanTownHall) {
       // the 6 x 6 area is the hall's footprint plus its free ring: place the hall's maximum corner one in

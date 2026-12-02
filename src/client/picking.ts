@@ -53,6 +53,12 @@ export function compositeHit(layers: readonly HitLayer[], X0: number, Y0: number
 export const Cat = { OwnUnit: 0, OtherUnit: 1, Nature: 2, OwnBuilding: 3, ForeignBuilding: 4, Tree: 5 } as const;
 export type Cat = (typeof Cat)[keyof typeof Cat];
 export const CAT_MAX = [12, 1, 1, 1, 1, 1];
+/** the Enhanced Edition's limit of own units in a selection (docs/game/enhanced-edition.md R4) */
+export const OWN_UNITS_MAX_ENHANCED = 100;
+/** the most own units a selection keeps in a world of this edition: 12 (8), Enhanced 100 */
+export const ownUnitsMax = (edition: string | undefined): number => (edition === 'enhanced' ? OWN_UNITS_MAX_ENHANCED : CAT_MAX[Cat.OwnUnit]);
+/** a category's maximum with the own-units limit `ownMax` */
+const catMax = (cat: Cat, ownMax: number) => (cat === Cat.OwnUnit ? ownMax : CAT_MAX[cat]);
 
 const KIND_UNIT = 0, KIND_BUILDING = 1;
 const CRIMINAL = 12, TREE_CLASS = 8;
@@ -85,14 +91,15 @@ export function frontToBack<T, H = Hit>(drawn: readonly T[], test: (o: T) => H |
 /**
  * Selection from the hits, frontmost first (frontToBack). A click takes only the first, i.e.
  * frontmost, hit per category; a box keeps the frontmost up to the category's maximum. The
- * result is the first non-empty category in priority order.
+ * result is the first non-empty category in priority order. `ownMax`: the own-units limit
+ * (`ownUnitsMax`: 12, Enhanced 100).
  */
-export function chooseSelection(hits: readonly Hit[], click: boolean): Selection {
+export function chooseSelection(hits: readonly Hit[], click: boolean, ownMax = CAT_MAX[Cat.OwnUnit]): Selection {
   const per: number[][] = CAT_MAX.map(() => []);
   for (const h of hits) {
     const l = per[h.cat];
     if (click && l.length) continue;
-    if (l.length < CAT_MAX[h.cat] && !l.includes(h.id)) l.push(h.id);
+    if (l.length < catMax(h.cat, ownMax) && !l.includes(h.id)) l.push(h.id);
   }
   const cat = per.findIndex(l => l.length > 0);
   return cat < 0 ? { cat: -1, ids: [] } : { cat: cat as Cat, ids: per[cat] };
@@ -103,7 +110,7 @@ export function chooseSelection(hits: readonly Hit[], click: boolean): Selection
  * extended (capped); Ctrl on a single already-selected object removes it. Otherwise the new
  * selection replaces the old one. An empty new selection clears (unless a modifier is held).
  */
-export function combineSelection(cur: Selection, next: Selection, shift: boolean, ctrl: boolean): Selection {
+export function combineSelection(cur: Selection, next: Selection, shift: boolean, ctrl: boolean, ownMax = CAT_MAX[Cat.OwnUnit]): Selection {
   const mod = shift || ctrl;
   if (!mod) return next;
   if (next.cat === -1) return cur;
@@ -113,7 +120,7 @@ export function combineSelection(cur: Selection, next: Selection, shift: boolean
     return { cat: ids.length ? cur.cat : -1, ids };
   }
   const ids = [...cur.ids];
-  for (const id of next.ids) if (!ids.includes(id) && ids.length < CAT_MAX[cur.cat]) ids.push(id);
+  for (const id of next.ids) if (!ids.includes(id) && ids.length < catMax(cur.cat, ownMax)) ids.push(id);
   return { cat: cur.cat, ids };
 }
 
@@ -177,17 +184,17 @@ export function doubleClickUnit(hits: readonly Hit[]): Hit | null {
 
 /**
  * Double click: own non-criminal units whose record type number equals the anchor's (the race
- * is not compared), drawn, within DOUBLE_RADIUS cells of it, nearest first, up to 12. A criminal
- * anchor gives nothing (the selection then ends empty without Shift/Ctrl).
+ * is not compared), drawn, within DOUBLE_RADIUS cells of it, nearest first, up to 12 (`ownMax`;
+ * Enhanced 100). A criminal anchor gives nothing (the selection then ends empty without Shift/Ctrl).
  */
 export function sameTypeNear<T extends { id: number; kind: number; owner: number; oid: number }>(
-  anchor: T, units: readonly { e: T; d: number }[], player: number): Selection {
+  anchor: T, units: readonly { e: T; d: number }[], player: number, ownMax = CAT_MAX[Cat.OwnUnit]): Selection {
   const type = anchor.oid & 0xffff;
   if (type === CRIMINAL) return { cat: -1, ids: [] };
   const ids = units
     .filter(x => x.e.kind === KIND_UNIT && (x.e.oid & 0xffff) === type && categoryOf(x.e, -1, player) === Cat.OwnUnit && x.d <= DOUBLE_RADIUS)
     .sort((a, b) => a.d - b.d)
-    .slice(0, CAT_MAX[Cat.OwnUnit])
+    .slice(0, ownMax)
     .map(x => x.e.id);
   return ids.length ? { cat: Cat.OwnUnit, ids } : { cat: -1, ids: [] };
 }

@@ -421,5 +421,11 @@ terrain seed is sent; how clients obtain the host's nature objects was not trace
 - **Camera.** Recommended: centre the view on the human player's founder (the original appears to
   start at (0, 0)).
 - **Lists.** Keep the five lists on the world for the AI (lists 0..3) and for saving.
+- **Enhanced map types** (ours, `docs/game/enhanced-edition.md` R2): two optional inputs, absent
+  for Klassisch so the populator above runs unchanged. `startOk` keeps start positions (7) on the
+  main land mass (a 9 x 9 area found elsewhere is skipped; a player placed elsewhere in 9 fails
+  the population, so the re-roll draws a new seed). `offLimits` (base rules only) makes the land
+  off the main land mass count as occupied (flag 0x10), so no nature is placed where nobody can
+  walk. The pass draws nothing from the populator's stream.
 - **Cost.** Worst case is a few thousand clusters x 10,000 tested cells on a 512 map with much water
   or mountain; cheap enough for a one-off load, but avoid allocating per tested cell.

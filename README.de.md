@@ -60,7 +60,7 @@ Mehr in [docs/server.md](docs/server.md#multiplayer-hosting) (englisch).
 
 ## Klassisch und Erweiterte Edition
 
-Der erste Bildschirm fragt nach der Edition. **Klassisch** ist der originalgetreue Nachbau des Spiels, mit allen Eigenheiten. Die **Erweiterte Edition** ist die Fassung, die Fehlerbehebungen, Neuabstimmung und einen klügeren Computergegner bekommen soll; diese Arbeit steht noch aus, deshalb unterscheidet sie sich vorerst nur durch die optionalen Komfortfunktionen unten. Spielstände, Kampagnenfortschritt und Mehrspieler-Sitzungen werden für jede Edition getrennt geführt, und **Spiel verlassen** im Hauptmenü führt zu diesem Bildschirm zurück.
+Der erste Bildschirm fragt nach der Edition. **Klassisch** ist der originalgetreue Nachbau des Spiels, mit allen Eigenheiten. Die **Erweiterte Edition** behebt Schwächen und stimmt das Spiel neu ab: ein klügerer Computergegner, der weiter wächst (Außenposten, Lagerhäuser, neue Städte), erst aufrüstet und dann angreift, immer eine Verteidigung hält, kleine Störtrupps schickt und seine Diplomatie ändert; Friedenszeit, Kartentypen mit großen Seen oder Meeren (Schiffe mit der Gold Edition), Auswahl von bis zu 100 Einheiten, mehr Nahrung aus Farmen und die optionalen Komfortfunktionen unten. Einzelheiten (englisch): [docs/game/enhanced-edition.md](docs/game/enhanced-edition.md). Spielstände, Kampagnenfortschritt und Mehrspieler-Sitzungen werden für jede Edition getrennt geführt, und **Spiel verlassen** im Hauptmenü führt zu diesem Bildschirm zurück.
 
 ## Spielstände
 

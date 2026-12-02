@@ -299,6 +299,25 @@ Value texts: size `#294 "Klein"` / `#295 "Mittel"` / `#296 "Groß"`; resources `
 `#295 "Mittel"` / `#298 "Viel"`; development and stock `#299 "Niedrig"` / `#295 "Mittel"` /
 `#300 "Hoch"`. Clicking a value replaces only that button. Meaning and mapping: section 6.
 
+**Enhanced Edition rows (our addition, not in the original).** In the Enhanced Edition (3.14) both
+variants (single player and multiplayer) get extra rows after "Lagerstand:", in the same widgets
+(label `dv14pt` brown, left, right edge 470; value button (490..570) `dv14pt` black / red, right):
+
+| row | label (ours) | values | default |
+|---|---|---|---|
+| peace time (`docs/game/enhanced-edition.md` R1) | "Friedenszeit:" (English "Peace time:", French "Trêve :") | "Aus" (English "Off", French "Aucune"), "5 min", "15 min", "30 min", "60 min", one click to the next, wrapping | Aus |
+| map type (`docs/game/enhanced-edition.md` R2) | "Kartentyp:" (English "Map type:", French "Type de carte :") | "Klassisch", "Seen", "Binnenmeer", "Küsten" (English "Classic", "Lakes", "Inland sea", "Coasts"; French "Classique", "Lacs", "Mer intérieure", "Côtes"), one click to the next, wrapping | Klassisch |
+
+Layout of all rows: the original's (Addon at 290, the four at 320 + 30 i) as long as every row
+fits above the buttons at 470 with 30 px per row; otherwise all rows from y = 290 share 175 px
+evenly, leaving a gap of at least 5 px above the buttons (step = 175 / rows, rounded down: 29 for
+six rows, 25 for seven). Classic shows only the original rows.
+
+With the Gold Edition's "Addon:" row: "Ja" with Kartentyp Klassisch is the original island free
+play (size Klein not offered); "Ja" with another map type plays that landscape with the add-on
+rules (ships, harbours; Klein allowed, enhanced-edition.md R2); "Nein" plays the landscape with
+the base rules.
+
 ### 3.8 Loading screen (C)
 
 1. Stop the CD music; switch the display to the game resolution (800 x 600 or 1024 x 768).
@@ -510,6 +529,11 @@ A non-empty result plays effect `sfx_067.wav` (I for the mapping). Errors: `#102
 When the host creates the session it draws the **terrain seed** (random 0..32767) that all players
 will use.
 
+*Our build:* the Enhanced Edition's world-parameter rows (3.7) belong to the session too: the peace
+time travels in the session setup (`GameSetup.peace`, minutes) and the start message, so every
+player's world has the same end tick, and the map type (`GameSetup.mapType`), so every player
+builds the same terrain (`docs/architecture/multiplayer.md` "Editions").
+
 #### 3.13.5 Multiplayer race selection
 
 Same layout as 3.4 (`RASSENWAHL`, `WAEHLEVOLK` at (227,56), three figures, hover name plates).
@@ -556,7 +580,8 @@ Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
 - **Enhanced Edition:** the main menu's version label adds " - Erweiterte Edition"; the settings
   menu (3.9, from the main menu and from the in-game options menu) has a fifth button
   "Erweitert" at (230,431)-(565,460), `dv14pt` brown / red, with the comfort options
-  (docs/roadmap.md); menu pictures may be replaced by edition art (side-panel.md 10).
+  (docs/roadmap.md); menu pictures may be replaced by edition art (side-panel.md 10); the world
+  parameters (3.7) have the Enhanced rows (peace time, map type).
 - **Per edition:** saves (3.10: every list shows only the saves of the edition in use; the
   autosave and quicksave slots exist once per edition), campaign progress (5: Classic keeps the
   existing storage, the Enhanced Edition has its own) and multiplayer sessions (3.13.3: a client
@@ -636,6 +661,8 @@ from the save. (The rebuild has its own save format; this is for reference and p
 | stock (Lagerstand) | Niedrig / Mittel / Hoch (0/1/2) | Niedrig | Hoch |
 | players | 2..3 (multiplayer only) | - | 2 |
 | human race | chosen on the race selection | - | each player's choice |
+| peace time (Friedenszeit; ours, Enhanced Edition only, 3.7) | Aus / 5 / 15 / 30 / 60 minutes | Aus | Aus |
+| map type (Kartentyp; ours, Enhanced Edition only, 3.7) | Klassisch / Seen / Binnenmeer / Küsten | Klassisch | Klassisch |
 
 The single-player defaults are reset every time the single-player mode menu opens; the
 multiplayer defaults every time "Mehrspielermodus" is chosen.

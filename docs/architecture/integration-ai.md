@@ -399,6 +399,18 @@ sensibly:
     between a gang porter's death and the next resize, 1.7). Measured effect: section 7g.
     Tests: `test/ai-sites.test.ts`.
 
+28. **Enhanced Edition (December 2026).** In worlds of the Enhanced Edition (`World.edition`) the
+    computer player of `src/engine/ai-plus/` (design and "Our build" notes:
+    `docs/game/enhanced-edition.md` section 2) gets every AI job and every part of the think
+    first (`AiPlus.runJob`, `diplomacyThink`, `militaryThink`, `expansionThink`, the research
+    events); a hook that declines leaves the work to the routines described in this document.
+    Classic worlds never create enhanced state, so their behaviour, saves and hashes are those of
+    this document (checked with `tools/ai-bench.ts`: the Classic numbers are identical before
+    and after the enhanced work). Classic-side changes were exports and splits only
+    (`classicTargets`, `classicMilitaryThink`, public `siteValid` / `approachCell`,
+    `attackClass` / `attackTarget`), an edition-gated transport-request cap in `naval.ts`, and
+    `Ai.hostile` routed through `Diplomacy.hostile` (peace time, enhanced-edition.md R1).
+
 ## 7a. Audit against the original (2026-10): our build versus spec, ordered by impact
 
 The spec's second pass (`ai-diplomacy-trade.md` status line, 0.1, 1.15, 2.6) was compared with

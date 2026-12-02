@@ -42,6 +42,13 @@ export interface Mission {
   /** free play / multiplayer random map: "Anzahl Rohstoffe" 0..2 for the world populator
    *  (docs/formats/world-populate.md); not part of the record */
   resources?: number;
+  /** free play / multiplayer random map, Enhanced Edition: the peace time in minutes
+   *  (docs/game/enhanced-edition.md R1, "Friedenszeit"); absent or 0 = none; not part of the record */
+  peace?: number;
+  /** free play / multiplayer random map, Enhanced Edition: the map type ("Kartentyp",
+   *  docs/game/enhanced-edition.md R2; world/map-types.ts MapType); absent or 0 = Klassisch, the
+   *  original generator alone; not part of the record */
+  mapType?: number;
   /** map is (1 << sizeBits) cells square */
   sizeBits: number;
   /** Gold Edition add-on ("AO") mission: record field +0xA50 >= 1 (docs/formats/addon.md 1.1).

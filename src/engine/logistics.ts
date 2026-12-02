@@ -1337,6 +1337,17 @@ export class Logistics {
       lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
     if (hi - lo > 64) return false;
+    // Enhanced map types with the add-on rules (enhanced-edition.md R2, ours): only at a coast of
+    // open sea, never at one of the base generator's ponds, which no ship can reach: open sea
+    // (add-on class 9) within two cells of the grown footprint
+    const ao = w.terrain as { baseHeights?: boolean; aoCls?: Uint8Array };
+    if (ao.baseHeights && ao.aoCls) {
+      let sea = false;
+      for (let dy = -2; dy < ah + 2 && !sea; dy++) for (let dx = -2; dx < aw + 2; dx++) {
+        if (ao.aoCls[(((ay + dy) & n) << w.bits) | ((ax + dx) & n)] === 9) { sea = true; break; }
+      }
+      if (!sea) return false;
+    }
     // no unit in the grown footprint (ships included)
     for (const e of w.entities) {
       if (e.kind !== Kind.Unit || e.inside >= 0) continue;

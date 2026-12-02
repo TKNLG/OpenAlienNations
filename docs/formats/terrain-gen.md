@@ -109,6 +109,13 @@ For every cell, rows `y` outer and columns `x` inner: `t = rand() & 0xFF`, and t
 lookup from the `.os` tile weights `w_i`, total `W`. Tile `i` fills entries from
 `floor(256*sum(w_0..w_{i-1})/W)` up to `floor(256*sum(w_0..w_i)/W)`.
 
+**Our build, Enhanced Edition map types** (not the original): free play and multiplayer in the
+Enhanced Edition can add a second pass between step 4 and step 5 (lakes, an inland sea, a sea
+band; `docs/game/enhanced-edition.md` R2, `src/world/map-types.ts`). It draws from its own
+generator, never from the stream above, levels every water body it touches flat, grades the land
+around it, rebuilds the `weg` shore ring of step 3 and re-picks the tile of every cell whose class
+it changed. Kartentyp "Klassisch" (the default, and every Classic game) skips it.
+
 ## Step 5: lighting (rendering only) (C, `00447b90`; Gold `0044bc70`, identical)
 
 After the tile choice (same routine, `004492d0`) every cell gets its `light` byte from its four

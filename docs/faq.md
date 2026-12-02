@@ -53,9 +53,11 @@ edition: **Spiel laden**, **Exportieren**, **Importieren**).
 ## Classic or Enhanced Edition?
 
 The first screen asks for the edition, every time the page loads. **Classic** is the faithful
-rebuild: the original game's rules exactly, quirks included. The **Enhanced Edition** is meant to
-fix and rebalance the game and to get a smarter computer player; that work is still to come, so
-for now it plays like Classic apart from the optional comfort settings. Each edition has its own
+rebuild: the original game's rules exactly, quirks included. The **Enhanced Edition** fixes and
+rebalances the game: a smarter computer player that keeps growing and fights and negotiates more
+sensibly, peace time, map types with large lakes or seas (ships with the Gold Edition), selections
+of up to 100 units, more food from farms, and the optional comfort settings
+([enhanced-edition.md](game/enhanced-edition.md)). Each edition has its own
 saves, campaign progress and multiplayer sessions (you only see your edition's), and **Exit
 game** in the main menu leads back to the edition screen. German edition: **Klassisch** /
 **Erweiterte Edition**, **Spiel verlassen**.

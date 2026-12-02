@@ -1,6 +1,10 @@
 # Enhanced Edition (design spec)
 
-Status: **design, December 2026.** Nothing in this file is implemented yet unless an item says so.
+Status: **implemented, December 2026** (spec and "Our build" notes per item). Everything in
+sections 1 and 2 is built: R1 peace time, R2 map types, R3 food, R4 selections, and the computer
+player's economy, planner, expansion and research (2.5..2.8), military and diplomacy (2.9,
+2.10) and the add-on items (2.11), measured with the benchmark of section 4. Open balance
+questions are listed at the items.
 This is our own design, not a description of the original. Classic (the faithful rebuild) is
 specified everywhere else in `docs/` and is never changed by anything here.
 
@@ -32,10 +36,10 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 
 | id | rule | status |
 |---|---|---|
-| R1 | peace time | planned |
-| R2 | map types for free play and multiplayer | planned |
-| R3 | food rebalance | planned (proposal) |
-| R4 | selections of more than 12 units | planned |
+| R1 | peace time | implemented (December 2026) |
+| R2 | map types for free play and multiplayer | implemented (December 2026), ships with the Gold Edition data |
+| R3 | food rebalance | implemented (December 2026): option A |
+| R4 | selections of more than 12 units | implemented (December 2026) |
 
 ### R1 Peace time
 
@@ -62,33 +66,167 @@ ist vorbei" is shown once (no speech: the original has no recording for it).
 
 Missions keep their own rules: the setting exists only for free play and multiplayer.
 
+*Our build (December 2026):*
+
+- **Setting.** A row "Friedenszeit:" (English "Peace time:", French "Trêve :") in the world
+  parameters of free play and of a new multiplayer session, Enhanced Edition only, values "Aus"
+  (English "Off", French "Aucune") and "5 min" .. "60 min", one click to the next, default Aus
+  (`ui/front-end.md` 3.7). `FreePlayParams.peace` (minutes) goes into the free-play record
+  (`Mission.peace`, so a restart keeps it) and, in multiplayer, into the setup (`GameSetup.peace`,
+  `architecture/multiplayer.md` "Editions").
+- **State.** `WorldSetup.peaceEnd` = minutes x 600 (`peaceTicks`, `TICKS_PER_MINUTE`); the world
+  keeps it as `World.peaceEnd` only in the Enhanced Edition (a Classic world sets 0 whatever it is
+  given). Peace time lasts while `tick < peaceEnd` (`World.peace()`). Saved from snapshot version
+  28 (absent in older saves = none), mixed into the hash only when set, so Classic worlds and
+  Enhanced worlds without peace time hash as before.
+- **One decision.** `Diplomacy.truce(a, b)`: two different nations (races 0..2) while the peace
+  time lasts. `Diplomacy.hostile(a, b)` returns false during a truce, else the relation test of
+  ADT 3.1 (combat passes its own relation reading, so Classic results stay bit for bit);
+  `Ai.hostile` asks it (attack decision, army run, defence response, and the enhanced computer
+  player). Combat's attack check `mayAct` (`combat.md` 2.1) refuses an armed unit acting on
+  another nation during a truce (priests healing a peace partner excepted); every attack maker
+  asks it first: the player's order, the help rule (`combat.md` 7.2), the guard chooser (8.3),
+  the retarget (3.6), the AI's defence and army assignments. Guards and outposts use `hostile`
+  for their relation test (`combat.md` 2.2, 9.3).
+- **Orders.** `World` command `order`: during a truce the units for which the order would be an
+  attack (the attack branch of `units-and-jobs.md` 3.2: an armed unit, not a priest, on a unit or
+  building of another nation; saboteurs and warships included) are dropped from the order and do
+  nothing; the other units of the selection act as usual (a porter walks to the target). Network
+  peers run the same command handling.
+- **Impacts.** The impact's step 6 (`combat.md` 5.1) sets no war during a truce (also
+  `Diplomacy.onHit`). Diplomats, embassies and offers work as usual.
+- **Display.** While it lasts the side panel shows "Friedenszeit: m:ss" (game time, counting
+  down) centred at the bottom in `dv7pts2`, pale yellow; the page area ends 24 px higher meanwhile
+  (`ui/side-panel.md` 3.7). When the tick passes the end, the message list shows "Die
+  Friedenszeit ist vorbei" once (5 s, no voice; English "The peace time is over", French "La trêve
+  est terminée"); loading a save made after the end shows nothing.
+- Tests: `test/enhanced-rules.test.ts` (refused order, towers and guards silent until the end
+  tick, no help rule, no war from an impact, snapshot round trip, a version-27 save, the setup in
+  the record and in the multiplayer start message).
+
 ### R2 Map types
 
-A setting **Kartentyp** next to the resources setting:
+A setting **Kartentyp** in the world parameters (with resources, research level, peace time):
 
 | type | what it is |
 |---|---|
 | Klassisch | the original generator, unchanged (default) |
-| Seen | the original terrain, then several large lakes (radius 10..25) instead of only the small ponds |
-| Binnenmeer | the original terrain, then one large sea in the middle of the map (about a third of the map's width), with a few islands, and a ring of land around it |
-| Küsten | the original terrain, then sea along two opposite map edges (the map wraps, so it is one sea band) |
+| Seen | the original terrain, then several large lakes instead of only the small ponds |
+| Binnenmeer | the original terrain, then one large sea in the middle of the map, with a few islands, and a ring of land around it |
+| Küsten | the original terrain, then sea along two opposite map edges (the map wraps, so it is one sea band), with a few islands |
 
 Rules:
 
 - The original generator runs first, bit-exact; the map type is a deterministic second pass
   from the same seed (its own generator, not the original's), followed by the shore tiles
-  (`terrain-gen.md` step 4 and the 14 transition tiles). Start positions and nature are
-  placed afterwards by the populator, which already avoids water.
+  (`terrain-gen.md` step 3's `weg` ring, which the 14 transition tiles need). Start positions and
+  nature are placed afterwards by the populator, which already avoids water.
 - The map type is stored in the mission record of a save (like the resource setting) so that
   the save rebuilds the same terrain (`world/free-play.ts`).
 - **Ships on these maps** need the add-on's rules and art (harbour, shipyard, the four ship
-  types), which only a Gold Edition install has. With Gold data, an Enhanced game on Seen /
-  Binnenmeer / Küsten runs with the merged add-on rules like an island game: the terrain gets
-  its island grid (land components and 8-connected sea bodies, `integration-addon.md`), and
-  harbours and shipyards can be built at its coasts. With a base install the map types only
-  change the landscape. To be investigated before implementation: what the engine's add-on
-  mode needs beyond the island grid (terrain classes of the add-on tile set, fish, the naval
-  planner's assumptions).
+  types), which only a Gold Edition install has. With Gold data and "Addon: Ja", an Enhanced game
+  on Seen / Binnenmeer / Küsten runs with the merged add-on rules like an island game. With a base
+  install, or "Addon: Nein", the map types only change the landscape.
+
+*Our build (December 2026):*
+
+- **Setting.** A row "Kartentyp:" (English "Map type:", French "Type de carte :") in the world
+  parameters of free play and of a new multiplayer session, Enhanced Edition only: Klassisch,
+  Seen, Binnenmeer, Küsten (English Classic, Lakes, Inland sea, Coasts; French Classique, Lacs,
+  Mer intérieure, Côtes), one click to the next, default Klassisch, reset with the other defaults
+  (`ui/front-end.md` 3.7, 6.1). `FreePlayParams.mapType` goes into the free-play record
+  (`Mission.mapType`, only when not Klassisch, so a Classic record stays as it was) and, in
+  multiplayer, into the setup (`GameSetup.mapType`, never sent by a Classic host;
+  `architecture/multiplayer.md` "Editions"). `loadMission` drops it for a Classic world.
+- **Where it runs.** `world/free-play.ts` `buildGeneratedWorld`: for a map type the terrain
+  generator of the re-roll chain is "original generator, then `applyMapType`" (`world/map-types.ts`),
+  so every try of the chain, every save and every multiplayer peer gets the same terrain. No world
+  state is added (no snapshot version): record and seed rebuild everything.
+- **Own generator.** `MsRand` seeded with `mapSeed(seed, type)` = (seed XOR 0x6d617073) x
+  0x9e3779b1 + type x 0x85ebca6b (32 bit); the terrain's own stream (`randState`, which the
+  populator continues) is untouched. Only integer arithmetic and the exactly rounded IEEE
+  operations (+, -, *, /, sqrt), no trigonometry or pow, so every engine computes the same map.
+- **Noise.** Value noise on the torus: per octave a lattice of random values (spacing a power of
+  two dividing n), smoothstep interpolation, octave weights 1, 0.6, 0.36, ..., normalised to mean
+  0 and standard deviation 1. Per map: two warp fields (spacings n/4, n/8, n/16) and one rough
+  field (n/16, n/32, 4, at least 4). A **lobe** (centre, radius r) holds a cell when
+  |(dx, dy) + warp x r x (wx, wy)| / r + rough x (rough field) < 1; a shape is a union of lobes.
+- **Shapes** (n = map size):
+
+  | type | water | warp, rough | islands |
+  |---|---|---|---|
+  | Seen | 3..4 / 5..7 / 13..17 lakes (128 / 256 / 512), radius 8..14 / 10..22 / 14..32, centres not above height 200 and at least r1 + r2 + 18 apart; each lake one lobe, with chance 1/2 a second of 0.5..0.8 r at 0.65 r in a random direction | 0.3, 0.08 | a lake of radius >= 16 gets, with chance 1/2, one island of radius r / 5 (at least 3) in its middle |
+  | Binnenmeer | a main lobe of radius 0.23 n at the map's middle (moved by up to n/16), two lobes of 0.5..0.75 x that radius at 0.45..0.7 x it in random directions | 0.25, 0.06 | 1..2 / 2..4 / 4..7 islands of radius 4..7 / 6..13 / 9..20 |
+  | Küsten | a band across x (or y, by the first draw) around 0: water where |c + 0.3 W0 w| / (W0 max(0.5, 1 + 0.2 b)) + 0.06 rough < 1, with W0 = 0.15 n, w the warp field across the band, b a broad field (n/2, n/4) | (in the formula) | 1..2 / 2..4 / 4..7 islands of radius 4..7 / 5..11 / 8..18 |
+
+  Islands: a random water cell of the shape with no land within r + 6 and at least r1 + r2 + 10
+  from the other islands (60 tries each); one lobe, with chance 1/2 a second; warp 0.3, rough 0.1.
+- **Clean-up.** New water bodies (8-connected) below 30 cells go back to land; land pieces
+  (4-connected) below 16 cells become water.
+- **Water.** Every water body (8-connected, the original ponds included) that has new water is
+  levelled flat at the lowest level of its shapes: the 15th percentile of the original heights
+  under the shape for the seas (clamped 8..100), the 20th per lake (clamped 8..120). Ponds that
+  stay apart keep their own level.
+- **Coasts.** Chamfer distance (3 straight, 4 diagonal) from the new water carries the nearest
+  body's level; land within D = 6 / 8 / 10 cells (128 / 256 / 512) is graded: the shore ring
+  (distance <= 4, i.e. every 8-neighbour) at the water's level, then
+  h = level + (h - level) x smoothstep((d - 4) / (3D - 4)). Cells next to a pond that stayed apart
+  keep their height (the pond's rim). Land whose height changed gets its band again
+  (`terrain-gen.md` step 2 rule, path classes kept); every land cell with water among its 8
+  neighbours becomes `weg` (class 10); every cell whose class changed gets a new tile from its
+  class's table (rows outer, x inner, one draw each). Result: flat beaches with the shoreline
+  tiles, slopes that let harbours stand (the slope ring of 64).
+- **Populator.** The largest 4-connected land mass is the **mainland**. `PopulateOptions.startOk`:
+  a start position (`world-populate.md` 7) only on it, and a player placed elsewhere (9) fails the
+  population, so the chain re-rolls the seed. Base rules (no ships): `PopulateOptions.offLimits`
+  makes all land off the mainland count as occupied, so no nature stands where nobody can go
+  (islands are scenery). Both options are absent for Klassisch, so the original populator runs
+  unchanged.
+- **Measured** (12 seeds each, resources Viel, 3 players single player / 2 in multiplayer): water
+  share Seen 5..11 %, Binnenmeer 11..22 %, Küsten 20..34 %; re-rolls Klein single player 5..8 of
+  12 (Klassisch 4 of 12), otherwise 0..3; build time Mittel 80..120 ms; start positions at least
+  0.26 n apart; never a start off the mainland; Klassisch builds are bit-identical to before
+  (golden hashes in the test). Over many random seeds (all resource settings): Klein 30..65 ms on
+  average, at most 0.45 s (300 seeds); Groß Seen 0.34 s on average, Binnenmeer and Küsten 0.7 s on
+  average and up to about 3 s when the populator re-rolls several times (Wenig leaves fewer start
+  candidates beside a large sea; 40 seeds; Klassisch 0.26 s, at most 0.5 s).
+- **Ships (Gold data, "Addon: Ja").** The add-on record (`InfiniteAO.mdb`) with a map type takes
+  the map-type branch (not the island generator); the client loads the merged rules for it as for
+  island free play. After the population the terrain becomes an add-on terrain
+  (`addonMapType`): engine classes, heights and tiles stay; the add-on class of a land cell is the
+  one with its tile set (`weg` = beach), water with land among its 8 neighbours and every water
+  body below 200 cells (`OPEN_SEA_BODY`, the ponds) is coastal water (class 10, animated, no
+  ships), the rest open sea (class 9, static `wasser1`). `AddonTerrain.baseHeights` marks it:
+  island ids label every non-water cell (base land starts at height 0, not above 120), and the base
+  height limits stay (mountain 250, not 290). Fish: the island populator's rule (one per 50 / 100 /
+  200 open-sea cells by resources, at least one, types 41..45) for every open-sea body
+  (4-connected) of at least 150 cells (`FISH_BODY`), from our own generator, inserted after the
+  populator's nature. **Ours:** harbours and shipyards on these maps need open sea within two cells
+  of their grown footprint (`Logistics.canPlaceShore`), so neither the player nor the computer
+  builds one at a pond no ship can reach. Everything else is the add-on engine as it is (World in
+  add-on mode: ship grid, island tests, naval planner, harbour and shipyard targets, research 30..32
+  with the development level, merchants per island). Island free play itself is unchanged
+  (Kartentyp Klassisch with "Addon: Ja").
+- **Measured with ships** (15 seeds per type and size): start towns with a harbour site in their
+  start territory Klein 31..35 of 45, Mittel 16..24, Groß 6..27 (Binnenmeer and Küsten on Groß:
+  6..7; the seas are far from most starts); the original computer player's navy (Classic AI, all
+  three nations computer, development Mittel, Mittel maps) has harbour, shipyard, a fishing boat
+  fishing and a transport in 14 of 16 Binnenmeer / Küsten worlds within 30,000 ticks (mostly by
+  16,000..19,000). The Enhanced computer player (in progress) completed all four in 4 of 12 such
+  worlds within 30,000 ticks and built no naval building at all in 5; on island free play it
+  completed them in 3 of 6 (Classic 6 of 6), so the gap is its own: it needs the coast as a goal
+  of its expansion (2.7 (b)) and shore sites in its site finder (2.6). The test asserts the
+  original computer player's navy on a map type, not the Enhanced one.
+- **Measured without ships** (all three nations computer, 30,000 ticks, Mittel, Classic and
+  Enhanced computer players): 0.06..0.29 ms per tick, no unit or building ever off the mainland,
+  4..9 towns per world, no more idle founders than on Klassisch maps of the same seed.
+- **Open.** Start positions are not drawn toward the coast; on Groß sea maps most nations reach
+  the sea only by expanding.
+- Tests: `test/map-types.test.ts` (Klassisch golden hashes, determinism and own stream, flat
+  water and shore ring, start positions and nature on the mainland for every size in single
+  player and multiplayer, running worlds, saves from final and start seed, multiplayer peers; with
+  Gold data: the add-on terrain, a harbour, a shipyard's transport carrying units to an island,
+  the computer navy, a save, no harbour at a pond).
 
 ### R3 Food rebalance (proposal, maintainer to decide)
 
@@ -106,6 +244,19 @@ happiness, so food balance matters for the human player. Options:
 
 Recommendation: A, as one constant; B only if farms still feel too slow after playing with A.
 
+*Our build (December 2026): option A.* `CROP_FOOD_ENHANCED = 4` (`CROP_FOOD_CLASSIC = 2`,
+`cropFood(edition)` in `engine/economy.ts`), used by both conversion paths of `economy.md` 7:
+deliveries through the ring (`addGood`) and "convert now" (`convertNow`, n = min(trunc(crop x
+ring / 100), trunc(food space / 4))). One fix comes with it: for deliveries the original caps the
+converted crops by the food space itself (n = trunc(min(accumulator / divisor, space))) and loses
+the food that does not fit, which with 4 food per crop would throw away up to three quarters of a
+converted crop near a full store; the Enhanced Edition caps n by trunc(space / 4), so only crops
+whose food fits are converted, the rest stay crops and are converted later from the backlog
+(Classic keeps the original rule). The raw-material page shows "1x [crop] =4x [food]"
+(`hud-pages.ts`); no other text of the game computes food from crops (the advisor lines only
+report shortages). The computer players never set the ring (no AI routine converts crops), so the
+change acts through the human player's towns. Tests: `test/enhanced-rules.test.ts`.
+
 ### R4 Selections of more than 12 units
 
 Classic keeps at most 12 own units in a selection (`rendering/objects.md` 8, the 12 frontmost)
@@ -117,6 +268,28 @@ and the group page shows 12 portraits (`ui/side-panel.md` 5.2 class 2). Enhanced
   4.1) at its right edge, and the mouse wheel;
 - orders and moves already take any number of units (the move order's spiral, `units-and-jobs.md`
   3.2).
+
+*Our build (December 2026):*
+
+- **Selection** (`client/picking.ts`): `ownUnitsMax(edition)` = 12, Enhanced
+  `OWN_UNITS_MAX_ENHANCED` = 100, passed to `chooseSelection` (box: the 100 frontmost),
+  `combineSelection` (Shift adds up to 100, Ctrl removes) and `sameTypeNear` (the double click:
+  up to 100 within 5 cells); the other categories keep 1. Keyed on the running world's edition.
+- **Group page** (`ui/side-panel.md` 5.2 class 2): Classic unchanged (12 portraits). Enhanced:
+  every selected unit; while all rows fit (8 rows = 24 units on a 768-pixel panel, 7 while the
+  peace-time line is shown) the page looks as in the original; with more rows the grid shows the
+  rows that fit, its columns 54 px apart (x = 0, 54, 108) so that the iron scrollbar fits at the
+  right edge (page x 167): the vertical iron rod `SLIDERFORSCHUNG` (21 x 168 in every race's
+  `interface.gd`, unused by the original; its two ornamented ends kept, the rod stretched to the
+  height of the visible rows) with the `RING` handle (hover look as the zoom slider's). Dragging or
+  clicking on the track and the mouse wheel over the page scroll by whole rows; a new selection
+  starts at the top.
+- **Commands.** `move`, `order` and `unit` carry any number of ids; neither the World command
+  handling, the lockstep messages nor the server limit them (`architecture/multiplayer.md`
+  "Editions"). Measured: the side panel's redraw with 100 selected units takes about 0.15 ms
+  (0.13 ms with 12), the group page drawing only the visible portraits.
+- Tests: `test/enhanced-rules.test.ts` (limits per edition, a 100-unit move and order, a 100-id
+  move through the multiplayer server with both peers in sync).
 
 ## 2. The computer player
 
@@ -157,9 +330,9 @@ From the specs and the December 2026 analysis of a play-tester's save (IA 7g):
 | S7 | research: the cursor passes inventions whose prerequisites are in progress; replaced projects stay marked | ADT 1.11 | research stops with inventions open |
 | S8 | founder taken from a house or onto a ship stays in group 54 for good; a mission without a site keeps him; founding only at the map's start candidates | ADT 1.12, `addon.md` 8.4 | no further towns |
 | S9 | outpost garrisons never refilled; watchtower scouts taken for exploring | ADT 2.2, 2.3 | empty towers |
-| S10 | army: every candidate sent at once, members walk alone, retreat-and-recreate loops; profile 2 never attacks a stronger human | ADT 2.4, 2.5 | units lost one by one; armies never grow |
-| S11 | add-on: after about 50 transport requests no army request is accepted; fishing boats sent to random sea cells | `addon.md` 8.3, 8.4 | no landings late in a game |
-| S12 | diplomacy: fixed strength thresholds, offers only every 6,001+ ticks with chance 1/15, no reason to break a peace | ADT 3.5 | permanent peace once strengths are even |
+| S10 | army: every candidate sent at once, members walk alone, retreat-and-recreate loops; profile 2 never attacks a stronger human; with no human player (three computer players) nobody attacks at all (the gate is the relation to the human) | ADT 2.4, 2.5 | units lost one by one; armies never grow (fixed by 2.9) |
+| S11 | add-on: after about 50 transport requests no army request is accepted; fishing boats sent to random sea cells | `addon.md` 8.3, 8.4 | no landings late in a game (fixed by 2.11) |
+| S12 | diplomacy: fixed strength thresholds, offers only every 6,001+ ticks with chance 1/15, no reason to break a peace | ADT 3.5 | permanent peace once strengths are even (fixed by 2.10) |
 
 ### 2.3 What a player can do (the action list)
 
@@ -230,6 +403,52 @@ not only at one snapped border point.
 **Porters.** The haul gang grows with the transport backlog (open requests per gang porter),
 keeping enough free porters for training.
 
+*Our build (December 2026, `src/engine/ai-plus/economy.ts`; implemented):* the economy job keeps
+the original's three phases (0 producers, gathering, free goods, sliders, research re-scan,
+garrisons; 1 ledger and gang sizes; 2 the Classic market routine), each every 150 ticks.
+
+- **Ledger, as built.** Stock and capacity are read from the town; per good the number of
+  150-tick checks in a row within 3 of capacity (`EcoTown.full`); the distance of the nearest
+  usable wood and stone from the nearest store and its cell (`far`, `farAt`). The demand is kept
+  by the planner (`PlanTown.need`: the first four wanted buildings, the key building of 2.6, what
+  the open sites still need, 4 wood per running producer). Income and use as moving sums are
+  **not** kept: no rule needed them (correction of the design).
+- **Reserve, as built.** `PlanTown.reserve` (goods 1..3): the cost of the first wanted building
+  in priority order and of the key building (2.6), at least the school's while no school is
+  complete, else at least 6 wood and 6 stone.
+- **Producers, as built.** As the table, with these numbers: "iron wanted" = iron below
+  min(capacity - 5, 10 + the iron of the wanted buildings + 6 while an armoury is active);
+  "weapons wanted" = the weapons of the soldiers wanted in B and C beyond those there and queued,
+  plus those of the queued ones, and at least three times the dearest weapon cost of a researched
+  soldier type whose training building the town has completed (at most capacity - 5); an armoury
+  also needs iron above the iron reserve. The floor is needed: a soldier type counts as trainable
+  only with its weapons in stock (`Ai.trainable`), so without it the wants never named a weapon
+  soldier once the start weapons were used and the armouries rested for good (measured: only
+  archers trained from tick 40,000 on). Deactivation is the building's `DEAKTIVIEREN` command (`Logistics.buildingAction`); a
+  producer paused by the economy (`EcoTown.paused`) is reactivated when wood reaches the reserve
+  + 4 + up to 10 of the wood the building still has requested (a paused producer keeps its open
+  requests, `units-and-jobs.md` 8.2, and they are served first once it is active): a free unit
+  of the operator type, else a gang member of that type, gets the player's right-click order into
+  the building; with none, a worker request is filed (the building counts in the unit demand, so
+  the planner trains one). The wood-to-iron conversion also needs iron below the iron wanted
+  (our addition: it converted wood into iron that only went to the market).
+- **Gatherers, as built.** Sizes as written (base + 1 per 10 of unmet demand = need - stock, at
+  most population / 5); "near capacity" = 4 checks (600 ticks) in a row, then half the base, at
+  least 1. Woodcutters and stonemasons search the whole map (stonemasons rubble too), hunters and
+  bush porters up to 40 cells from a store (they defend the town too); objects nearest to a store
+  first, a tree takes one harvester, a stone two, an animal or bush one; objects with nothing left
+  unreserved are skipped. A hand-out after which the member stood idle with the object unchanged
+  150 ticks later marks the object unreachable (the last 32, `EcoTown.bad`). The free goods of ADT
+  1.8 stay; with the whole-map search they rarely fire.
+- **Storage, as built.** A warehouse is wanted (`EcoTown.wantWh`) when wood, stone or iron stays
+  within 3 of capacity for 20 checks while the wanted buildings ask for more than the capacity,
+  or when the nearest wood or stone is more than 25 cells from every store and lies inside the
+  territory (outside it, expansion wants an outpost, 2.7). Its site is the free cell nearest to
+  that resource.
+- **Porters, as built.** In the planner's phase 1 (`porterGang`): n = max(the original's size,
+  min(30, open transport requests / 3, porters - max(2, porters / 4))); joining and leaving as
+  the original (n / 4 + 1 free porters stay outside).
+
 ### 2.6 Building planner
 
 - **Targets**: the original's table (ADT 1.4) as the base, plus the wants of 2.5 (warehouse),
@@ -247,6 +466,67 @@ keeping enough free porters for training.
   preferences: warehouses near the resource they serve, outposts at the border facing their
   goal, mines on the nearest usable mountain. A request with no site counts a failure; failures
   drive expansion (2.7).
+
+*Our build (December 2026, `src/engine/ai-plus/planner.ts`, `sites.ts`; implemented):* the
+planner job keeps the original's phases (0 targets, 1 porter gang and training needs) and places
+at most one building and queues at most one training order per run, with the original's gates
+(nothing planned while sites exceed twice the builders, nothing placed while sites exceed the
+builders).
+
+- **Targets, as built.** `classicTargets` (the original's table, unchanged and shared with
+  Classic, with its urgent-need draw), then: a school whenever none is complete (also in the
+  porter-shortage branch); one more warehouse when the economy wants one; one more outpost when
+  expansion wants one (the large one once its invention is complete, 2.7). The wanted types are
+  those below target, without a site, that the build menu offers (menu state 1 or 3); they give
+  the demand and the reserve (2.5). A request is queued with the goods in stock (menu state 1,
+  as the original), with the original's priorities and house substitution; two exceptions place
+  a site before its goods are in stock, as a player does: the school while none is complete, and
+  the **key building** (the outpost wanted for want of sites or of a short good, else a wanted
+  warehouse) while the town has no open site.
+- **Site finder, as built.** Candidates are the cells of every block the town owns; the test is
+  the player's placement test (`Logistics.canPlace`; the mine, harbour and shipyard, which have no
+  territory flag, `canPlaceSite`), no unit on the footprint grown by one, and the margin read as
+  **no building on the ring two cells around the footprint** (so buildings stay at least two
+  cells apart). The candidate nearest to the reference point wins (wrapped max + min/2), ties by
+  cell index; a candidate above the mountain height counts only after every level one (not for
+  outposts). A territory without such a site is searched once more without the margin. Mines:
+  the nearest cell of the square rings up to 40 around the town centre above the mountain height
+  that passes the test. Add-on harbour and shipyard (no territory flag either): the nearest cell
+  of the square rings up to 64 around the town centre whose footprint grown by one holds no
+  building or nature object and 1 to size_y + 3 land cells, one of them on the town's island, and
+  that passes the add-on's shore test (`Logistics.canPlaceShore`, with the open-sea rule of the
+  map types). The original searches the padded rectangles within 24 cells of the town centre;
+  on large seas most start towns have no coast that near. A failed search lets that type rest 300 ticks (`PlanTown.back`); a
+  failed or resting placement counts a miss, and an evaluation after a miss counts a failure in
+  a row (`PlanTown.fails`).
+- **Anti-stall, as built.** Builders: 2 from 10 people (3 above 20), plus one per three open sites
+  beyond two, at most 5. The school: target 1 whenever none is complete, its cost in the reserve,
+  placed without goods. A town with sites and no builder (living or queued) takes a free builder
+  of another town of the nation that has at least two (or one and no site) with the player's
+  right-click order onto its first site, at most every 300 ticks. Checked in the engine (test
+  below): finishing the site does **not** move him (a builder does not enter the site or the
+  finished house), and a residence or training building refuses or keeps him; resettling
+  (`economy.md` 3.4, `Logistics.entered`) happens when he enters any other completed building of
+  that town. So once idle the lent builder (`PlanTown.lent`) is ordered into such a building (a
+  warehouse, laboratory, market ...) and moves there; a town with none gets him onto its next site
+  instead (he stays lent). A site
+  whose hit points, outstanding goods and delivered goods have not changed for 6,000 ticks while
+  the town has a builder and every good it still needs in stock is demolished (it cannot be
+  reached); the targets queue it again elsewhere.
+- **Making room (our addition).** A territory can fill up completely (the play-tester's town of
+  IA 7g: 34 buildings on the 1,492 cells of a lone town hall, no cell left even for an outpost).
+  A town whose wanted buildings found no site for 10 evaluations in a row, and whose wanted
+  outpost (else warehouse) has no site either, demolishes the completed house nearest to the
+  outpost's goal (at least as large as that building), at most once per 3,000 ticks and only
+  while it has more than 8 houses; until the outpost stands, only it (and a missing school) is
+  queued, so nothing else takes the ground. A house's own ring of free cells is kept free by
+  every placement, so the outpost fits where the house stood once the rubble is carried off.
+- **Training, as built.** The original's rules (ADT 1.6) with the builders above and a **porter
+  floor** (our addition, measured): every trainee is a porter and only porters haul, and the
+  defence floor of 2.9 asked for up to 8 hunters in towns of 30 people, which left 2 porters
+  hauling for 40 people. A and B count only while the porters not promised to queued orders are
+  at least 20 % of the population, C (offence, scouts, priests) from 30 %; the buildings'
+  operators, builders, the naval planner's ships and the founder always.
 
 ### 2.7 Expansion
 
@@ -266,6 +546,41 @@ keeping enough free porters for training.
   of candidates. The founder must be free and outside buildings; a mission that fails releases
   him (group 0); in the add-on the mission goes on after the ship trip.
 
+*Our build (December 2026, `src/engine/ai-plus/expansion.ts`, `economy.ts`; implemented):*
+
+- **Outposts, as built** (`outpostWanted`, asked by the planner's targets; one outpost site at a
+  time): (b) a short good (the wanted buildings and sites ask for more than the stock) whose
+  nearest wood or stone is more than 25 and at most 70 cells from every store and outside the
+  territory: toward it (one outpost reaches 10..20 cells, so a chain of them reaches farther);
+  (a) wanted buildings found no site in the last three evaluations, or (c) more than 40 people
+  and fewer outposts (sites included) than population / 20: toward the free-land direction, the
+  one of 16 points 30 cells from the town centre (an integer table) with the most land below the
+  mountains outside every territory around it. The outpost's site is the free cell of the
+  territory nearest to that goal. Not built: the mountain for a mine (the mine needs no
+  territory) and the coast for a harbour (the add-on harbour needs no territory either: its sites
+  are searched up to 64 cells from the town centre, 2.6).
+- **Research for the add-on, as built.** In add-on worlds the shipyard's, harbour's, fishing
+  boat's and transport ship's inventions follow hunting in the research priority (2.8).
+- **Garrisons, as built.** Every 150 ticks a completed outpost files one worker request for an
+  archer per free garrison place not covered by occupants, open requests or archers on their way,
+  while the town has free archers. (The watchtower scouts belong to the military think, 2.9.)
+- **New towns, as built** (`expansionThink` replaces the original's founding check in the
+  nation's think): founders in group 54 without a running mission are released first (also those
+  of older Enhanced saves). A new town is wanted while the nation's town list has fewer than 8
+  (and the UI's 10) entries, the map has at least 2,500 free land cells (land below the
+  mountains in no territory, recounted every 3,000 ticks), the smallest town has more than 25
+  people or a town's wanted buildings found no site three times in a row, and a site exists
+  (searched every 1,500 ticks). Then the largest town wants a founder (C[10] = 1, cleared
+  elsewhere), and a free founder outside the buildings of any town starts the mission (one at a
+  time). Sites: the map's start candidates and points every 8 cells around each own town, in no
+  territory, on land, 35..70 cells from the nearest own town, at least 40 from every foreign
+  town; score = free land within 12 cells + 2 x forest (at most 30) + 3 x stone (at most 20)
+  within about 20 cells - distance / 4; around the best six the original's site test and ring
+  walk (`Ai.siteValid`, radius 20) give the exact site. The mission (`foundingRun`) follows the
+  original's steps a..f; a mission that finds no site, cannot reach it (no approach cell, or five
+  failed walks) or runs longer than 9,000 ticks releases its founder and marks the site given up
+  (the last 16).
+
 ### 2.8 Research (fixes S7)
 
 At every choice the whole table is scanned from the start; the first invention that is neither
@@ -275,26 +590,44 @@ barracks, outposts, metallurgy (mine, armoury), then the original table order. A
 with no topic re-scans every 500 ticks, so nothing stays open for good. Research spending as
 the original (ADT 1.9), with the reserve of 2.5 for money.
 
+*Our build (December 2026, `pickResearch` in `src/engine/ai-plus/expansion.ts`; implemented):*
+priority order: the stonemason's and the woodcutter's inventions, hunting, in add-on worlds the
+shipyard, the harbour, the fishing boat and the transport ship, the outposts (here when a town of
+the nation has 15 completed buildings), the warehouse, the barracks, the outposts,
+the mine, the armoury; for a priority invention whose prerequisites are open, its first open
+prerequisite that is available; then table order. "Being researched" is the current project of
+another living town of the race (not the original's "started" marks, which older saves carry as
+orphans). The original's cursor is not used (and not changed). A laboratory that becomes active
+keeps a running project (the original replaces it and orphans it); a completion picks anew; the
+economy re-scans every 500 ticks a town whose first laboratory is active and that has no open
+project. Research spending: the original's sliders unchanged.
+
 ### 2.9 Military
 
 **Measures.** Unit power = HP x 100 + max damage x 500 / cooldown (the army power of ADT 2.1);
 the strength of a group is the sum. The computer player knows every nation's units (as the
 original's strength measure does).
 
-**Defence floor (goal 4).** Per town: defence power wanted = max(population x 40, 1.2 x the
-power of the strongest enemy group seen in or near its territory in the last 6,000 ticks).
-Defenders (group 52) are trained and kept up to that; garrisons count. Defenders stay inside
-the territory, answer intruders as a group (three defenders per intruder as the original, but
-only when the defenders' power exceeds the intruders'), and return after the fight.
+**Defence floor (goal 4).** Per town: defence power wanted = max(the full-health power of the
+original's defence budget, P / 10 heads (ADT 2.2) times the personality's defence factor, split
+over the trainable types as the original does, 1.2 x the power of the strongest enemy group seen
+in or near its territory in the last 6,000 ticks). (The first draft said population x 40, which
+is less than one hunter, 5,250, at population 100: the power measure is dominated by HP x 100. A
+flat 1,000 per resident was tried first; it doubles the original's early head count where only
+hunters can be trained.) Defenders (group 52) are trained and kept up to that; garrisons count. Defenders stay inside the territory, answer intruders as a group
+(three defenders per intruder as the original, but only when the defenders' power exceeds the
+intruders'), and return after the fight.
 
 **Field army.** Fighters beyond the defence floor gather at a rally point inside the home
 territory (the side facing the chosen target). A main attack starts when:
 
 - the target is a nation at war (relation 0 or 1) chosen by: weakest town power at the target
   town, distance, grudge (who attacked us), profile;
-- the field army's power is at least 1.5 x the target town's defence power (its fighters within
-  40 cells of its town hall plus 2 x each garrisoned outpost), and at least 8 units;
-- the nation's economy is not stalled (no stall flag, 2.1).
+- the field army's power is at least the personality's superiority (1.2 .. 2.0, default 1.5) x
+  the target town's defence power (its fighters within 40 cells of its town hall plus 2 x each
+  garrisoned outpost), and at least 8 units;
+- the nation's economy is not stalled (it has a completed school or barracks, so losses can be
+  replaced).
 
 The army moves to a staging point 15..20 cells before the target, waits until 80 % of its
 members arrived (at most 600 ticks), then attacks: the original's assault and skirmish target
@@ -315,6 +648,129 @@ above (defence factor, attack superiority, raid frequency, expansion pace, diplo
 (superiority 2.0, few raids), 3 raider (raids often, small main attacks), 4 builder (never
 attacks first, strong defence, fast expansion), 5 escalating (army size grows with time).
 
+*Our build (December 2026), `src/engine/ai-plus/military.ts`:*
+
+- **Jobs.** The town's military job (0x34, every 50 ticks) prunes the intruder records, measures
+  the threat, and every second run writes the defence wants (B) and the defence group; every run
+  it answers intruders. One army job per nation (0x35, every 50 ticks, never the Classic routine
+  in an Enhanced world) runs the army, the raids and the field pool. The think's military part
+  (every 150 ticks) writes the offensive wants (C), the scouts, stops fights with nations that are
+  no longer hostile, chooses the target, launches armies and raids. State: `MilNation`,
+  `MilTown` in the AI snapshot's `plus` (missing fields get their defaults, so older states load).
+- **Groups.** 52 the town's defence group, 53 the nation's field army (the pool at the rally, the
+  army, the raid parties). Units of groups 50, 51, 54 and 61 are never touched; free group-0
+  hunters the economy gang still lacks (A[17] minus its members), free group-0 archers for open
+  garrison places (the garrison requests of `logistics.complete`) and free group-0 priests for
+  temples without their operator are left alone; every other hunter, soldier and priest of the
+  town outside buildings is in 52 or 53.
+- **Personalities** (`PERSONA`): defence factor 100 / 110 / 140 / 110 / 160 / 110 %,
+  superiority 1.2 / 1.5 / 2.0 / 1.5 / 1.5 / 1.5, raid interval 3,000 / 6,000 / 12,000 / 3,000 /
+  none / 6,000 ticks, minimum army 8 / 8 / 10 / 6 / 10 / 8 (the escalating one's grows by one per
+  20,000 ticks, at most 30). The builder trains no offence and attacks nobody until a nation
+  attacked it in the last 18,000 ticks, and then only that nation.
+- **Wants.** B (defence): archers for every garrison place of the town's outposts (as the
+  original); the defence heads trunc(P x factor / 1,000) over the trainable soldier types, the
+  strongest half, the next half of the rest, ..., hunters min(6, rest) (the original's split);
+  when 1.2 x the threat exceeds their power, heads of the strongest trainable type (else hunters)
+  for the gap, at most 20. C (offence): the original's K = (P - base) / div (ADT 2.3) with the base raised so a town
+  builds up first (12 or 14 instead of 6 or 8), the same split; a priest per town once the
+  nation has 8 fighters, two from 20; scouts: one explorer per nation for profiles 0 and 1 from
+  population 16 (the original's quirk of sending every idle scout, watchtower scouts included,
+  is gone).
+- **Defence group.** The town's units outside buildings, the strongest first (members kept
+  first), until the floor minus the garrisons' power is reached. The threat, per hostile nation,
+  is the power of its armed units within 35 cells of the town hall that do not stand in their own
+  nation's territory (an enemy's rally next door is no threat), the strongest, kept 6,000 ticks.
+  (Counting half of a hostile field army within 90 cells as well was measured, 10 seeds, and
+  dropped: more units at home, more retreats, no fewer towns lost.)
+- **Response.** Defenders = the defence group and the field army's units standing in the
+  territory. Hostile intruders (the original's records and test, each unit once): when the
+  defenders are at least as strong, three per intruder, the nearest defenders first, the lowest
+  tier first, leftovers on the nearest intruder; when weaker, only intruders within 15 cells of
+  the town hall or attacking the town's buildings, three each, the rest gather at the town hall.
+  Defenders chasing an enemy more than 40 cells from the town hall out of the territory are
+  called back; idle defenders farther than 15 cells from the town hall walk back. A unit already
+  fighting an enemy fighter keeps it. A town whose defenders are weaker calls the field army: for
+  300 ticks after the call the idle pool walks to that town's hall instead of the rally and
+  fights there as its defenders. Attacks on the town raise the nation's grudge against the
+  attacker's race (used by targets and diplomacy).
+- **Rally.** 12 cells from the town hall of the nation's town nearest to the intended target,
+  toward it, inside the home territory (else next to the town hall); the intended target only
+  changes when another one scores a quarter better. Idle pool units farther than 12 cells walk
+  there (each its own cell of the move order's spiral, not a player order, so they answer
+  strikes); idle priests there heal the wounded around them.
+- **Targets.** Every living town of a nation the computer player is hostile to (`ai.hostile`,
+  which also knows the peace time), at war only when the opinion asks for war (2.10: a nation it
+  wants a truce with is left alone, raids too; without contact every hostile nation), scored by its defence power (twice for the opportunist), 500
+  per cell of distance, minus 2,000 per grudge point, plus 50 per tenth of the opinion (2.10);
+  a town the army retreated from is skipped for 6,000 ticks.
+- **Launch and march.** The pool units within 15 cells of the rally that stand still are the
+  army (priests of the pool go along). Staging point: 40 cells from the target's town hall
+  toward the rally, further out (up to 70) until outside the target race's territory. The army
+  marches in legs of at most 30 cells from its centre, each member to its own cell of the
+  spiral, and starts the next leg when 80 % of the fighters are within 8 cells of the waypoint
+  (at most 600 ticks per leg; 3,000 at the staging point while members wait for ships); idle
+  stragglers walk on. On the march it retreats when the target race's power within 20 cells of
+  its centre (outposts in range counted twice) exceeds its own by more than 1 / 0.7; a march that
+  takes more than 9,000 ticks ends. Add-on: the staging point is moved closer in until it is on
+  the target's island; members on another island make one transport request per island (as the
+  original's join) to the staging point and wait. Open: pool units of a town on another island
+  than the rally cannot walk there and never join an army; island armies were only checked in
+  smoke runs (Gold island free play, 60,000 ticks, two seeds: armies launch and fight, at most 2
+  requests held, deterministic).
+- **Attack.** Every 50 ticks: the target town fell = success; not hostile any more = home;
+  fighters fewer than max(3, 2/5 of those launched) = back home to join the next, larger army
+  (counted as a retreat); its power below 0.7 x the target race's power within 40 cells of the
+  target point (garrisons twice) = retreat; more than 9,000 ticks = home. Targets: the target
+  race's armed units within 40 cells of the target point or 12 of the army first, three per
+  target (the skirmish); else the first building of the original's important list (barracks,
+  school, laboratory, large and small outposts, town hall) and the town's outposts, six per
+  target (the assault); the nearest free members first. A member keeps a running attack on a
+  target of that tier or lower only while the target is at the battle (within 45 cells of the
+  target point or 12 of the army), so the retarget after a kill (`combat.md` 3.6) no longer
+  leads members away after civilians. Priests follow the army and heal.
+- **End.** Members leave their ship requests (add-on), have their jobs cancelled and walk to the
+  rally as one group; they are the pool again.
+- **Raids.** Conditions as above plus at most two parties at once and the personality's
+  interval; the party is the last 2..4 hunters and archers of the pool standing near the rally;
+  the target the nearest raid target of a hostile nation within 100 cells of the rally: a porter,
+  builder, farmer, woodcutter or stonemason outside buildings, or a construction site that is not
+  a school or town hall (so a raid cannot cause the dead end of ADT 1.15), where no outpost of
+  that race reaches (its range + 4) and the race's armed units within 12 cells are weaker than
+  the party. The party walks there, attacks when its centre is within 10 cells, takes the next
+  safe target within 15 cells after a kill (its attacks have no retarget, `combat.md` 3.6, so a
+  kill never leads it to a school site or a tower), never attacks finished buildings, towers or
+  outposts, and returns after 2,400 ticks, when nothing is left near it, or when the place is
+  no longer safe. Add-on: only targets on the rally's island (raids walk). Budget: fighters trained (new fighter ids at each think) and raiders lost, in
+  six buckets of 3,000 ticks.
+- **Peace.** Every 50 ticks (the army job) and at every think, every unit of the nation that
+  attacks an object of a race the nation is not hostile to, or shoots at one from a tower (the
+  garrison fire job, `combat.md` 9.6), has that job cancelled, and the army and raids against that
+  race end (a relation change cancels nothing by itself, ADT 3.8, and the next impact would turn
+  the pair back to war).
+- **Measured** (December 2026, `tools/ai-bench.ts`, 120,000 ticks, free play, means per computer
+  nation, 10 seeds 473942186 and 1..9; "without" = the same tree with the Enhanced economy and
+  the Classic military and diplomacy): three computer players: towns 4.1 (without 5.0), buildings
+  219 (243), population 428 (474), fighters 136 (163), defenders 62 (120); armies 6.5 per nation,
+  of which 1.0 took their town, 3.9 came back (retreat or too few left), the rest ended by a truce
+  or a time cap; raids 4.7 (0.5 raiders lost per nation); towns lost 0.9 (0.1); one nation of 30
+  dead (at tick 112,750); per living town 54 buildings (49). The Classic military launches no
+  army at all here: its attack gate is the relation to the human player (ADT 2.4), and there is
+  none. Idle human: towns 5.1 (5.7), buildings 270 (284), population 546 (594), armies 6.2
+  (Classic 8.0), towns lost 1.1 (0.1), no nation dead (one at 21,150 without). The armies grow
+  (living nations, three computer players: 32 / 92 / 126 / 141 fighters at 30,000 / 60,000 /
+  90,000 / 120,000 ticks; idle human 31 / 95 / 141 / 172). Relations: changes per 30,000-tick
+  window 5.5 / 5.7 / 4.2 / 4.3 (without 7.9 / 2.3 / 3.1 / 1.1), 16.6 accepted offers per run, 0.5
+  truces per run broken by an impact (9.7 before the truce preparation). The economy's cost is the
+  war (towns lost, fewer towns founded); per living town it is not smaller. The military and
+  diplomacy take about 0.03 ms per tick (of 0.24..0.35 for the whole simulation).
+- **Open**: pool units of a town on another island than the rally never join an army; a tower
+  whose range covers the other nation's units keeps a fight under way, so that pair cannot agree
+  a truce while it shoots; the raider personality's small armies come back often (14 of 16 in a
+  100,000-tick run with profiles 3, 4, 5 forced); a free idle scout can still be taken as the
+  explorer (a scout already sent to a watchtower has a job and is left alone).
+- Tests: `test/ai-plus-military.test.ts`.
+
 ### 2.10 Diplomacy (goal 6)
 
 Each computer nation keeps an opinion (-100..100) of every other nation, moved every think by:
@@ -334,12 +790,72 @@ above 20; at least 6,000 ticks between two changes of the same pair; a peace is 
 opinion's thresholds. The embassy is wanted from population 15 (as the original) also in later
 towns when the first town has none.
 
+*Our build (December 2026), `src/engine/ai-plus/diplomacy.ts`:* opinions in tenths
+(-1000..1000), every think moved an eighth of the way (at least one tenth) toward a target value:
+
+| factor | tenths |
+|---|---|
+| personality | aggressive -350, opportunist -150, cautious +50, raider -300, builder +300, escalating -250 |
+| power (every armed unit's ADT 2.1 army power, inside buildings too) | the other below 1/2 of ours -250 (opportunist -400), below 2/3 -150, below 4/5 -100; above 2 x ours +300, above 5/4 +150 |
+| borders (nearest town halls) | below 60 cells -150, below 80 -80 |
+| attacks (the military's grudge, raised per hostile attacker recorded at a town, decaying by 1/16 per think) | -40 per point, at most -600; half when the attacker is stronger than 5/4 of us |
+| a town lost to a stronger nation in the last 12,000 ticks | +200 (the weaker seeks peace) |
+| a town taken from them in the last 12,000 ticks | +300 (the war reached its goal) |
+| crowding (residents per territory cell above the other's, borders below 80) | -80 |
+| war lasting beyond 12,000 ticks (weariness) | +10 per 600 ticks, at most +400 |
+| peace lasting | cautious and builder +10 per 600 ticks (at most +250); aggressive, raider, escalating +10 per 600 (at most +150) and from 24,000 ticks -10 per 600 (restless, at most -300); opportunist at most +100 |
+| ceasefire lasting beyond 6,000 ticks (a truce does not last) | 15 per 600 ticks, at most 500: toward peace for the calm, toward war for the restless; the opportunist toward war when it is the stronger, toward peace when the weaker |
+| a common enemy (both at war, relation 1, with the third nation) | +150 |
+
+- **Desired relation** with a hysteresis of 10 points: from war (and no contact) ceasefire above
+  -30, peace above 30; from ceasefire war below -50, peace above 30; from peace ceasefire below
+  10, war below -50.
+- **Offers** when the desired relation differs, the pair has contact (not 0), its last change
+  (by anybody) is 6,000 ticks old, a peace 12,000 ticks old, and no offer to that nation in the
+  last 3,000 ticks; from the first embassy of any town that is active with its diplomat inside,
+  at most one offer per embassy and think (a second would recall the diplomat and replace the
+  first errand, ADT 3.4 step 1).
+  Changes are taken from the observed relation, so offers of the other side, contact, closure and
+  impacts reset the timers too.
+- **Acceptance flags**: peace above 10, ceasefire above -50 (the thresholds with the hysteresis in
+  the offer's favour), and from war only while no fight is under way between the two (no unit of
+  either attacking the other or shooting at it from a tower), because the next impact would end
+  the truce at once.
+- **A truce is prepared**: when the opinion asks for ceasefire or peace with a nation it is at war
+  with, the nation first stands down: its army and raids against that nation end and its units
+  outside its own territory stop attacking it (defenders at home still answer); it offers once no
+  fight is under way. At war the military attacks only nations the opinion asks war with; without
+  contact (relation 0, no embassies, so no offer is possible) it acts on hostility alone, as the
+  original.
+- **Embassy**: when the first town is not above 15 and the nation has no embassy (sites
+  included), the largest town above 15 wants one (C[42], added to the planner's targets as the
+  original adds C to its building targets, ADT 1.4).
+- The military's target score includes the opinion; ceasefire and peace stop its fights (2.9
+  "Peace"). Tests: `test/ai-plus-military.test.ts`.
+
 ### 2.11 Add-on
 
 - The founder carried by ship keeps his mission (fix of S8 in `addon.md` 8.4).
+  *Our build (December 2026, `expansion.ts foundingRun`):* the founding mission waits while its
+  founder is aboard a ship (he keeps group 54) and goes on after the landing (2.7); a waiting
+  founder whose ship request has ended asks again.
 - Transport requests are removed when served, so the 50-request cap never blocks armies (S11).
+  *Our build (December 2026, `naval.ts`, Enhanced only):* the cap counts only open requests; the
+  planner run drops served requests no ship works for any more (ships in states 2..4 keep theirs)
+  and open requests whose waiting units all left without goods; an ending Enhanced army takes its
+  members off the waiting lists (`Naval.dropWaiting`), so no ship fetches them later. Classic keeps
+  the cap and every served request.
 - Fishing boats fish at the nearest fish to the harbour instead of random sea cells.
-- Warships patrol the town's coast instead of random sea cells.
+  *Our build (December 2026, `economy.ts fishing`):* every 150 ticks while food has room, a
+  fishing boat of the gang without a fishing job gets the nearest catchable fish to the town's
+  first harbour (else the town centre) that no other boat of the town is taking
+  (`Naval.startFishing` with that fish); a boat that is fishing keeps its job (the original
+  replaces it with a random sea cell every 150 ticks).
+- Warships patrol the town's coast instead of random sea cells. *Our build (December 2026):* the
+  warship's explore job (0x28, `addon.md` 8.2) draws its point within 20 cells of the coast
+  nearest its town (the first ship cell of a spiral around the town hall) and sails to the
+  nearest ship cell there (`military.ts shipPatrol`, called from `Ai.exploreShip` in Enhanced
+  worlds); Classic keeps the random map cell.
 
 ## 3. Phases
 
@@ -347,10 +863,10 @@ towns when the first town has none.
 |---|---|---|
 | 0 | edition switch (roadmap) | - |
 | 1 | benchmark tool (section 4); enhanced AI skeleton (module, state, snapshot, dispatch) | 0 |
-| 2 | economy and planner (2.5, 2.6, 2.8), the stall fixes S1..S7 | 1 |
-| 3 | expansion (2.7), founding fixes S8, garrisons S9 | 2 |
-| 4 | military (2.9), add-on fixes (2.11) | 1 |
-| 5 | diplomacy (2.10) | 4 |
+| 2 | economy and planner (2.5, 2.6, 2.8), the stall fixes S1..S7 (implemented December 2026) | 1 |
+| 3 | expansion (2.7), founding fixes S8, garrisons S9 (implemented December 2026; the watchtower scouts with 2.9) | 2 |
+| 4 | military (2.9), add-on fixes (2.11) (implemented December 2026) | 1 |
+| 5 | diplomacy (2.10) (implemented December 2026) | 4 |
 | 6 | rules R1 peace time, R3 food, R4 selection | 0 |
 | 7 | map types R2 | 0 (ships: Gold data) |
 
@@ -362,3 +878,62 @@ nation every 10,000 ticks: towns, buildings, sites, population, territory cells,
 units by role, army power, research count, money, and stall flags (wood at 0 for 5,000 ticks, a
 want without a site for 10 evaluations, no new building for 20,000 ticks). It is the measure
 for every change of section 2 and for the balance decisions of principle 3.
+
+*Our build (December 2026), the economy columns:* `area` counts the cells of the blocks the
+nation's towns own (the AI's own block count is inflated by the count quirk of `economy.md`
+11.5: a Classic nation without outposts showed 8,952 cells for four towns); `wh` the completed
+warehouses; the stall flags by cause: **W** wood at 0 for 5,000 ticks, **B** no new building
+for 20,000 ticks although the town wanted one in the last 2,000 ticks (its build queue, or the
+Enhanced planner's wanted types, not empty), counted as **X** instead of B once the map has no
+stone left (stones never come back, `units-and-jobs.md` 7.5); each report prints the trees and
+stones left. `--peace <ticks>` gives Enhanced worlds a peace time (R1), so the economy can be
+measured without wars.
+
+*Measured (December 2026; seeds 473942186, 1, 2, 3, 4; 120,000 ticks; free-play menu defaults;
+means per computer nation; the Enhanced military and diplomacy of 2.9, 2.10 included, peace =
+`--peace 120000`):*
+
+| run | towns | buildings | population | area (cells) | outposts | warehouses | nations with a stalled town | dead nations | gold |
+|---|---|---|---|---|---|---|---|---|---|
+| Classic, idle human | 3.3 | 136 | 331 | 4,924 | 0 | 4.1 | 3 of 10 (W 1, B 2) | 1 | 362,000 |
+| Enhanced, idle human | 5.1 | 259 | 511 | 20,051 | 21.5 | 15.6 | 2 of 10 (B 2) | 0 | 554,000 |
+| Enhanced, idle human, peace | 6.2 | 288 | 605 | 20,936 | 23.2 | 17.2 | 0 of 10 | 0 | 712,000 |
+| Classic, three computer players | 2.5 | 117 | 278 | 3,680 | 0 | 3.5 | 6 of 15 (B 6) | 0 | 320,000 |
+| Enhanced, three computer players | 3.7 | 210 | 413 | 14,534 | 17.9 | 12.0 | 1 of 15 (B 1) | 3 | 443,000 |
+| Enhanced, three computer players, peace | 4.8 | 249 | 481 | 16,427 | 27.7 | 12.7 | 0 of 15 | 0 | 503,000 |
+
+Over time (idle human; buildings at 40,000 / 80,000 / 120,000 ticks): Classic 55 / 122 / 136,
+Enhanced 117 / 245 / 259, Enhanced with peace 125 / 282 / 288. The Enhanced nations build until
+the map's stone is used up, on these 256 x 256 maps between about 80,000 and 100,000 ticks; after
+that their wants wait for stone that no longer exists (X: 3 of 10 and 5 of 15 nations at 120,000,
+all of them with peace). The three B flags of the runs with wars are of the same kind: the map's
+stone had reached 0 and the rubble of towns destroyed in the wars brought back a few stones
+(7..127), which ends the X count without feeding the towns. Gold piles up in both editions: buildings cost no gold, research is
+complete by about 40,000 ticks, and training is the only other use; it is not a stall (no
+want waits for gold). The dead nations and the towns lost come from the wars of 2.9 (Classic
+loses a nation on one seed too). Per tick the Enhanced runs take about 3 times as long as
+Classic (44 s against 15 s for seed 3 with three computer players), mostly for the larger world
+(twice the units walking and fighting); the economy and planner jobs are about 14 % of the run
+time.
+
+The play-tester's save of IA 7g, loaded as an Enhanced world (the Sajiki town of 34 buildings on
+a full lone-town-hall territory, wood at 0 from two mines, no warehouse, capacity 25): Classic
+places 1 building in 40,000 ticks; Enhanced pauses both mines, places the outpost toward the
+stone as its key building and then the warehouses, and stands at 71 buildings (and 2 sites), 151
+people, 4 warehouses (capacity 125) and 6 outposts after 40,000 ticks. (An earlier build, which
+placed the outpost only with its goods in stock, had let the territory fill up until no site was
+left even for the outpost; that town recovered by tearing down a house, 2.6 "Making room".)
+
+The navy with the add-on rules (Gold data, all three races computer players, development Mittel,
+seeds 1..6, 30,000 ticks; nations with a completed harbour, a completed shipyard, a fishing boat
+and a transport ship / nations without any naval building): island free play (`InfiniteAO.mdb`
+record 0) Classic 16 of 18 / 1, Enhanced 16 of 18 / 0; Binnenmeer Classic 7 of 18 / 9,
+Enhanced 15 of 18 / 0; Küsten Classic 8 of 18 / 7, Enhanced 18 of 18 / 0. (Before the shore
+search of 2.6 the Enhanced site finder looked for harbours only inside the territory, where most
+start towns on a large sea have no coast.)
+
+Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve and
+the conversion, gatherers beyond the original's search, the site finder on a plateau the
+original refuses, the outpost wish, making room, the lent builder who moves, stuck sites, the
+research scan and re-scan, the founder fixes, the snapshot round trip with older Enhanced
+saves).

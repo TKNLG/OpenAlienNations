@@ -155,6 +155,12 @@ routines looks at the relation; nothing that is already fighting does, and a rel
 cancels nothing (`ai-diplomacy-trade.md` 3.8). A ceasefire or peace set during a fight is
 therefore broken again by the first impact of either side that lands after it (5.1 step 6, 11).
 
+*Enhanced Edition (our design, `enhanced-edition.md` R1):* while the peace time of a free-play or
+multiplayer game lasts, every pair of nations is "not hostile" for every row above: 2.1 refuses an
+armed unit acting on another nation (so no order, help rule, retarget, guard or computer-player
+attack starts), guards and outposts skip every nation, attack orders on another nation are refused
+in the command handling, and the impact sets no war. Classic is unchanged.
+
 ---
 
 ## 3. Attack job (0x08) (C, run `00472b20`, vtable 0x4A572C)

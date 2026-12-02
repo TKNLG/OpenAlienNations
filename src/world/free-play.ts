@@ -7,12 +7,20 @@
 // menu's start seed. Both lead to the same world: from the start seed the re-roll chain is
 // deterministic and ends on the final seed, from the final seed the first try succeeds. A save is
 // therefore always rebuilt through the whole chain, never from `generate(seed)` alone.
+//
+// Enhanced Edition map types (docs/game/enhanced-edition.md R2, `Mission.mapType`): the original
+// generator, then the map type's pass (map-types.ts) inside the same chain, so every try, every
+// save and every multiplayer peer gets the same terrain. Start positions only on the main land
+// mass; on a base install no nature off it either (nobody can reach it). With "Addon: Ja" (an
+// add-on record) the terrain becomes an add-on terrain (open sea, island ids) and gets fish.
 
 import type { Mission } from '../formats/mission.ts';
 import { generateTerrain, type Terrain } from './terrain.ts';
 import { generateWorld, type PopulateResult } from './populate.ts';
 import { generateIslandTerrain } from './island-gen.ts';
 import { generateIslandWorld } from './island-populate.ts';
+import { applyMapType, addonMapType, mapTypeFish, mapTypeOf, type MapTypeResult } from './map-types.ts';
+import type { PopulateOptions } from './populate.ts';
 
 export type HallSize = { sizeX: number; sizeY: number; radius: number };
 
@@ -44,6 +52,30 @@ export function buildGeneratedWorld(m: Mission, o: FreePlayOptions): { terrain: 
   const races = m.races.map(r => (o.humans ? { ...r, computer: r.present && !o.humans.includes(r.race) } : r));
   const players = races.filter(r => r.present).map(r => ({ race: r.race, computer: r.computer, hall: o.humans && o.hallOf(r.race) }));
   const common = { players, network: !!o.humans, hall: o.hallOf(o.player), humanTownHall: false };
+  const mapType = mapTypeOf(m.mapType);
+  if (mapType) {
+    // the populate options follow the terrain of the current try of the re-roll chain: the
+    // generator below sets them before generateWorld populates that terrain
+    let pass: MapTypeResult | null = null;
+    const opt: PopulateOptions = {
+      ...common, resources: m.resources ?? 2,
+      startOk: (x, y) => !!pass && pass.mainland[(y << m.sizeBits) | x] === 1,
+    };
+    const g = generateWorld(m.seed, m.sizeBits, (s, b) => {
+      const t = generateTerrain(s, b, o.pick);
+      pass = applyMapType(t, s, mapType, o.pick);
+      if (!m.addon && pass) opt.offLimits = pass.mainland.map(v => (v ? 0 : 1));
+      return t;
+    }, opt);
+    if (!m.addon) return { terrain: g.terrain, result: g.result, seed: g.seed };
+    const terrain = addonMapType(g.terrain);
+    const fish = mapTypeFish(terrain, g.seed, mapType, m.resources ?? 2, g.result.objects);
+    // fish are nature: after the populator's nature, before the players' objects (as 10.2.5)
+    const objects = [...g.result.objects];
+    const at = objects.findIndex(x => x.cls !== 2);
+    objects.splice(at < 0 ? objects.length : at, 0, ...fish);
+    return { terrain, result: { ...g.result, objects }, seed: g.seed };
+  }
   if (m.addon) {
     const aoPick = o.aoPick;
     if (!aoPick) throw new Error('buildGeneratedWorld: add-on tile sets missing');

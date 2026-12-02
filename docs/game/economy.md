@@ -932,7 +932,9 @@ Repairs (builders, money) are outside this document.
   again and again (food% 0, h <= 66: births slowed to 1/4 and every 9th resident a criminal).
   Now `Town.cropPct` holds the ring (saved and hashed, snapshot version 12; older saves start
   with the ring off); `Economy.setCropRing`, `convertNow`; command `convert` with 0..100 or
-  `CONVERT_NOW` (255); test `test/economy.test.ts`.*
+  `CONVERT_NOW` (255); test `test/economy.test.ts`.* *Enhanced Edition (our design,
+  `enhanced-edition.md` R3): 1 crop -> 4 food in both paths, and a delivery converts only the
+  crops whose food fits (n capped by trunc(space / 4)); Classic keeps 2 and the rules above.*
 - **Removing goods (C, `0046e910`):** stock = max(0, stock - amount).
 - **Losing a store (C, `0045ff30`, 0x45FFC9..0x46001A):** only for a building whose capacity
   test above holds (so **not** for a market: +0x120 = 0 skips the whole block): capacity drops by

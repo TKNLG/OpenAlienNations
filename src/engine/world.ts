@@ -237,7 +237,16 @@ export interface WorldSetup {
   };
   /** the game's edition (docs/roadmap.md "Enhanced Edition"); default classic */
   edition?: Edition;
+  /** Enhanced Edition, free play and multiplayer: the tick at which the peace time ends
+   *  (docs/game/enhanced-edition.md R1, `peaceTicks`); 0 or absent = none. Ignored in Classic */
+  peaceEnd?: number;
 }
+
+/** ticks per minute at normal speed (10 ticks per second, economy.md 1.2): game speed changes the
+ *  ticks per second, not the ticks */
+export const TICKS_PER_MINUTE = 60000 / TICK_MS;
+/** the peace time's end tick for a setting in minutes (a new world starts at tick 0) */
+export const peaceTicks = (minutes: number): number => Math.max(0, Math.trunc(Number(minutes) || 0)) * TICKS_PER_MINUTE;
 
 /**
  * The two editions (docs/roadmap.md "Enhanced Edition"): 'classic' reproduces the original 1999
@@ -279,8 +288,9 @@ export interface ScheduledCommand { tick: number; seq: number; cmd: Command; }
  *  25: the economy's no-record flag (`noRecord`, mdb.md "Goals"; absent = a record is loaded);
  *  26: construction orders keep their placement tick (`BuildOrder.placed`, units-and-jobs.md 6.4 "Site
  *  destroyed"; older sites count from tick 0); 27: the world's edition (`World.edition`,
- *  docs/roadmap.md "Enhanced Edition"; older saves are classic) */
-export const SNAPSHOT_VERSION = 27;
+ *  docs/roadmap.md "Enhanced Edition"; older saves are classic); 28: the Enhanced Edition's
+ *  peace-time end tick (`World.peaceEnd`, enhanced-edition.md R1; older saves have none) */
+export const SNAPSHOT_VERSION = 28;
 /** `convert` command value for UMWANDELN (the original's byte 0xFF) */
 export const CONVERT_NOW = 255;
 export interface WorldSnapshot {
@@ -316,6 +326,8 @@ export interface WorldSnapshot {
   advisor?: [number, number, number][];
   /** the world's edition (version 27); absent = classic */
   edition?: Edition;
+  /** the peace time's end tick (version 28, enhanced only); absent = none */
+  peaceEnd?: number;
 }
 
 export class World {
@@ -378,6 +390,9 @@ export class World {
   /** the edition (WorldSetup.edition, docs/roadmap.md "Enhanced Edition"): fixed for the world's
    *  lifetime, saved and hashed; enhanced rules test it where they apply */
   readonly edition: Edition;
+  /** Enhanced Edition: the tick at which the peace time ends (WorldSetup.peaceEnd, enhanced-edition.md
+   *  R1); 0 = none, always 0 in Classic. Saved (version 28) and hashed when set */
+  peaceEnd = 0;
   /** add-on mode (docs/game/addon.md 0.1): islands, ships, harbours */
   readonly addon: boolean;
   /** Gold behaviour switches, resolved */
@@ -411,11 +426,13 @@ export class World {
     for (let i = 0; i < this.blocked.length; i++) if (terrain.cls[i] === CLASS_WATER) this.blocked[i] = 1;
     // before every subsystem is built, so none ever sees another edition
     this.edition = (setup?.edition ?? restoredEdition) === 'enhanced' ? 'enhanced' : 'classic';
+    if (this.edition === 'enhanced') this.peaceEnd = Math.max(0, Math.trunc(Number(setup?.peaceEnd) || 0));
     const ao = terrain as Partial<AddonTerrain>;
     this.addon = setup?.addon ?? (ao.addon === true && !!ao.island);
     this.gold = { ...goldDefaults(this.addon), ...(setup?.gold ?? {}) };
     this.island = this.addon && ao.island ? ao.island : null;
-    this.mountain = this.addon ? AO_MOUNTAIN : 250;
+    // an Enhanced map type with the add-on rules keeps the base generator's heights (enhanced-edition.md R2)
+    this.mountain = this.addon && !ao.baseHeights ? AO_MOUNTAIN : 250;
     this.typeWidth = this.addon ? ADDON_TYPES : 62;
     this.shipBlocked = new Uint8Array(this.addon ? this.size * this.size : 0);
     if (this.addon) for (let i = 0; i < this.shipBlocked.length; i++) this.shipBlocked[i] = this.seaCell(i) ? 0 : 1;
@@ -1162,6 +1179,10 @@ export class World {
     this.queue.push({ tick, seq: this.seq++, cmd });
   }
 
+  /** the Enhanced Edition's peace time lasts (enhanced-edition.md R1): ticks before `peaceEnd`.
+   *  Hostility itself is decided in one place, `Diplomacy.truce` / `Diplomacy.hostile` */
+  peace(): boolean { return this.tick < this.peaceEnd; }
+
   step(): void {
     this.tick++;
     this.motion.rebuild();
@@ -1262,11 +1283,15 @@ export class World {
         if (e.inside >= 0 || (e.oid & 0xffff) === T.Criminal) break;
         if (!units.includes(e)) units.push(e);
       }
-      if (!units.length) return;
-      this.logistics.order(units, target);
+      // Enhanced peace time (enhanced-edition.md R1): an attack order on another nation's object is
+      // refused; the units it would send to attack do nothing, the others act as usual
+      const go = target.kind !== Kind.Nature && this.diplomacy.truce(cmd.player, target.oid >>> 16)
+        ? units.filter(u => !this.combat.attackBranch(u, target)) : units;
+      if (!go.length) return;
+      this.logistics.order(go, target);
       // every job the order made is a player order (`00450bb0`, combat.md 7.2); set after the jobs
       // were made, since a new job clears the mark
-      for (const u of units) u.ordered = true;
+      for (const u of go) u.ordered = true;
       return;
     }
     if (cmd.type === 'unit') {
@@ -1442,14 +1467,17 @@ export class World {
       advisor: [...this.advisorLast].sort((a, b) => a[0] - b[0]).map(([k, t]) => [Math.floor(k / 1024), k % 1024, t] as [number, number, number]),
       ...(this.addon ? { addon: true, gold: { ...this.gold }, naval: this.naval.snapshot() } : {}),
       edition: this.edition,
+      ...(this.peaceEnd ? { peaceEnd: this.peaceEnd } : {}),
     };
   }
 
   /** rebuild a world from a snapshot taken on the same mission */
   static restore(terrain: Terrain, snap: WorldSnapshot, rules: Map<number, ObjectRule> = new Map(), weapons: Weapon[] = []): World {
-    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
+    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
     // before version 27 there was only the classic edition (an unknown value is classic too)
     const w = new World(terrain, [], rules, undefined, snap.edition === 'enhanced' ? 'enhanced' : 'classic');
+    // the peace time's end (version 28; older saves and Classic worlds have none)
+    if (w.edition === 'enhanced') w.peaceEnd = Math.max(0, Math.trunc(Number(snap.peaceEnd) || 0));
     w.weapons = weapons;
     // terrain edits go onto the freshly generated terrain before anything reads it
     for (const [i, h, c, tl, p] of snap.ground ?? []) {
@@ -1563,6 +1591,8 @@ export class World {
     mix(this.tick); mix(this.rand.state); mix(this.enters);
     // the edition: mixed only when enhanced, so classic hashes stay what they were before version 27
     if (this.edition === 'enhanced') mix(0x45ed1);
+    // the peace time's end: mixed only when set (version 28), so other worlds hash as before
+    if (this.peaceEnd) { mix(0x9eace); mix(this.peaceEnd); }
     for (const e of this.entities) {
       mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
       mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);
