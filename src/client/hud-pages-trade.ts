@@ -31,7 +31,7 @@ function send(pc: PageCtx, cmd: TradeCommand | DiplomacyCommand): void { pc.host
  * building (record flag 0x20: market and harbour, addon.md 3.3) shows them.
  */
 export function marketPagesAllowed(w: World, player: number, m: Entity): boolean {
-  if (!isMarketLike(w, m) || !m.complete) return false;
+  if (!isMarketLike(w, m) || !m.active) return false;   // state 2 (side-panel.md 5.1 "Validation")
   if (m.owner === player) return true;
   const eco = w.economy;
   return (eco.players[player]?.relations[m.owner] ?? eco.players[m.owner]?.relations[player] ?? 0) === Rel.Peace;

@@ -129,6 +129,13 @@ export interface Player {
   relations: number[];
   /** research progress per invention (float32) */
   progress: number[];
+  /**
+   * the "started" marks of the nation's inventions (invention byte +0x3C), sorted indices: set by
+   * every selection of any town of the nation, cleared only by the human panel's stop (economy.md
+   * 4.4.1); a started invention is never offered by the research panel (side-panel.md 5.4 class 4).
+   * Absent = none (snapshots before version 30 are migrated on restore)
+   */
+  started?: number[];
   costs: number[];
   /** town ids in founding order */
   towns: number[];
@@ -901,27 +908,70 @@ export class Economy {
   // ---------------------------------------------------------------- research (4.4)
 
   /**
-   * Choose a research project (`0045a570`, economy.md 4.4.1 "Starting"); -1 stops research (our
-   * form of the stop command). Choosing the project whose job is running cancels that job and
-   * leaves the project set, so research stops until it is chosen again (toggle quirk); any other
-   * choice cancels a running job and starts a new one, first run after 30 ticks. Our build
-   * refuses unknown and finished inventions (the panel offers only open ones).
+   * Choose a research project (`0045a570`, economy.md 4.4.1 "Starting"); -1 stops research
+   * (`stopResearch` without a panel selection). Choosing the project whose job is running cancels
+   * that job and leaves the project set, so research stops until it is chosen again (toggle
+   * quirk, no mark); any other choice marks the invention started for the nation, cancels a
+   * running job and starts a new one, first run after 30 ticks. A finished invention is accepted
+   * like the original (its first step finishes it again); only indices outside the table are
+   * refused.
    */
   selectResearch(t: Town, invention: number): void {
     const p = this.players[t.race];
     if (!p) return;
-    if (invention >= 0 && (invention >= p.costs.length || this.researched(p, invention))) return;
+    if (invention < 0) { this.stopResearch(t); return; }
+    if (invention >= p.costs.length) return;
     const job = t.researchJob ? this.host.sched.get(t.researchJob) : undefined;
     const running = !!job && !job.cancelled;
-    if (invention >= 0 && running && t.research === invention) {
+    if (running && t.research === invention) {
       this.host.sched.cancel(t.researchJob);
       t.researchJob = 0;
       return;
     }
     t.research = invention;
-    if (invention < 0) return;
+    this.markStarted(p, invention, true);
     if (running) this.host.sched.cancel(t.researchJob);
     t.researchJob = this.host.sched.create(JobKind.Research, t.id, 30).id;
+  }
+
+  /**
+   * The stop command (`0045a730`, economy.md 4.4.1 "Stopping"): with a project, its started mark
+   * is cleared, the research job ends and the project becomes -1; the progress stays. Without a
+   * project nothing happens.
+   */
+  stopResearch(t: Town): void {
+    const p = this.players[t.race];
+    if (!p || t.research < 0) return;
+    this.markStarted(p, t.research, false);
+    if (t.researchJob) this.host.sched.cancel(t.researchJob);
+    t.researchJob = 0;
+    t.research = -1;
+  }
+
+  /** set or clear an invention's started mark (invention byte +0x3C) for the nation */
+  markStarted(p: Player, i: number, on: boolean): void {
+    if (i < 0 || i >= p.costs.length) return;
+    const s = p.started ?? [];
+    const at = s.indexOf(i);
+    if (on && at < 0) { s.push(i); s.sort((a, b) => a - b); }
+    else if (!on && at >= 0) s.splice(at, 1);
+    p.started = s;
+  }
+
+  /** the invention's started mark */
+  isStarted(p: Player, i: number): boolean { return !!p.started?.includes(i); }
+
+  /**
+   * Saves before version 30 kept no marks for the human nations: every nation gets the marks of
+   * the projects its living towns have selected (economy.md 4.4.1)
+   */
+  migrateStarted(): void {
+    for (const p of this.players) {
+      if (!p || p.started) continue;
+      const s = new Set<number>();
+      for (const id of p.towns) { const t = this.towns[id]; if (t?.alive && t.research >= 0) s.add(t.research); }
+      p.started = [...s].sort((a, b) => a - b);
+    }
   }
 
   researched(p: Player, i: number): boolean { return p.costs[i] !== undefined && p.progress[i] >= p.costs[i]; }
@@ -1088,6 +1138,7 @@ export class Economy {
       mix(p.money); mix(p.outcome); mix(p.defeated ? 1 : 0);
       for (const v of p.progress) mix(Math.round(v * 4096));
       mix(p.towns.length); for (const id of p.towns) mix(id);
+      if (p.started?.length) { mix(-7); mix(p.started.length); for (const i of p.started) mix(i); }
     }
     for (const t of this.towns) {
       mix(t.population); mix(t.happiness); mix(t.capacity); mix(t.overheads); mix(t.income);

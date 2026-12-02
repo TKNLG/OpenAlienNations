@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PanelPages, defaultTypePage, type PageObj } from '../src/client/hud-pages.ts';
+import { PanelPages, defaultTypePage, pageFor, type PageObj } from '../src/client/hud-pages.ts';
+import type { Hud, HudHost } from '../src/client/hud.ts';
+import type { Entity } from '../src/engine/world.ts';
 import { parseOdb } from '../src/formats/odb.ts';
 import { DATA } from './helpers/mission.ts';
 
@@ -126,4 +128,16 @@ test('panel pages: shipped base data gives the documented defaults', { skip: !ex
       assert.equal(defaultTypePage(t, r), DEFAULTS[t] ?? 0, `race ${race} type ${t}`);
     }
   }
+});
+
+test('panel pages: a building page needs the building active (state 2): an unstaffed laboratory shows its info page (5.1 "Validation")', {}, () => {
+  const lab = (complete: boolean, active: boolean, owner = 1) =>
+    ({ kind: 1, oid: ((1 << 16) | 46) >>> 0, owner, complete, active }) as unknown as Entity;
+  const host = { world: { economy: { town: () => undefined } }, currentTown: -1, player: 1 } as unknown as HudHost;
+  const hud = (page: number) => ({ currentPage: () => page }) as unknown as Hud;
+  assert.equal(pageFor(hud(2), host, [lab(true, true)]), 2, 'active: the research page');
+  assert.equal(pageFor(hud(2), host, [lab(true, false)]), 0, 'waiting for its scholar: info');
+  assert.equal(pageFor(hud(2), host, [lab(false, false)]), 0, 'a construction site: info');
+  assert.equal(pageFor(hud(6), host, [lab(true, false)]), 6, 'the inhabitants page needs no state');
+  assert.equal(pageFor(hud(2), host, [lab(true, true, 0)]), 0, 'a foreign laboratory: info');
 });

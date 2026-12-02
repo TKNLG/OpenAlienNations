@@ -172,13 +172,15 @@ export class Naval {
 
   /**
    * Site-search ring walk (`0044ed90`, world-populate.md 2.3): the centre, then rings outward;
-   * scale 2 above radius 15; stops after the corner of the first ring with h x s >= R.
+   * scale 2 above radius 15. Only the centre and the rings with h x s < R can be returned: the
+   * corner of the first ring with h x s >= R is still tested (the test runs, with any side effect
+   * such as the unloading test's step-aside order) but its result is thrown away.
    */
   siteSearch(cx: number, cy: number, R: number, test: (x: number, y: number) => boolean): [number, number] | null {
     if (test(this.m(cx), this.m(cy))) return [this.m(cx), this.m(cy)];
     const s = R > 15 ? 2 : 1;
     for (let h = 1; ; h++) {
-      if (h * s >= R) { const x = this.m(cx + h), y = this.m(cy - h); return test(x, y) ? [x, y] : null; }
+      if (h * s >= R) { test(this.m(cx + h), this.m(cy - h)); return null; }
       for (const [x, y] of ring(cx, cy, h)) if (test(this.m(x), this.m(y))) return [this.m(x), this.m(y)];
     }
   }

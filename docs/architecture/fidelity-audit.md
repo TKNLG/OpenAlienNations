@@ -122,7 +122,8 @@ they are listed once below.
 
 **4. Economy.**
 - economy E1 (sapling growth = frame count of the tree's growth sprite x 599), E2 and E3 (farmer:
-  crop type drawn by the farm operator, cell search ring 1 + a ring-2 corner, walks out and back
+  crop type drawn by the farm operator, cell search ring 1 + a ring-2 corner that is tested but
+  never taken (December 2026), walks out and back
   when nothing fits), E6 (first training run 1 tick after the order), E7 (production orders ignore
   goods on the way, so over-order), E8 (construction stage starts at 0: about 10 % less HP per step).
 
@@ -139,7 +140,8 @@ they are listed once below.
 
 **6. Computer players.**
 - AI A1 (army cut keeps the last candidates), A2 (up to w more scouts every think), A3 (founding
-  site search rings 1..9 + a ring-10 corner, as `naval.siteSearch`), A4 (intruder records per step
+  site search rings 1..9 + a ring-10 corner that is tested but never taken, as
+  `naval.siteSearch`), A4 (intruder records per step
   and strike, 3 defenders per record), A6 (army keeps fighting within 40 cells of
   a fallen target town). A5 is not changed (policy above).
 

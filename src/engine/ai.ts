@@ -606,8 +606,8 @@ export class Ai {
 
   /**
    * The founding site (1.12 step 3): around each start candidate in file order the site-search
-   * ring walk with radius 20 (`00449c00`, world-populate.md 2.3: the candidate, rings 1..9, the
-   * corner of ring 10); the first valid cell wins.
+   * ring walk with radius 20 (`00449c00`, world-populate.md 2.3: the candidate, rings 1..9, then
+   * the corner of ring 10, which is tested but never wins); the first valid cell wins.
    */
   private findSite(race: number): [number, number] | null {
     for (const [px, py] of this.points(3)) {

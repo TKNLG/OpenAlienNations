@@ -170,7 +170,7 @@ cell (x1, y1); orders whose source cell is empty are ignored. By the source's ty
 |---|---|
 | 29..36 (soldiers) | a **new** guard/patrol job per order: waypoint 0 the soldier's own cell, waypoint 1 = (x2, y2, z2) (no same-cell test; a target equal to the own cell means "guard here"). A second order for the same soldier makes another guard job; the earlier one is not cancelled (`combat.md` 8.2). z2 is 0 in the data |
 | 17 (hunter) | hunting job aimed at the position (x2, y2, z2) (the target animal moves, so a position is stored, not an object) |
-| any other | work job on the object standing on (x2, y2): carriers on bushes, cocoa and mushrooms, woodcutters on trees, stonemasons on stones (D). Ignored if that cell has no object |
+| any other | work job on the object standing on (x2, y2): carriers on bushes, cocoa and mushrooms, woodcutters on trees, stonemasons on stones (D). Ignored if that cell has no object. A carrier sent to a crop finds it still growing (map crops grow 599 ticks first) and stops at once (`units-and-jobs.md` 7.5.3) |
 
 Orders are processed one by one in file order; each job made is started with a random delay of
 rand() % 5 + 1 scheduler ticks, drawn right after making it (one draw per job made, none for a

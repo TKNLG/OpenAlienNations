@@ -24,8 +24,8 @@ export interface Settings {
    *  its world sprite, 'partly' = pack art plus the exact shrunk world sprites, 'off' = originals.
    *  Older settings stored a boolean (true = 'all', false = 'off'). */
   hd: 'all' | 'partly' | 'off';
-  /** Enhanced Edition comfort option: draw a ring under selected objects (the original only tints them blue,
-   * docs/rendering/objects.md 7.1) */
+  /** Enhanced Edition comfort option: a nation-coloured ring on the ground under selected objects instead of
+   * the original's blue tint (docs/rendering/objects.md 7.1, 7.3) */
   selectionRings: boolean;
   /** Enhanced Edition comfort option: units glide at constant speed with time-based walk frames, instead of the
    * original's step drawing (jumps of more than 3/64 cell, walk frames by distance, a short stand

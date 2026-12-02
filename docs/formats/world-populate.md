@@ -86,11 +86,12 @@ Differences between the users:
 
 | user | tests the centre first? | stop rule |
 |---|---|---|
-| site search `00449c00` (radius `R`) | yes | ring scale `s = 2` if `R > 15`, else 1. After each failed test: give up if `h*s >= R`. So rings with `h*s < R` are walked completely and only the corner of the next ring is tested. R = 15 (s=1): rings 1..14 plus the corner of ring 15. R = 25 (s=2): rings 1..12 plus the corner of 13 |
-| area search `00449840` (size `W x H`, radius `R`) | yes | `s = 2` if `W > 1` and `H > 1`, else 1; same rule. R = 35, 9x9: rings 1..17 plus the corner of 18. R = n/2, 6x6: rings 1..(n/4 - 1) plus one corner |
+| site search `00449c00` (radius `R`) | yes | ring scale `s = 2` if `R > 15`, else 1. After each test, failed or passed: give up if `h*s >= R` (below). So rings with `h*s < R` are walked completely and only the corner of the next ring is tested, never returned. R = 15 (s=1): rings 1..14 plus the corner of ring 15. R = 25 (s=2): rings 1..12 plus the corner of 13 |
+| area search `00449840` (size `W x H`, radius `R`) | yes | `s = 2` if `W > 1` and `H > 1`, else 1; same rule. R = 35, 9x9: rings 1..17 plus the corner of 18. R = n/2, 6x6: rings 1..(n/4 - 1) plus the corner of ring n/4 |
 | cluster placer `00484ba0` | **no** (the first tested cell is `(cx+1, cy-1)`; the centre never gets an object) | at most 10,000 tested cells (about ring 49), or earlier when everything is placed |
 
-On success a search returns the cell it stopped on (wrapped).
+On success a search returns the cell that fit (wrapped). The corner of the first ring with
+`h*s >= R` is never a success (below).
 
 **The extra corner cannot win** (C, December 2026, both searches at instruction level: site
 search `0x449d58..0x449d5c`, area search `0x4499ce..0x4499d2`). The stop rule is tested after
@@ -101,12 +102,46 @@ returned are the centre and the complete rings with `h*s < R`: R = 15 (s=1) ring
 or 25 (s=2) rings 1..9 or 1..12; area search R = 35 (s=2) rings 1..17, R = 10 rings 1..4, R = 50
 rings 1..24, R = 2 with a 1x1 site (s=1) the centre and ring 1.
 
-*Our build (open, found by the December 2026 planner audit):* the computer planner's walk
-follows this rule (`ai-diplomacy-trade.md` 1.5). `src/world/populate.ts` (`search`),
-`src/world/island-populate.ts` and `Naval.siteSearch` (computer founding sites, unloading,
-the farmer's planting cell) still return that corner when it fits. Changing the populate
-searches changes generated worlds, which saves rebuild from the seed, so it needs a versioned
-switch.
+*Our build* (December 2026): every search follows this rule. The populators share one walk,
+`src/world/ring-walk.ts` (`ringSearch`): the resource-site and start-position searches of
+`populate.ts` (sections 4, 7) and the 6 x 6 player area search of `populate.ts` and
+`island-populate.ts` (section 9). `Naval.siteSearch` (the computer player's founding site,
+radius 20, and the founder's approach cell, radius 30, `ai-diplomacy-trade.md` 1.12; unloading
+from a ship, radius 5, and sailing to a coast, radius 32, `addon.md` 5.3 and 5.4; the farmer's
+planting cell, radius 2, `units-and-jobs.md` 7.6) and the computer planner's `siteCells`
+(`ai-diplomacy-trade.md` 1.5) walk on their own. The extra corner is tested (the test runs,
+with any side effect such as the unloading test's step-aside order) and its result is dropped. Tests: `test/site-search.test.ts` (each search: every cell inside wins when it is the
+only one that fits, the corner never), `test/farm-plant.test.ts`. Until December 2026 the
+populators and `Naval.siteSearch` returned that corner when it fit.
+
+*Generated worlds and saves made before the correction.* A generated world changes only where a
+search's first fitting cell was that corner; then the random stream, the nature and the start
+positions differ, and where the populator's success changes, the re-roll chain (section 8) ends
+on another seed, so the terrain differs too. Measured with the rebuild (every player record,
+resources Wenig and Viel): Klassisch free play, 128/256/512 maps: 15 of 1,350 worlds have other
+nature or start positions, none another terrain; island free play (256/512): 0 of 450 differ,
+and its terrain can never change, because the island builder's success does not depend on its
+area search (a failed search keeps the start cell, section 9; `addon.md` 10.5); Enhanced map
+types (start positions must lie on the main land mass, so seeds are re-rolled more often), 256
+maps: 21 of 360 worlds differ, 12 of them on another terrain; with seafaring (Gold) 12 of 180,
+3 on another terrain.
+
+A save holds the objects; only the terrain is rebuilt from the record's seed through the re-roll
+chain (`src/world/free-play.ts`). A save made before the correction holds the final seed of the
+old chain, which the corrected rule accepts again in nearly every case (rejected: none of the
+Klassisch and island worlds above; 3 of the 360 map-type worlds, all from one start seed; in a
+second sample of 240 Klassisch and map-type worlds 1, seed 21261, Klein, Inselmeer, Viel). When
+it does not, the corrected chain no longer stops on the saved seed. Loading a save
+(`buildGeneratedWorld(..., { restore: true })` from `src/client/main.ts`) then builds the world
+once more with the old rule (`PopulateOptions.legacyCorner`) and takes that build when it stops on
+the saved seed: the save's own terrain (test `test/map-types.test.ts`). Otherwise, and for every
+new world, the corrected rule stands; a save made after the correction stops on its seed at once.
+The only case left is a save written before October 2026, whose record holds the menu's start
+seed, in a world that needed re-rolls and whose chain the correction changes (not seen in the
+measurements: no Klassisch chain changed, and the map types are newer than those saves): it is
+rebuilt with the corrected chain, on another terrain than it was played on. Loading never fails;
+buildings and units then stand on ground that does not match (tests in `test/populate.test.ts`
+and `test/map-types.test.ts`: a snapshot restored onto another terrain loads and runs).
 
 ### 2.4 Site tests (C)
 
@@ -409,8 +444,9 @@ terrain seed is sent; how clients obtain the host's nature objects was not trace
 - **Wrapping.** Wrap every coordinate with `((v % n) + n) % n` before indexing; store list-4 entries
   unwrapped (`fx - 3`), as the original does.
 - **Ring walk.** Implement once as a generator yielding `(x, y)` in the order of 2.3 with a flag for
-  "include centre"; the two searches add the `h * s >= R` stop rule, the cluster placer the
-  10,000-cell limit.
+  "include centre"; the two searches add the `h * s >= R` stop rule, checked after every test,
+  passed or failed, so the corner of the first ring with `h * s >= R` is tested but never
+  returned; the cluster placer adds the 10,000-cell limit (ours: `src/world/ring-walk.ts`).
 - **Spawning.** Nature: `spawn(type, 6, x, y)` with trees fully grown (stage 4) and amounts from
   `dv.odb`. Players: computer slot → settlement + completed town hall at `p`, then builder, two
   porters and founder inside it, goods from the race block column 1; human slot → one founder

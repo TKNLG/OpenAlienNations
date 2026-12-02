@@ -254,7 +254,8 @@ sensibly:
    points outside every territory) and the disc of the town hall's radius (25: 373 blocks)
    around the site free of every territory. Sites are searched around each start candidate in
    file order with the original's radius-20 site-search walk (`naval.siteSearch`: the candidate,
-   rings 1..9, the corner of ring 10; exact since November 2026, before that rings 0, 2, .. 20).
+   rings 1..9, the corner of ring 10 tested but never taken since December 2026; exact since
+   November 2026, before that rings 0, 2, .. 20).
    Since batch 8a (audit A8, A17) the site test is the original's (`Ai.siteValid`: the 7 x 7 cells
    with the site as maximum corner, mask 0x7E, the slope ring, the site's block and the 140
    circle-outline offsets of `Ai.hallCircle` outside every territory), the town is founded there
@@ -690,7 +691,7 @@ toward where the dead unit stood); a list entry inside a building is counted but
 the original's go-to job takes it out of the building is not traced).
 
 **(2) What the original does.** Nothing at the landing: the ship ejects every passenger, the
-leave job puts each on the nearest free land within 5 cells and ends; the unit has no job (it had
+leave job puts each on the nearest free land within 4 cells and ends; the unit has no job (it had
 none aboard), and no landing, unloading or army code scans for enemies (`addon.md` 8.4
 "Unloading", `combat.md` 8.4 row "unit just put ashore"). A jobless unit reacts only to strikes
 (help rule within 12 cells, retaliation). The army's next run (at most 50 ticks) gives a member

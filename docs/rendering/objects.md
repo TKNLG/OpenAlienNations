@@ -45,7 +45,8 @@ Garrison units drawn on top of outposts: section 13 (simulation side: `docs/game
    frame 0. It is not animated. It is recoloured to a single green (allowed) or red (forbidden)
    channel (section 6).
 7. **Selection** draws no ring. The selected object's composite gets a **blue boost**. Clicking
-   plays one global sample, `sfx_043.wav`. There are no per-unit voices (section 7).
+   plays one global sample, `sfx_043.wav`. There are no per-unit voices (section 7). The
+   Enhanced Edition's optional selection rings are our addition (7.3).
 8. Only drawn, living objects can be clicked, pixel-accurately. Gold excludes **fish** (group 6,
    types 41..45) from click and box selection. A fish rests as a dot and **leaps once** now and
    then (sections 8, 5.3).
@@ -584,6 +585,99 @@ monochrome dark-green rendering. I)*
 - `sfx_065..069` ship with the Gold data. Whether the GOG install has them was not checked
   *(uncertain)*. A missing file just stays silent.
 
+### 7.3 Enhanced Edition: selection rings (our addition, not in the original)
+
+Comfort option "Auswahlringe" (setting `selectionRings`, Einstellungen → Erweitert; off by
+default). Enhanced Edition only: in Classic `comfortOn` counts it as off whatever is stored, so
+Classic never draws a ring and keeps 7.1 exactly. Display only; the selection rules (section 8)
+are unchanged.
+
+**What.** Every selected object that is drawn in this frame gets a thin ellipse on the ground
+under it, in the colour of its nation. While the option is on, the ring **replaces** the blue
+boost of 7.1 (decision below).
+
+**Where: the footprint as drawn.**
+
+- A sprite's OD anchor is put on the screen point of the simulation cell's centre
+  (x + 0.5, y + 0.5) at the cell's height; a walker's is its destination minus the drawn step
+  offset, with the height between the two cells (`unit-motion.md` 2.3). But a cell is drawn
+  centred on its **grid vertex**: tile and height of cell (x, y) belong to vertex (x, y)
+  (`terrain-drawing.md` "Tiles belong to vertices"). The pictures are drawn to match: every
+  object stands on the footprint diamond whose **front (bottom) corner is the anchor point**,
+  i.e. x + 0.5 − sizeX .. x + 0.5 by y + 0.5 − sizeY .. y + 0.5.
+- Checked against the data (D, GOG and Gold `dv.OD` / `dv.gd`, the lowest pixel with alpha > 192
+  in the first frame of the slot shown): the 75 walkers of the three nations (types 9..33, walk
+  row, direction 3) end a median 17 px above the anchor point (quartiles 13 and 18, all of them
+  −2..20: tools, legs and long bodies reach lower), the standing trees (`CA0`) 17..20 px, the
+  animals 9..22 px. That is about half a cell (22 px), their feet being their lowest pixels. The
+  finished buildings' front corners end a median 6 px above it (quartiles 2 and 14). Objects
+  that fill most of their cell reach down to the anchor point itself: stones (−9..6), bushes
+  (4..8), mounts (types 34, 35: −6..10), ships (−44..10, hull and oars), the add-on palms' root
+  stocks (0..8); the larger radii below cover them. *(I)* The same half cell is the +22 of the
+  garrison feet (13.2).
+- So the ring's centre is the **centre of that footprint**: the anchor point moved by
+  (−sizeX / 2, −sizeY / 2) cells at the same height, which is
+  ((sizeX − sizeY) × 16, −(sizeX + sizeY) × 11) px at zoom 1 (times the zoom). Units, animals,
+  ships and every nature object count as 1 × 1: their ring is centred 22 px above the anchor
+  point, on the grid vertex of their cell. Buildings and construction sites use the record
+  footprint (+sizeX, +sizeY: 1 × 1 watchtowers up to 4 × 4).
+- The ring is derived from the same anchor point as the sprite, so it follows a walker mid-step
+  in both movement modes (the original's whole-pixel step drawing and smooth movement), the
+  height between cells, every zoom and every camera position. It is a flat ellipse at the
+  object's drawn height, not bent over the terrain (building footprints are levelled, the other
+  rings are small).
+
+**Size.** A circle of radius r cells on the ground, drawn as an upright ellipse with semi-axes
+r × 32√2 and r × 22√2 px at zoom 1 (the projection's 64 : 44 proportions):
+
+| object | r (cells) |
+|---|---|
+| building, construction site | half the footprint's diagonal × 1.12: the circle through the four corners, a little wider so that its front arc shows in front of the walls |
+| unit | 0.45 |
+| mount (types 34, 35) | 0.6 |
+| ship: fishing boat 64, light warship 65 | 1.15 |
+| ship: heavy warship 66, transport 67 | 1.3 |
+| animal (class 7) | 0.4 |
+| tree (class 8) | 0.5; the add-on palms (types 46..49) 0.75 |
+| other nature (bushes, stones, crops, rubble, meat) | 0.65 |
+
+**Look.** An anti-aliased analytic ellipse, so the line keeps its width at every zoom: the
+coloured line is 1 + 0.6 × zoom device px wide, clamped to 1.3..2.6 (times the device pixel
+ratio), at 95 % opacity, with a dark rim of the same hue (the colour × 0.22, 60 % opacity) 1 px
+wide on both sides. An object drawn dimmed by the fog (explored, not in sight) gets its ring at
+half brightness.
+
+**Colours**, by the object's owner race:
+
+| owner | colour (RGB) |
+|---|---|
+| Amazons | red (255, 61, 51) |
+| Pimmons | blue (64, 173, 255) |
+| Sajiki | gold (255, 204, 41) |
+| no nation: animals, trees, stones, bushes, crops | off-white (237, 235, 219) |
+
+Near the minimap's nation colours (`ui/side-panel.md` 6.2), a little lighter and warmer so they
+read on meadow, dry grass, orange earth, snow and water; the dark rim carries them on snow and
+pale ground. Checked in screenshots: all three and the neutral colour on meadow and earth, all
+three on snow and on dry grass, blue and gold on water.
+
+**Order.** Ground decals, like the border stones (`territory.md`): all rings are drawn after the
+terrain and the stones and before every object. Anything standing in front of a ring covers it,
+the part of a building's ring behind the building is hidden by the building itself, and a unit
+standing behind a building or a tree may show no ring at all.
+
+**No blue tint with rings** (decision, December 2026, from side-by-side screenshots): with both,
+the tint turns Amazons and Pimmons purple and contradicts the nation colour of their ring; the
+ring alone reads clearly. Option off: the blue boost of 7.1 as in the original.
+
+*Our build:* `src/client/selection-rings.ts` (footprint centre, radius, colours, stroke;
+`test/selection-rings.test.ts`), `src/client/ring-renderer.ts` (the decal pass), collected in
+`main.ts sprites()`. Before December 2026 the ring was a fixed 40 × 22 px picture (130 × 66 for
+ships) in one pale yellow, centred on the anchor point itself: half a cell below every unit's
+feet, and on a building's front corner (small and mostly hidden) instead of around its
+footprint; the blue boost stayed on, and the ring was drawn just before its object in the depth
+order, over the objects behind it.
+
 ---
 
 ## 8. What can be clicked (C, `004404a0` single click and box, `00440e40` double click)
@@ -890,8 +984,9 @@ after the hall.
 
 `src/client/draw-order.ts drawOrder` (pure, tested in `test/doors.test.ts`), used by
 `src/client/main.ts sprites()`: anchor cells relative to the camera (no torus reordering), rows by
-x + y, columns by y - x, the face exception, effects after the object on their cell. Selection
-rings are drawn just before their object. Remaining difference: an object deferred to a building
+x + y, columns by y - x, the face exception, effects after the object on their cell. The
+Enhanced Edition's selection rings are not in this order: they are ground decals drawn before
+every object (7.3). Remaining difference: an object deferred to a building
 that is not in this frame's list (off the scanned area or fogged) is drawn in base order instead
 of not at all.
 
@@ -1071,9 +1166,10 @@ loop as a `LayerPlayer`), `src/client/looks.ts` `cropRipeAt`, `isCrop` and the c
 5. After a saved game is loaded, the ripening start is the load tick for every crop that was
    already ripe, so it replays once (14.1).
 6. Not modelled: the frame message just before removal (invisible).
-7. Open (simulation, *I*): our world loader creates **crops placed on a map** (for example the
-   first Amazon mission, the fifth tutorial) ripe from the start (amount 1, no growth job). By
-   `units-and-jobs.md` 7.5.1 the original's map loader goes through the same nature constructor,
-   which gives every crop amount 0 and a growth job, so such crops would first grow for 599 ticks
-   (and then ripen with the animation). The map loader's nature branch was not traced; until it
-   is, map crops stay as they are (the client shows them as ripe, consistent with the simulation).
+7. **Crops placed on a map** (for example the first Amazon mission, the fifth tutorial): settled
+   December 2026 (`units-and-jobs.md` 7.5.3, C at instruction level). The original's map loader
+   creates them like planted crops: `ST0` frame 0 until their 599-tick growth job, made at the
+   load, runs on the 600th tick of the game, then the ripening animation and `MS0`. Ours does the
+   same since then: a map crop's `actionTick` is 1 (the first tick after the load), so the client's
+   ripening tick `actionTick` + 599 is tick 600, the tick the simulation ripens it. Before, our
+   loader made them ripe at once and the client showed `MS0` from the start.

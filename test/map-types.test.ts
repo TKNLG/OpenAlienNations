@@ -224,6 +224,30 @@ test('map types: a save rebuilds the same terrain from its record (final or star
   }
 });
 
+test('map types: a save made with the old site-search rule is rebuilt on its own terrain (restore)', { skip }, () => {
+  // Inselmeer, Klein, Viel: the old rule (the corner of the first ring beyond the radius could win)
+  // accepted seed 21261 at once, so a save of that world holds 21261; the corrected rule
+  // (world-populate.md 2.3) rejects it and re-rolls. Loading the save rebuilds with the old rule
+  const m = freePlay(0, 0, 21261, MapType.InlandSea, 2);
+  assert.notEqual(buildGeneratedWorld(m, { player: 0, hallOf, pick }).seed, 21261, 'the corrected rule re-rolls');
+  const g = buildGeneratedWorld(m, { player: 0, hallOf, pick, restore: true });
+  assert.equal(g.seed, 21261, 'restored on the saved seed');
+  const t = generateTerrain(21261, m.sizeBits, pick);
+  applyMapType(t, 21261, MapType.InlandSea, pick);
+  for (const k of ['height', 'cls', 'tile'] as const) assert.ok(same(g.terrain[k], t[k]), `terrain.${k}`);
+  // a record whose seed the corrected rule accepts is not touched by restore
+  const a = freePlay(0, 1, 4711, MapType.Lakes, 1), ga = buildGeneratedWorld(a, { player: 0, hallOf, pick });
+  const ra = buildGeneratedWorld({ ...a, seed: ga.seed }, { player: 0, hallOf, pick, restore: true });
+  assert.equal(ra.seed, ga.seed);
+  assert.deepEqual(ra.result.objects, ga.result.objects);
+  // a record holding a start seed (Inselmeer, Mittel, Wenig, 174231: the old chain ends on 1401,
+  // the corrected one on 979): the old rule does not stop on the saved seed either, so restore
+  // keeps the current chain
+  const st = freePlay(0, 1, 174231, MapType.InlandSea, 0), gs = buildGeneratedWorld(st, { player: 0, hallOf, pick });
+  assert.equal(gs.seed, 979);
+  assert.equal(buildGeneratedWorld(st, { player: 0, hallOf, pick, restore: true }).seed, 979);
+});
+
 test('map types: multiplayer peers build the same world from the start message', { skip }, () => {
   const base = infinite()[0];
   for (const type of TYPES) {
@@ -408,6 +432,18 @@ test('map types with the add-on rules: a save rebuilds the add-on terrain and co
   assert.equal(w2.hash(), w.hash());
   for (let i = 0; i < 400; i++) { w.step(); w2.step(); }
   assert.equal(w2.hash(), w.hash());
+});
+
+test('map types with the add-on rules: a save restored onto an add-on terrain that no longer matches loads and runs', { skip: skipGold }, () => {
+  // an old save whose rebuild gives another world (world-populate.md 2.3, "Our build") must not throw
+  const { w, rules: r } = goldWorld(MapType.Lakes, 11, { computer: true, ai: true });
+  for (let i = 0; i < 800; i++) w.step();
+  const snap = JSON.parse(JSON.stringify(w.snapshot())) as WorldSnapshot;
+  const other = goldWorld(MapType.Coasts, 12).g;
+  const w2 = World.restore(other.terrain, snap, r.rules, r.weapons);
+  assert.equal(w2.addon, true);
+  for (let i = 0; i < 800; i++) w2.step();
+  assert.equal(w2.tick, w.tick + 800);
 });
 
 test('map types with the add-on rules: harbours and shipyards only at a coast of open sea, never at a pond', { skip: skipGold }, () => {

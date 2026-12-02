@@ -733,9 +733,13 @@ read):
   (`004105b0`: every invention up to the level, which is finished in the same step) and for the
   invention of a disabled object (constructor; also finished). Cleared only by the stop command
   (`0045a730`; its one caller is the human's stop message `00450960`) and by the human research
-  panel for the local race. It is saved and loaded. Nothing clears it for a computer race.
+  panel for the local race (its start and stop buttons set and clear the mark of the panel's
+  selection, `docs/ui/side-panel.md` 5.4 class 4). It is saved and loaded. Nothing clears it for
+  a computer race.
   *Our build: `AiPlayer.started` holds the selections; inventions finished at the start are not
-  in it, which changes nothing because the pick skips finished entries anyway.*
+  in it, which changes nothing because the pick skips finished entries anyway. The economy keeps
+  the same marks for every nation in `Player.started` (economy.md 4.4.1), which the human panel
+  reads.*
 - **A disabled woodcutter or stonemason (mechanism C, effect U).** For every object a mission
   disables, the set's constructor (`004100f0`, at `0x4102b6..0x410303`) replaces the object's
   required-invention field (+0xE4) by the table size (30), also when the field was "none" (the
@@ -830,7 +834,9 @@ The founding mission (every 50 ticks):
    ring walk `00449c00` with radius 20 (`world-populate.md` 2.3; C, fidelity audit 2026-11): the
    candidate cell itself, then the square rings of half-size h = 1, 2, ... (each ring from
    (+h, -h) along +y, -x, -y, +x), scale 2 because 20 > 15, so after ring 9 only the corner
-   (+10, -10) of ring 10 is tested: about 360 cells, all within 10 cells of the candidate.
+   (+10, -10) of ring 10 is tested, and its result is thrown away (`world-populate.md` 2.3): the
+   site is one of the 361 cells within 9 cells (per axis) of the candidate. Our build:
+   `Ai.findSite` through `Naval.siteSearch`, the corner never wins since December 2026.
 4. When the founder (outside any building) is 8..15 cells from the target, the town is founded
    there: a new town object with a town-hall site is created and the founder gets the normal
    "found town" job (`00464aa0`, `units-and-jobs.md` 3.1 kind 0x0E). The founder want is cleared.
@@ -846,7 +852,7 @@ the Gold disassembly `0046f3f6..0046f404`, `0046f7aa`, `0046f1a7..0046f1af`):
 | c | the target is not valid (step 2 test) | scan the candidates (step 3). On a hit: new target; if the founder has a job, cancel it (in the add-on, a wait-for-ship job 0x3E first cancels its ship request, `addon.md` 8.4). No hit: the mission ends (0) | 50 |
 | d | target valid, founder distance 8..15 (`0045fa10`: max + min/2) | if his job is already the found-town job (0x0E): wait. Else found the town (`0046afd0`), drop the founder, clear C[10] | 50 |
 | e | target valid, distance outside 8..15, the founder has a job | wait | 50 |
-| f | as e, no job | search a cell around the target with the 30-ring site search (`00449c00` / Gold `0044ed90`, test `00467ba0` / `0046ef70`): passable for the founder **and** at distance 8..15 from the target. None: wait. Found: base game, a walk job (follow path, kind 6) to it, first run after 5 ticks; add-on, see `addon.md` 8.4 (walk if that cell is on the founder's island, else a ship request and job 0x3E) | 50 |
+| f | as e, no job | search a cell around the target with the 30-ring site search (`00449c00` / Gold `0044ed90`, test `00467ba0` / `0046ef70`; scale 2, so rings 1..14, the corner of ring 15 tested but never taken, `world-populate.md` 2.3): passable for the founder **and** at distance 8..15 from the target. None: wait. Found: base game, a walk job (follow path, kind 6) to it, first run after 5 ticks; add-on, see `addon.md` 8.4 (walk if that cell is on the founder's island, else a ship request and job 0x3E) | 50 |
 
 The founding in step d is `DVUnit::FoundCity` (`00464aa0`) at the target cell itself: the new
 town and its town-hall site (maximum corner = the target) are made **without any further

@@ -12,6 +12,7 @@ import type { GameData } from './data.ts';
 import type { ObjectDesc } from '../formats/od.ts';
 import { format } from '../formats/tdb.ts';
 import { drawPage, pageFor, infoBuilding, MissingOperatorLine, MENTOR_NO_OPERATOR, PanelPages, defaultTypePage, pageObj, type PageCtx } from './hud-pages.ts';
+import type { ResearchDialog } from './research-panel.ts';
 import { marketPagesAllowed } from './hud-pages-trade.ts';
 import { isTransport, isTrader, isMarketLike } from './addon-ui.ts';
 import { generatedPortrait, requestHdPortrait, requestHdUiIcon } from './hd-icons.ts';
@@ -102,6 +103,9 @@ export class Hud {
   private chestFrame = 0;
   /** research list selection, market good selection ... page-local UI state */
   pageState: Record<string, number> = {};
+  /** the research page's dialog object (side-panel.md 5.4 class 4): kept while research pages
+   *  follow each other, dropped when any other page is drawn */
+  researchDialog: ResearchDialog | null = null;
   private portraits = new Map<number, HTMLCanvasElement | null>();
   private tinted = new WeakMap<HTMLCanvasElement, Map<Tint, HTMLCanvasElement>>();
   /** the current tooltip text (drawn by the overlay at the bottom-right of the world view) */
@@ -339,6 +343,7 @@ export class Hud {
     const w = this.host?.world ?? null;
     if (!this.pageMem || this.pageWorld !== w) {
       this.pageWorld = w;
+      this.researchDialog = null;   // a dialog object never outlives its game
       const host = this.host;
       // type page defaults from the local player's own race records (5.1)
       this.pageMem = new PanelPages(type => defaultTypePage(type, host?.world?.rules.get(((host.player << 16) | type) >>> 0)));
@@ -377,6 +382,7 @@ export class Hud {
       this.drawFixed(w, host);
       const sel = host.selection;
       const page = pageFor(this, host, sel);
+      if (page !== 2) this.researchDialog = null;
       const pc: PageCtx = { hud: this, host, world: w, sel, x0: PAGE_ORIGIN.x, y0: PAGE_ORIGIN.y, h: this.logicalH - PAGE_ORIGIN.y };
       ctx.save();
       ctx.beginPath(); ctx.rect(0, PAGE_ORIGIN.y, PANEL_W, this.logicalH - PAGE_ORIGIN.y); ctx.clip();

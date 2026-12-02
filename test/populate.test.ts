@@ -8,7 +8,7 @@ import { parseOs } from '../src/formats/os.ts';
 import { parseOdb } from '../src/formats/odb.ts';
 import { generateTerrain, CLASS_TILESET, CLASS_WATER } from '../src/world/terrain.ts';
 import { generateWorld } from '../src/world/populate.ts';
-import { World } from '../src/engine/world.ts';
+import { World, type WorldSnapshot } from '../src/engine/world.ts';
 import { DATA, setupOf } from './helpers/mission.ts';
 
 const skip = !DATA;
@@ -62,4 +62,23 @@ test('populator: free-play world starts with a working town per race', { skip },
   assert.equal(towns.length, 3);
   for (let i = 0; i < 1500; i++) w.step();
   for (const t of towns) assert.ok(t.population >= 4, `town of race ${t.race} has its start set`);
+});
+
+test('populator: a save restored onto a terrain that no longer matches (another seed) loads and runs', { skip }, () => {
+  // a free-play save whose re-roll chain gives another terrain than the one it was made on (an old
+  // save the corrected site-search rule rebuilds differently, world-populate.md 2.3) must not throw
+  const m = parseMdb(readFileSync(`${DATA}/Infinite.mdb`))[1];
+  const rules = parseOdb(readFileSync(`${DATA}/dv.odb`));
+  const setup = { ...setupOf(m), orders: [] };
+  const gen = build(777, 8, 1);
+  const w = new World(gen.terrain, gen.result.objects, rules, setup);
+  for (let i = 0; i < 1500; i++) w.step();
+  const snap = JSON.parse(JSON.stringify(w.snapshot())) as WorldSnapshot;
+  const other = build(4242, 8, 1);
+  assert.notEqual(other.seed, gen.seed);
+  const r = World.restore(other.terrain, snap, rules, setup.weapons);
+  assert.equal(r.tick, w.tick);
+  for (let i = 0; i < 1500; i++) r.step();
+  assert.equal(r.tick, w.tick + 1500);
+  assert.equal(typeof r.hash(), 'number');
 });

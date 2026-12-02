@@ -134,6 +134,8 @@ test('eat: killed mid-meal releases the reservation and nothing is eaten', {}, (
 test('eat: a crop draws mentor#81 for its race, at most once per 120 s; a crop at 0 is removed', {}, () => {
   const { w, job } = eatWorld([nat(CROP, 24, 23), nat(CROP, 22, 23)]);
   const crops = w.entities.filter(e => (e.oid & 0xffff) === CROP);
+  // crops placed by a map grow 599 ticks first (units-and-jobs.md 7.5.3): ripen them now
+  for (const c of crops) { assert.equal(c.amount, 0); w.sched.cancel(c.growJob); c.growJob = 0; c.amount = 1; }
   const mentors = () => w.events.filter(e => e.mentor === 81 && e.race === 0).length;
   for (let meal = 0; meal < 2; meal++) {
     job().data[AM.Mode] = AnimalMode.Eat; job().data[AM.Running] = 0;

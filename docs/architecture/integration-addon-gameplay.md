@@ -180,7 +180,8 @@ nations computer-controlled 0.12 ms/tick; InfiniteAO 256 map, three computer nat
 - **Leaving a ship** (5.3): every way out is the ship's eject and the leave job's ship branch
   (`Naval.eject`), including a job given to a passenger through the general job assignment
   (`Logistics.assign` = `AssignJobInHouse`: a dispatcher order, the AI's gang release, a recalled
-  diplomat, ...). The passenger lands near the ship when land is within 5 cells (facing 5), never
+  diplomat, ...). The passenger lands near the ship when land is within 4 cells (facing 5; the
+  radius-5 search never returns the corner of ring 5, `world-populate.md` 2.3), never
   on water; it waits aboard while the ship sails on (until November 2026 it was put ashore at
   once, on the ship's own water cell if no land was near, and a job given aboard walked from
   inside the ship).
@@ -261,7 +262,8 @@ nations computer-controlled 0.12 ms/tick; InfiniteAO 256 map, three computer nat
     stand-in, not the original look.
   - Selection: units inside a building or a ship are skipped by click and box selection and
     dropped from the selection each frame (boarding, entering, death). Ships get a wider pick
-    radius and a wider selection ring (own generated graphic).
+    radius and, with the Enhanced Edition's selection rings on, a wider ring
+    (`../rendering/objects.md` 7.3).
   - Rendering: ships use the unit branch of `looks.ts` (MG walk/idle, ST fight, WO work, CA
     while a loaded ship sails); fish loop their `ID0` sprite in place with a per-fish phase (the
     spec names `MS0` and `ID0` but not which one the original shows); harbour / shipyard need

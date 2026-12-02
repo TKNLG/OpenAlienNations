@@ -14,6 +14,7 @@ import { TradeJob } from '../engine/trade.ts';
 import { CJ, GD } from '../engine/combat.ts';
 import { MJ } from '../engine/motion.ts';
 import { isShip, isTransport, isTrader, hasHome, canPatrol, passengerTypes } from './addon-ui.ts';
+import { ResearchDialog, researchRows, researchPrice, researchLine, type ResearchPageData, type ResearchSelection } from './research-panel.ts';
 
 export interface PageCtx {
   hud: Hud;
@@ -24,6 +25,8 @@ export interface PageCtx {
 }
 
 const KIND_UNIT = 0, KIND_BUILDING = 1;
+/** the library's type number (economy.md 4.4: the first library of a town speeds research up) */
+const LIBRARY = 47;
 const GOODS_GROUP = 6;
 const WHITE = '#ffffff', YELLOW = '#ffff96', RED = '#ff0000', GREEN = '#00ff00';
 
@@ -119,7 +122,9 @@ export function pageFor(hud: Hud, host: HudHost, sel: Entity[]): number {
   // page 6 of a unit: only a transport ship has one (its passengers, addon.md 5.6)
   if (p === 6 && e.kind === KIND_UNIT && !isTransport(w, e)) p = 0;
   if (p === 12 && !(e.kind === KIND_BUILDING && (e.oid & 0xffff) === 42)) p = 0;
-  if (p !== 0 && (e.owner !== host.player || (p !== 6 && e.kind === KIND_BUILDING && !e.complete))) p = 0;
+  // a building's page needs it active (state 2, side-panel.md 5.1 "Validation"): a site or a
+  // building waiting for its operator shows the info page
+  if (p !== 0 && (e.owner !== host.player || (p !== 6 && e.kind === KIND_BUILDING && !e.active))) p = 0;
   return p;
 }
 
@@ -802,7 +807,8 @@ function financePage(pc: PageCtx): void {
     const full = f.income - f.motivation - f.research - f.overheads;
     text(pc, `(${`${full >= 0 ? '+' : '-'}${Math.abs(full)}`.padStart(5)})`, 70, 110, { w: 40, align: 2 });
   }
-  text(pc, String(bal), 100, 110, { w: 50, align: 2, color: bal < 0 ? RED : GREEN });
+  // `%+5d`: the balance always carries its sign (side-panel.md 5.4 class 3)
+  text(pc, `${bal >= 0 ? '+' : '-'}${Math.abs(bal)}`, 100, 110, { w: 50, align: 2, color: bal < 0 ? RED : GREEN });
   sep(pc, 130);
   img(pc, pc.hud.ui!.get('KOSTEN'), 2, 135);
   text(pc, pc.hud.str(128), 35, 135, { font: 'dv10pt', w: 157, h: 30, valign: 4 });
@@ -873,30 +879,53 @@ function stockPage(pc: PageCtx): void {
     onClick: () => pc.host.command({ type: 'convert', player: pc.host.player, town: t.id, percent: CONVERT_NOW }) });
 }
 
+/**
+ * The research page (side-panel.md 5.4 class 4): the dialog state of research-panel.ts, fed with
+ * the page data of the shown laboratory's town at every redraw. The selection S is the program-wide
+ * `pageState.inv`; the dialog object lives in `Hud.researchDialog` while research pages follow.
+ */
 function researchPage(pc: PageCtx): void {
   header(pc, 'FORSCHUNG', pc.hud.str(17));
-  const b = pc.sel[0], t = townOf(pc);
+  const t = townOf(pc);
   if (!t) return;
   const w = pc.world, p = w.economy.players[t.race];
   const inv = pc.host.data.inventions[t.race] ?? [];
   if (!p) return;
+  const data: ResearchPageData = {
+    project: t.research,
+    percent: t.research >= 0 ? Math.trunc((p.progress[t.research] * 100) / Math.max(1, p.costs[t.research])) : 0,
+    library: w.economy.firstActive(t, LIBRARY),
+  };
+  const dlg = pc.hud.researchDialog ??= new ResearchDialog();
+  const sel: ResearchSelection = {
+    get value() { return pc.hud.pageState.inv ?? -1; },
+    set value(v: number) { pc.hud.pageState.inv = v; },
+  };
+  const prereq = p.costs.map((_, i) => inv[i]?.prerequisites ?? []);
+  dlg.feed(data, sel, () => researchRows(p.costs, p.progress, p.started, prereq));
+  if (dlg.rebuilt) { dlg.rebuilt = false; pc.hud.pageState['inv:scroll'] = 0; }
   text(pc, pc.hud.str(18), 0, 39, { font: 'dv10pt', w: 192, align: 1, color: RED });
-  const available = inv.filter(i => !w.economy.researched(p, i.index) && i.prerequisites.every(q => w.economy.researched(p, q)));
-  if (t.research >= 0) {
-    const i = inv[t.research];
-    text(pc, i?.name ?? '', 10, 57);
-    text(pc, `${Math.trunc((p.progress[t.research] * 100) / Math.max(1, p.costs[t.research]))}%`, 154, 57);
-  } else text(pc, pc.hud.str(available.length ? 22 : 21), 10, 57);
+  const line = researchLine(data);
+  if (line === 'running') {
+    text(pc, inv[data.project]?.name ?? '', 10, 57);
+    text(pc, `${data.percent}%`, 154, 57);
+  } else if (line === 'finished') text(pc, pc.hud.str(21), 5, 57);
+  else text(pc, pc.hud.str(22), 10, 57);
   sep(pc, 74);
-  const chosen = pc.hud.pageState.inv ?? -1;
-  button(pc, 'FORSCHUNGEIN', 10, 79, { id: 'r:start', tip: pc.hud.str(19), disabled: chosen < 0 || t.research >= 0,
-    onClick: () => pc.host.command({ type: 'research', player: pc.host.player, town: t.id, invention: chosen }) });
-  button(pc, 'FORSCHUNGSTOP', 40, 79, { id: 'r:stop', tip: pc.hud.str(20), disabled: t.research < 0,
-    onClick: () => pc.host.command({ type: 'research', player: pc.host.player, town: t.id, invention: -1 }) });
-  listBox(pc, 441 - pc.y0 + 0, available.map(i => ({ key: i.index, text: pc.hud.str(23, i.name, i.cost) })), 'inv');
-  const d = inv[chosen];
+  button(pc, 'FORSCHUNGEIN', 10, 79, { id: 'r:start', tip: pc.hud.str(19), disabled: !dlg.startEnabled,
+    onClick: () => {
+      const i = dlg.start();
+      if (i !== null && i >= 0) pc.host.command({ type: 'research', player: pc.host.player, town: t.id, invention: i });
+    } });
+  button(pc, 'FORSCHUNGSTOP', 40, 79, { id: 'r:stop', tip: pc.hud.str(20), disabled: !dlg.stopEnabled,
+    onClick: () => {
+      const s = dlg.stop(sel);
+      if (s !== null) pc.host.command({ type: 'research', player: pc.host.player, town: t.id, invention: -1, selected: s });
+    } });
+  listBox(pc, 441 - pc.y0 + 0, dlg.rows.map(i => ({ key: i, text: pc.hud.str(23, inv[i]?.name ?? '', researchPrice(p.costs[i], data.library)) })), 'inv',
+    { marked: dlg.marked, onPick: key => dlg.choose(key, sel) });
+  const d = inv[dlg.shown];
   if (d) wrapped(pc, d.description, 5, 182, 177, 80);
-  void b;
 }
 
 function historyPage(pc: PageCtx): void {
@@ -914,8 +943,15 @@ function historyPage(pc: PageCtx): void {
   if (d) wrapped(pc, d.description, 5, 145, 177, 110);
 }
 
-/** LISTBOX sprite with selectable rows (research lists) at page y */
-function listBox(pc: PageCtx, y: number, rows: { key: number; text: string }[], stateKey: string): void {
+/**
+ * LISTBOX sprite with selectable rows (research lists) at page y. The marked row is
+ * `pageState[stateKey]` and a click stores the row there, unless `opts` gives the marked row and
+ * the click's own handler (the research dialog keeps both itself).
+ */
+function listBox(pc: PageCtx, y: number, rows: { key: number; text: string }[], stateKey: string,
+  opts: { marked?: number; onPick?: (key: number) => void } = {}): void {
+  const marked = opts.onPick ? opts.marked ?? -1 : pc.hud.pageState[stateKey];
+  const pick = opts.onPick ?? ((key: number) => { pc.hud.pageState[stateKey] = key; });
   const box = pc.hud.ui!.get('LISTBOX');
   img(pc, box, -3, y);
   const fo = f(pc, 'dv7pts2');
@@ -926,11 +962,11 @@ function listBox(pc: PageCtx, y: number, rows: { key: number; text: string }[], 
     const r = rows[sc + i];
     const ry = y + 14 + i * fo.height;
     const id = `${stateKey}:${r.key}`;
-    const color = pc.hud.pageState[stateKey] === r.key ? '#ffff00' : pc.hud.isHover(id) ? RED : WHITE;
+    const color = marked === r.key ? '#ffff00' : pc.hud.isHover(id) ? RED : WHITE;
     let s = r.text;
     while (fo.measure(s) > 146 && s.length > 3) s = s.slice(0, -2) + '.';
     fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, color, '#000000');
-    pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: fo.height, id, tip: r.text, onClick: () => { pc.hud.pageState[stateKey] = r.key; } });
+    pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: fo.height, id, tip: r.text, onClick: () => pick(r.key) });
   }
   if (sc > 0) button(pc, 'SIDE_PFEILOBEN', 160, y + 10, { id: `${stateKey}:up`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc - 1; } });
   if (sc + visible < rows.length) button(pc, 'SIDE_PFEILUNTEN', 160, y + 52, { id: `${stateKey}:down`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc + 1; } });

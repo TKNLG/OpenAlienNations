@@ -786,8 +786,8 @@ periodic refresh (every 10 ticks, `0046ed90`). *(Our build switches at once; not
 | page 8 (any selection) | build menu if the player has a current town whose town hall is finished, else empty (-1) |
 | nothing selected | the town page (1, 5, 6, 7, 14) for the current town; empty (-1) if there is no current town, empty (-2) for any other number |
 | several objects selected | page 0 (group info) |
-| one object selected, page 9/10 | only for a finished market (Gold: market or harbour) of the own race or a race at peace, else page 0 |
-| one object selected, other page | the page applies only to own objects, and for a building only to page 6 or a finished building (state 2); else page 0 |
+| one object selected, page 9/10 | only for an active (state 2, C at `0x44ffa4`) market (Gold: market or harbour) of the own race or a race at peace, else page 0 |
+| one object selected, other page | the page applies only to own objects (record race +0xA0 = the player's race), and for a building only to page 6 or an **active** building (state +0xB0 = 2, C at `0x44ff8a`; Gold the same): a construction site (state 1) or a finished building waiting for its operator (state 0) shows page 0. So a laboratory without its scholar shows its info page, never the research page, and the same holds for every other building page (training, production; the market pages above test state 2 as well) of a building that is not active; else page 0 |
 
 *Our build* (`hud-pages.ts` `PanelPages`, used by `hud.ts`): the three pieces of state above,
 reset with each new world; type page defaults are computed from the local player's race records;
@@ -795,7 +795,8 @@ the selection rule runs when the player changes the selection (`main.ts`), not w
 leaves the selection by dying or boarding. Page requests take effect at once (the refresh
 quirk above is not reproduced). Extra guards in `pageFor` (page 11 only for a trader, page 6 of
 a unit only for a transport ship, page 12 only for an embassy) never change the result of the
-rules above.
+rules above. The building test is "active" (our `Entity.active`, state 2) since December 2026;
+before, any finished building passed, so an unstaffed laboratory showed the research page.
 
 Logical page -> display class (the class decides the layout):
 
@@ -1185,29 +1186,47 @@ right-aligned ending at x = 150 (format `%5d`):
 | 65 | T13 "- Motivationsgelder:" | motivation spending M; if it is **not being spent** (below), `(%5d)` of M at x 110 and 0 as value |
 | 80 | T14 "- Forschungsgelder:" | research spending R, same rule |
 | 95 | T15 "- Laufende Kosten:" | upkeep of all buildings |
-| 110 | T16 "= Bilanz:" | income - the spending values shown in the value column - upkeep; red if negative, green otherwise. If a row is not being spent, the would-be balance with the full M and R, `(%+5d)`, at x 110 |
+| 110 | T16 "= Bilanz:" | income - the spending values shown in the value column - upkeep, in the format **`%+5d`** (always with its sign: `+273`, `+0`, `-45`; C, format string at `0x4af644`, `0x419fe0`); red if negative, green otherwise. If a row is not being spent, the would-be balance with the full M and R, `(%+5d)`, at x 110 |
+
+The `(%5d)` of a row that is not being spent is drawn only when its amount is not 0 (an
+amount of 0 shows just the 0 in the value column); the would-be balance is drawn whenever one of
+the two rows is not being spent (C, `0x419e7e`..`0x419fb6`).
 
 **Where the numbers come from** (C, message built by `00455fd0`, drawn by `00419a90`). Each
 refresh (every 10 ticks while the page is open, `0046ed90` → `0044fc20`, and right after a
-research start or stop) recomputes the town's figures with the settlement formula
-(`docs/game/economy.md` 4.2 to 4.6) from the **current** population: income, M = motivation% x
-income / 100 and R = research% x income / 100 (both 0 when the income is 0), and the current
-upkeep. These are the slider amounts, not money already charged.
+research start or stop, a selection change or a page button) recomputes the town's figures with
+the settlement formula (`docs/game/economy.md` 4.2 to 4.6, `0045a130`) from the **current**
+population: income, M = motivation% x income / 100 and R = research% x income / 100 (both 0
+when the income is 0), and the current upkeep. These are the slider amounts, **not money already
+charged**: nothing on the page reads the research accumulator, the laboratory or the treasury.
+The page data is sent to the panel only when it differs from the last page data (`0044fc20`
+compares the two messages byte by byte), so the figures change on screen when the population,
+the sliders, the upkeep or the flags below change, at most 10 ticks late; a slider move has no
+refresh of its own and shows at the next 10-tick refresh.
 
 **"Not being spent"** is decided per row by two flags, not by the money available:
 
 - motivation is spent when the motivation slider is 0, or the town's last happiness update used
   the motivation bonus (town +0x78 = 1, i.e. the town is not fully happy). Otherwise the row
   shows `(M)` and 0;
-- research is spent when the research slider is 0, or **a research project is running**
-  (town +0x58 != -1). With no project (never started, stopped, or just finished) and a non-zero
-  slider the row shows `(R)` in parentheses and **0** as the value, and R is left out of the
-  balance.
+- research is spent when the research slider is 0, or **a research project is selected**
+  (town +0x58 != -1; C at instruction level, `0x456025`..`0x456040`). With no project (never
+  started, stopped, or just finished) and a non-zero slider the row shows `(R)` in parentheses
+  and **0** as the value, and R is left out of the balance.
 
 So before research starts and after it ends, the research line reads 0 and the balance does not
-include research; while a project runs it shows R and the balance includes it. The
+include research; while a project is selected it shows R and the balance includes it. The
 parentheses only remind the player of the slider amount. (Money actually charged per round is
 `4 x` the research accumulator, about R; see economy.md 4.4.1.)
+
+**A selected project that makes no progress still shows R** (C, the flag tests only the
+project): with the town's laboratory inactive (no scholar), with too little money for a step,
+or after the toggle quirk of economy.md 4.4.1 (project kept, no job), the research row shows the
+full R = research% x income / 100 and the balance subtracts it, although no research step runs
+and **nothing is charged** (economy.md 4.4.1 table). Example from a play-tester's save: an
+unstaffed laboratory, a project selected, the slider at 100 %: the treasury did not change, and
+the page showed a research expense of 273 (the town's income). That display is the original's.
+*Our build shows the same (`Economy.financeView`).*
 
 Then separator (-3,130), `KOSTEN` icon at (2,135), T128 "Investitionen" in (35,135)-(192,165)
 `dv10pt`. Two sliders, each a `SLIDERHANDEL` bar (113x28) with a `RING` handle whose track is
@@ -1219,6 +1238,11 @@ Then separator (-3,130), `KOSTEN` icon at (2,135), T128 "Investitionen" in (35,1
 | research | T17 "Forschung" in (5,210)-(192,225) | (20,225) | `%d%%` in (150,225)-(192,235) |
 
 Moving a slider sends the new percentage as a command.
+
+*Our build* (`hud-pages.ts` `financePage`, figures from `Economy.financeView`): as above. The
+figures are recomputed at every redraw instead of at the 10-tick refresh (display only). The
+balance has carried its sign (`%+5d`) since December 2026; before, a positive balance was shown
+without the `+`.
 
 #### Class 8: needs / motivation (logical 7; `0041ae60`)
 
@@ -1258,16 +1282,128 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
 
 #### Class 4: research (logical 2; `0041a420`)
 
+C at instruction level (December 2026): page data `00456080`, dialog constructor `0041a0b0`,
+update `0041a420`, row choice `0041a2b0`, button callbacks `0041a1f0` (start) and `0041a260`
+(stop), list pass `00410490`; Gold `0041daf0`, `0041d980`, `0041d8c0`, `0041d930`, `00413610`,
+the same. (The names the Mac matching gave `0041a0b0` and the open-table entries `00413850` /
+`004138d0` are one slot off: by their code `00413850` opens the finance page, `004138d0` and
+`0041a0b0` the research page.)
+
+The page exists only for the player's own laboratory in state 2 (active; 5.1): a laboratory
+without its scholar shows its info page.
+
+**Page data** (`00456080`, built from the selected laboratory's town): the town's project
+(+0x58, -1 none); its progress percent, `trunc(progress x 100 / cost)` (float32 progress, double
+precision, truncated; 0 without a project); and a flag "the town's first library is active"
+(the first entry of the library list in state 2, as in economy.md 4.4). Like every page it
+reaches the panel only when it differs from the last page data sent (class 3, "Where the numbers
+come from"): after a research start, stop or finish at once, otherwise at the next 10-tick
+refresh. Each arrival runs the page's **update** (below). The dialog object lives while research
+pages keep arriving, also when another laboratory (of any town of the nation) is selected; any
+other page in between destroys it, and the next research page builds a new one.
+
+**Layout**
+
 - Header `FORSCHUNG`, T17. T18 "Aktuell" centred in (0,39)-(192,51), `dv10pt`, red.
-- Current invention name at (10,57) and progress `%d%%` at (154,57); or T22 "Keine aktuelle
-  Erfindung"; or T21 "Forschung beendet".
-- `FORSCHUNGEIN` (10,79): start researching the invention selected in the list, T19 "Forschung
-  starten" (enabled only with a selection and nothing running). `FORSCHUNGSTOP` (40,79): abort,
-  T20 "Forschung abbrechen".
-- Separator (-3,74). A `LISTBOX` sprite (191x72) at **panel** (1,441); inside it a list at
-  (8,14)-(154,64) of available inventions, rows "%s (%d)" (T23, name and cost), row height = font
-  height (13); `RING` scrollbar track (158,12)-(189,70) relative to the list box.
-- Selecting a row shows the invention's description (from `DV.idb`) wrapped in (5,182)-(182,262).
+- Current line at y 57, white:
+  - no project: T22 "Keine aktuelle Erfindung" at x 10;
+  - a project below 100 %: its name at x 10 and `%d%%` at x 154;
+  - a project at 100 % or more (its progress has reached its cost): T21 "Forschung beendet" at
+    x 5.
+- `FORSCHUNGEIN` (10,79), tooltip T19 "Forschung starten"; `FORSCHUNGSTOP` (40,79), tooltip T20
+  "Forschung abbrechen". Separator (-3,74).
+- A `LISTBOX` sprite (191x72) at **panel** (1,441); inside it a list at (8,14)-(154,64), row
+  height = font height (13); `RING` scrollbar track (158,12)-(189,70) relative to the list box.
+  Rows "%s (%d)" (T23): the invention's name and its **price, 4 x cost**; with the library flag
+  set, **4 x cost x 2/3, truncated** (C, `0x41a831`..`0x41a84c`, the double 2/3 at `0x4a6000`).
+  The second number is a display quirk: a project costs 4 x cost in money with or without a
+  library (economy.md 4.4: the library speeds the steps up and charges them 1.5 x). Example:
+  Spähturm (cost 15) is listed "(60)", with an active library "(40)".
+- The chosen invention's description (`DV.idb`) wrapped in (5,182)-(182,262).
+
+**Which inventions the list shows** (`00410490` in pick mode, a full pass from entry 0, so in
+table order = invention index order, 0..29, Gold add-on missions 0..32). An invention is listed
+when all three hold:
+
+1. its **"started" mark** (invention +0x3C, one per nation) is clear;
+2. its progress is below its cost (not finished);
+3. each of its up to three prerequisites is unused (-1) or finished; a prerequisite that is only
+   started does not count.
+
+So the list hides finished inventions (also those finished at the start by research level,
+pre-researched flags or a disabled object, economy.md 4.4.2: the invention a mission's disabled
+object needs is finished, so it is never offered and stands in the history list); inventions
+whose prerequisites are not all finished; and **every started invention**: the town's own
+project, the project of **another town of the same nation**, and an orphaned mark (selected by a
+town that was later destroyed, ai-diplomacy-trade.md 1.11; or left by the stop quirk below). A
+second town therefore never sees in its list what the first town is researching; only the first
+town's panel shows it, in its current line. The pass also resets the race's research cursor
+(ai-diplomacy-trade.md 1.11), which matters only for a race a computer plays.
+
+**The dialog's own state**
+
+- The **selection** S: one global of the program, initially -1. It survives page switches,
+  other laboratories and other towns.
+- A **rebuild flag**, set when the dialog object is built and by both button callbacks.
+- The two buttons' **enabled states**: both buttons are created enabled; the update only ever
+  disables them; only a row choice and the two callbacks enable one.
+- The **description shown**: the last chosen invention's; it stays until another is chosen.
+
+**Update** (each page data arrival, the first one included), in this order:
+
+1. If there is no project, or the percent is 100 or more: disable stop. Always disable start.
+2. If there is a project, S is -1 and the percent is not exactly 100: S := the project.
+3. If the rebuild flag is set or there is no project: clear the flag and rebuild the list.
+   Otherwise the rows of the last rebuild stay, whatever changed since.
+4. If S is one of the rows: mark that row and **choose** S.
+
+**Choose** (a click on a row, or step 4): S := that invention; if the stop button is disabled,
+the start button is enabled with the order "research S"; the description of S is shown.
+
+**Start** (a click, only while enabled): S's started mark is set at once (the panel's own race),
+stop enabled, start disabled, rebuild flag set, and the order "research S" goes to the
+simulation (economy.md 4.4.1 "Starting", which marks S again, except in its toggle case).
+
+**Stop** (a click, only while enabled): **S's** started mark is cleared at once, start
+enabled, stop disabled, S := -1, rebuild flag set, and the stop order goes to the simulation,
+which ends the town's project and clears **the project's** mark (economy.md 4.4.1 "Stopping").
+At the next update (no project) the list is rebuilt: the stopped invention is offered again (if
+its prerequisites are finished), no row is marked, start stays disabled until a row is chosen,
+and the stopped invention's description is still shown.
+
+Consequences (C by consequence):
+
+- While a project runs, start is disabled: changing projects needs a stop first; choosing another
+  row only shows its description (and makes it S).
+- When a project finishes (no project), the finished invention leaves the list; S still names
+  it, so no row is marked and start is disabled until a row is chosen.
+- "Forschung beendet" shows only while the town's project has already been finished elsewhere:
+  two towns of the nation on the same invention, the other one faster (economy.md 4.4.1
+  "Finishing"). Its stop is disabled; a row can be chosen and started.
+- **The stop quirk.** S is global and the stop callback clears S's mark, the simulation the
+  project's. Example: town A researches X (S became X). The player selects town B's laboratory,
+  where B researches Y; S stays X. Stop in B's panel ends Y and clears Y's mark, and clears X's
+  mark through S: X, still researched by A, is offered again in every laboratory of the nation
+  and can be started in B a second time; both towns then add to the one progress value. The
+  buttons are sticky and the dialog object stays when the player goes back to A's laboratory:
+  stop is still disabled there, and X (A's own project, now unmarked) is listed and chosen, so
+  start is enabled; pressing it orders "research X" for A, which is the toggle case of
+  economy.md 4.4.1 (A's research job is cancelled, the project stays shown, nothing runs).
+- With a project running, updates do not rebuild the list: an invention that another town starts
+  or finishes meanwhile stays listed, and one that becomes available is missing, until the page
+  is opened anew or a button is pressed. A listed invention that is already finished can be
+  started: the panel then shows "Forschung beendet" and the first research step finishes it
+  again (one step charged, mentor#15).
+
+*Our build* (December 2026): `src/client/research-panel.ts` holds the dialog state above and is
+fed the page data of the shown laboratory's town on every redraw (an update runs when the data
+differs from the data of its last update); `hud-pages.ts` `researchPage` draws it. The marks are
+simulation state (`Player.started`, economy.md 4.4.1); the stop order carries S, and the start
+and stop orders apply the callbacks' mark changes in the simulation when they arrive (lockstep)
+instead of at the click, which looks the same because the list is only rebuilt at the next
+update. Before, the panel listed every unfinished invention whose prerequisites were finished
+(started ones included), showed the plain cost, chose T21 when that list was empty, derived the
+buttons from the town, and showed the research page for an unstaffed laboratory.
 
 #### Class 5: research history (logical 3; `0041ab90`)
 
@@ -1571,7 +1707,7 @@ zoom (v = 16). Resulting R:
 | inhabitants item (building mode) | command 0x3A "send out" (unit type): eject the first occupant of that type (`units-and-jobs.md` 4.11) |
 | finance sliders | set motivation % / research % |
 | `UMWANDELN` | convert raw material to food |
-| research start / stop | start invention / abort research |
+| research start / stop | start invention (command 9 with the panel's selection) / abort research (command 0x0B); both buttons also set / clear the started mark of the panel's selection at the click (5.4 class 4). Ours: the `research` command, `invention` -1 = stop, carrying the selection as `selected` |
 | market buttons, sliders | enable/disable trade per good, set limits |
 | trade route start / stop, lists | set route towns and good, start/stop |
 | diplomacy buttons, checkboxes | offer war / ceasefire / peace, accepted offers, recall diplomat |
@@ -1698,3 +1834,7 @@ player's own small drawing.
   case (3.5, inferred from the command order).
 - Which explanation strings belong to which threshold on the needs page (approximate above).
 - Right-click direction in the inhabitants and buildings lists (next vs previous object).
+- Finance page (5.4 class 3): the bracketed amount of a row that is not being spent, drawn at
+  x 110, overlaps the end of the caption "- Forschungsgelder:" in our rendering (right-aligned
+  ending at x 110). Whether the original's text alignment value 2 means "ends at x" (then the
+  original overlaps too) or something else was not settled.

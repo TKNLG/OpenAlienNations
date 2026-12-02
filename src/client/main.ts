@@ -46,8 +46,10 @@ import { Sfx } from './sfx.ts';
 import { Effects } from './effects.ts';
 import { BorderStones, hoverTown } from './border-stones.ts';
 import { drawOrder, DrawKind, type DrawItem } from './draw-order.ts';
+import { RingRenderer, type RingDraw } from './ring-renderer.ts';
+import { ringShape, ringColour, ringStroke } from './selection-rings.ts';
 import { garrisonList, garrisonFeet } from './garrison.ts';
-import { orderIntent, INTENT_CURSOR, isShip } from './addon-ui.ts';
+import { orderIntent, INTENT_CURSOR } from './addon-ui.ts';
 import { Slot, cursorCss, selectionHasFighters, selectionHasHunters, worldCursor, loadCursors, EXE_CANDIDATES } from './cursors.ts';
 import type { Command as WorldCommand } from '../engine/world.ts';
 import { UiImages, loadFonts, type BitmapFont, type FontName } from './ui-assets.ts';
@@ -85,6 +87,9 @@ class Game implements HudHost {
   private lastClick = { t: -1e9, x: 0, y: 0 };
   /** enhanced option: selection rings (cached from the settings) */
   private rings = { at: -1e9, on: false };
+  /** this frame's selection rings (ground decals, objects.md 7.3), drawn before every object */
+  private ringDraws: RingDraw[] = [];
+  private ringR: RingRenderer;
   private loadingLooks = false;
   /** enhanced option: smooth constant-speed movement instead of the original's step drawing (cached from the settings) */
   private smooth = { at: -1e9, on: false };
@@ -152,7 +157,7 @@ class Game implements HudHost {
     this.batch = new SpriteBatch(gl, this.atlas);
     this.comp = new Compositor(gl, this.batch);
     this.looks = new Looks(data, this.atlas);
-    this.addMarkerSprites();
+    this.ringR = new RingRenderer(gl);
     this.minimap = new Minimap($('minimap'));
     this.hud = new Hud($('hud') as HTMLCanvasElement, $('minimap') as HTMLCanvasElement);
     this.hud.host = this;
@@ -201,24 +206,6 @@ class Game implements HudHost {
   }
 
 
-  /** selection rings: our own generated graphics, not game art (a wide one for ships) */
-  private addMarkerSprites(): void {
-    const ring = (name: string, w: number, h: number, width: number) => {
-      const px = new Uint8Array(w * h * 4);
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
-          const nx = (x + 0.5 - w / 2) / (w / 2), ny = (y + 0.5 - h / 2) / (h / 2);
-          const r = Math.sqrt(nx * nx + ny * ny);
-          const a = Math.max(0, 1 - Math.abs(r - 0.85) / width);
-          const i = (y * w + x) * 4;
-          px[i] = 255; px[i + 1] = 235; px[i + 2] = 120; px[i + 3] = Math.round(a * 230);
-        }
-      this.atlas.add(name, w, h, px);
-    };
-    ring('#ring', 40, 22, 0.12);
-    ring('#ringShip', 130, 66, 0.05);
-  }
-
   current: { campaign: string; index: number } | null = null;
   mission: Mission | null = null;
   /** front end (docs/ui/front-end.md): simulation stopped while the single-player menu is open */
@@ -263,6 +250,8 @@ class Game implements HudHost {
         player: this.player, humans, hallOf: race => hallOf(race), pick,
         aoPick: m.addon ? aoPickTables(n => this.data.terrainSets.get(n)!.pick) : undefined,
         animalTypes: m.addon ? animalTypeCount(this.data.rules) : undefined,
+        // a save made with the old site-search rule is rebuilt with it (world/free-play.ts)
+        restore: !!snapshot,
       });
       terrain = g.terrain;
       populated = g.result;
@@ -694,7 +683,11 @@ class Game implements HudHost {
       // territory border stones: ground decals after the terrain, before every object (rendering/territory.md 3)
       this.stones.refresh(w.territory);
       this.batch.draw(this.stones.sprites(this.cam, this.stoneHost, this.data.objects, this.atlas.rects), this.cam.zoom, this.cam.viewW, this.cam.viewH);
-      this.batch.draw(this.sprites(this.paused ? 0 : Math.min(1, this.acc / this.tickMs), t), this.cam.zoom, this.cam.viewW, this.cam.viewH);
+      const objects = this.sprites(this.paused ? 0 : Math.min(1, this.acc / this.tickMs), t);
+      // selection rings: ground decals after the stones, before every object (objects.md 7.3)
+      const stroke = ringStroke(this.cam.zoom, window.devicePixelRatio || 1);
+      this.ringR.draw(this.ringDraws, this.cam.zoom, this.cam.viewW, this.cam.viewH, stroke.core, stroke.rim);
+      this.batch.draw(objects, this.cam.zoom, this.cam.viewW, this.cam.viewH);
     }
     this.drawBox();
     if (w && this.frames % 4 === 2) this.minimap.draw(w, this.cam, this.vision);
@@ -925,6 +918,7 @@ class Game implements HudHost {
     const vis = this.vision;
     const drawn: typeof this.drawn = [];
     const rings = this.ringsOn(wall);
+    this.ringDraws.length = 0;
     const rng = this.displays.rng;
     const smooth = this.smoothOn(wall);
     let missing = false;
@@ -974,12 +968,13 @@ class Game implements HudHost {
       const g: SpriteDraw[] = [];
       const sel = this.selected.has(e.id);
       if (sel && rings) {
-        const big = e.kind === Kind.Unit && isShip(w, e);
-        const ring = this.atlas.rects.get(big ? '#ringShip' : '#ring')!;
-        g.push({ page: ring.page, r: ring.r, x: sx - (big ? 65 : 20), y: sy - (big ? 33 : 11), depth: -0.5 });
+        // a ground decal on the object's footprint as drawn, in its nation's colour (objects.md 7.3)
+        const s = ringShape({ kind: e.kind, type: e.oid & 0xffff, cls: rule?.cls ?? 0, sizeX: rule?.sizeX ?? 0, sizeY: rule?.sizeY ?? 0, owner: e.owner });
+        this.ringDraws.push({ x: sx + s.dx, y: sy + s.dy, rx: s.rx, ry: s.ry, rgb: ringColour(e.owner), k: dim ? 0.5 : 1 });
       }
       const pic = this.picture(e.id, view.picks, sx, sy, 0);
-      for (const d of pic) g.push({ ...d, tint: dim, boost: sel });
+      // with rings on, the ring replaces the original's blue boost (7.3)
+      for (const d of pic) g.push({ ...d, tint: dim, boost: sel && !rings });
       // an outpost's garrison, right after the building's own sprites, in slot order (objects.md 13.2)
       if (e.kind === Kind.Building && rule?.cls === 6 && e.complete) {
         if (this.garrison(e, rule, sx, sy, sx0, sy0, now, wall, smooth, dim, g)) missing = true;
@@ -1075,7 +1070,7 @@ class Game implements HudHost {
     return this.smooth.on;
   }
 
-  /** selection rings: off in the original (it tints, objects.md 7.1); comfort option of the Enhanced Edition */
+  /** selection rings: off in the original (it tints, objects.md 7.1); comfort option of the Enhanced Edition (7.3) */
   private ringsOn(now: number): boolean {
     if (now - this.rings.at > 1000) this.rings = { at: now, on: comfortOn('selectionRings') };
     return this.rings.on;

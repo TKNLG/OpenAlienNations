@@ -173,7 +173,10 @@ export type Command =
   /** a typed cheat word (fog-of-war.md 8), single player only: its table index (MAGICEYE is the
    *  client's own display switch) and the player's current town */
   | { type: 'cheat'; player: number; word: number; town: number }
-  | { type: 'research'; player: number; town: number; invention: number }
+  /** the research panel's start (invention >= 0) and stop (-1) buttons (economy.md 4.4.1,
+   *  side-panel.md 5.4 class 4); `selected` = the panel's selection at a stop, whose started mark
+   *  the stop clears too (-1 or absent: none) */
+  | { type: 'research'; player: number; town: number; invention: number; selected?: number }
   /** rename a town (command 0x4B, units-and-jobs.md 11.2 "Renaming a town"): the client's current town */
   | { type: 'rename'; player: number; town: number; name: string }
   | { type: 'order'; player: number; ids: number[]; target: number }
@@ -303,8 +306,9 @@ export interface ScheduledCommand { tick: number; seq: number; cmd: Command; }
  *  docs/roadmap.md "Enhanced Edition"; older saves are classic); 28: the Enhanced Edition's
  *  peace-time end tick (`World.peaceEnd`, enhanced-edition.md R1; older saves have none); 29: the
  *  Enhanced Edition's difficulty (`World.difficulty`, enhanced-edition.md 2.12; stored only when
- *  not Normal, older saves are Normal) */
-export const SNAPSHOT_VERSION = 29;
+ *  not Normal, older saves are Normal); 30: every nation's "started" research marks (`Player.started`,
+ *  economy.md 4.4.1; older saves take the projects their living towns have selected) */
+export const SNAPSHOT_VERSION = 30;
 /** `convert` command value for UMWANDELN (the original's byte 0xFF) */
 export const CONVERT_NOW = 255;
 export interface WorldSnapshot {
@@ -499,7 +503,19 @@ export class World {
     const eco = this.economy;
     const halls: MapObject[] = [], buildings: MapObject[] = [], units: MapObject[] = [];
     for (const o of objects) {
-      if (o.cls === 2) { const n = this.spawn(o); if (this.rules.get(n.oid)?.cls === 7) this.logistics.startAnimal(n); }
+      if (o.cls === 2) {
+        // the nature constructor with "not planted" (units-and-jobs.md 7.5.3): everything starts
+        // full, except crops, which grow 599 ticks like planted ones (no pickup request)
+        const n = this.spawn(o), cls = this.rules.get(n.oid)?.cls ?? -1;
+        if (cls === 7) this.logistics.startAnimal(n);
+        else if (cls >= 10 && cls <= 12) {
+          this.logistics.startCrop(n);
+          // a job made at the load first runs on the first tick after it (economy.md 1.3), so the
+          // growth counts from tick 1 and the crop ripens at tick 600: the client's ripening tick
+          // is actionTick + 599 (objects.md 14.4)
+          n.actionTick = this.tick + 1;
+        }
+      }
       else if (o.cls === 1 && o.type === T.TownHall) halls.push(o);
       else if (o.cls === 1) buildings.push(o);
       else units.push(o);
@@ -1278,10 +1294,25 @@ export class World {
     }
     if (cmd.type === 'research') {
       const t = this.ownTown(cmd.player, cmd.town);
-      if (t) {
-        this.economy.selectResearch(t, Math.trunc(cmd.invention));
-        // mentor#16 "Du investierst nichts in Forschung!", unqueued (side-panel.md 1.1.3, `00450910`)
-        if (cmd.invention >= 0 && (t.researchPct === 0 || t.researchSpent < 1)) this.notify(t.race, 16, false);
+      const p = t ? this.economy.players[t.race] : undefined;
+      if (t && p) {
+        const inv = Math.trunc(Number(cmd.invention));
+        if (!Number.isFinite(inv)) return;
+        if (inv >= 0) {
+          if (inv >= p.costs.length) return;
+          // the panel's start marks its selection at the click (`0041a1f0`), then the town order
+          // (`0045a570`), which marks it again except in its toggle case (economy.md 4.4.1)
+          this.economy.markStarted(p, inv, true);
+          this.economy.selectResearch(t, inv);
+          // mentor#16 "Du investierst nichts in Forschung!", unqueued (side-panel.md 1.1.3, `00450910`)
+          if (t.researchPct === 0 || t.researchSpent < 1) this.notify(t.race, 16, false);
+        } else {
+          // the panel's stop clears its selection's mark at the click (`0041a260`), then the town's
+          // stop clears its project's (`0045a730`); the two can differ (the stop quirk)
+          const sel = Math.trunc(Number(cmd.selected ?? -1));
+          if (sel >= 0) this.economy.markStarted(p, sel, false);
+          this.economy.stopResearch(t);
+        }
       }
       return;
     }
@@ -1495,7 +1526,7 @@ export class World {
 
   /** rebuild a world from a snapshot taken on the same mission */
   static restore(terrain: Terrain, snap: WorldSnapshot, rules: Map<number, ObjectRule> = new Map(), weapons: Weapon[] = []): World {
-    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
+    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28 && snap.v !== 29) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
     // before version 27 there was only the classic edition (an unknown value is classic too)
     const w = new World(terrain, [], rules, undefined, snap.edition === 'enhanced' ? 'enhanced' : 'classic');
     // the peace time's end (version 28; older saves and Classic worlds have none)
@@ -1581,6 +1612,8 @@ export class World {
     // before version 24 a stored attack plan kept only its two ends (combat.md 3.5): dropped (the
     // next run searches again), and the towns kept no porter list (combat.md 12.1): it starts in
     // entity order
+    // before version 30 the human nations kept no started marks (economy.md 4.4.1)
+    if (snap.v < 30) w.economy.migrateStarted();
     if (snap.v < 24) {
       w.combat.migratePlansV23(w.sched.jobs(), HV.Attack, HG.Harvest + HV.Attack);
       for (const t of w.economy.towns) { t.porters = []; w.economy.porterList(t, w.entities, id => w.get(id)); }

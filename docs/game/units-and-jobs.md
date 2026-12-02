@@ -3136,7 +3136,7 @@ without a chosen store are still understood. Tests: `test/supply.test.ts`.
 | stone (13; 12 or 14 stone) | stonemason (27) | player order | 100 per stone |
 | rubble (type 38; 8 stone) | stonemason or porter | order; also automatically on building destruction (list 3) | 100 per stone |
 | bush (9; 5 food) | porter | player order only (never automatic) | 100 per food |
-| own race crop (10..12; 1 raw) | porter | **automatic**: list-3 request filed at planting, picked when ripe | 100 |
+| own race crop (10..12; 1 raw) | porter | **automatic** for a planted crop: list-3 request filed at planting, picked when ripe. A crop placed by the map gets no request: player order only (7.5.3) | 100 |
 | animal (7; 4/8/12 food) | hunter (17) | player order or map order, both of which become a hunting ground (7.3) | kill, then up to 4 per trip with no work time |
 
 Woodcutters, stonemasons and hunters never start on their own (handbook 6.3) (C). The hunter
@@ -3426,10 +3426,9 @@ When remaining reaches 0:
     loader was not traced). Amount and flags do not change and the stage is already 0, so only
     the start-action message is sent again: each ripe crop replays its ripening animation after
     a load. Simulation state is unaffected.
-  - *Our build:* crops placed on a map are created ripe (amount 1, no growth job) by our world
-    loader. By 7.5.1 the original's map loader uses the same constructor, so they would grow for
-    599 ticks first (*I*, the map loader's nature branch was not traced; open point,
-    `docs/rendering/objects.md` 14.4 item 7).
+  - **Crops placed by a map grow first, like planted ones** (settled December 2026, C at
+    instruction level): see 7.5.3. They start at amount 0 with the 599-tick growth job, ripen
+    on the 600th tick of the game, and no pickup request is ever filed for them.
 - **Planted trees** (respawned trees, `004638d0` with the planted flag): amount 0, stage 1,
   growth counter (+0x58) 0, growth job (0x1D) with first run 599 ticks later. Each run
   (`00481e90` → `00481ee0`, Gold `0048d120` → `0048d170`) adds 1 to the counter and sends it as
@@ -3607,6 +3606,66 @@ measured base free-play game (three computer players, seed 3, Mittel) went from 
 mountain cells to 21 of 449 after 96,000 ticks. An "enhanced" option that adds 0x100 to the mask
 would be a deviation and is not implemented.
 
+#### 7.5.3 Nature placed by a map (C at instruction level; AN `00411200` at `0x4112ef`..`0x41130c`, `004638d0` with its class jump table at `0x463af4`; Gold `004144e0`, `00469d50`, the same)
+
+Settled December 2026 (it was open since the crop display work, `docs/rendering/objects.md`
+14.4). The map loader reads the object records in file order (`docs/formats/dvm.md` "Creation
+order"). A record of kind 2, or any record whose group field is 6 (the nature group, forced to
+kind 2), creates its nature object at once through the nature constructor with the **planted
+argument 0** (the argument pushed at `0x411303` is the zero register). Nothing else happens to
+the object in the loader: no message of its own, no pickup request, no job besides what the
+constructor makes. The constructor branches on the record class (+0xC0):
+
+| class | types | amount (+0x3C) | stage (+0x40) | flags | job |
+|---|---|---|---|---|---|
+| 7 animal | 33..37 (Gold also 39, 40) | full (record +0x120) | 0 | alive, removed when empty | animal job (7.7): its constructor draws the first mode, then first run `rand() % 40 + 1` ticks |
+| 8 tree | 9..12, Gold palms 46..49 | full (4 or 6 wood) | 4, the standing picture | standing, removed when empty | **none**: with planted 0 the constructor returns before the sapling branch (`0x463980`) |
+| 9 bush | 13..16 | full (5 food) | 0 | stays when empty, not standing | **none**; the regrowth job (7.4) only starts once the bush has been emptied |
+| 10..12 crop | 17..28 | **0** | **1** | removed when empty, not standing | **growth job (0x1D), countdown 1, crop flag, first run 599 ticks** |
+| 13 stone | 29..32 | full (12 or 14 stone) | 0 | removed when empty | none |
+| anything else (rubble 38, goods piles) | | full | 0 | removed when empty | none |
+| Gold 15 fish | | full | 0 | alive, removed when empty | none |
+
+The crop branch (`0x463a82`) does not test the planted argument at all, unlike the tree branch.
+So everything a map places starts full and ready (bushes, trees, stones, animals), and **crops
+are the one exception**: a crop placed by a map is exactly a freshly planted crop. It shows its
+growth sprite and ripens with the ripening animation of `docs/rendering/objects.md` 14.1 when
+its 599-tick job first runs. The job is put on the timer list while the map loads, before the
+first tick, so (economy.md 1.3: the first tick processes the current slot) it runs on the 600th
+tick of the game.
+
+**Who picks map crops: nobody, automatically** (C by exhaustion). The only automatic pickup of a
+crop is the list-3 request that the farmer files when he plants it (7.6; dispatcher 5.3, where
+an entry waits while its crop is unripe). The map loader, the growth job and the ripening
+(`004020a0`) file none. A ripe map crop stays where it is until
+
+- the player orders a porter of the crop's race onto it (3.2; `004635f0`: a porter may harvest
+  his own race's crop): a harvest with auto-continue, which after that crop moves on to the next
+  usable object of the **same class** within 9 rings (7.1.1), so to other ripe crops of that
+  race; growing crops are not usable (amount 0 = reserved 0);
+- or an animal eats it (7.7, mentor#81).
+
+A farm counts map crops of its race in its disc like its own (7.6), so a farm next to them
+plants fewer, but its farmer never picks anything.
+
+**Map orders on crops (quirk, C by consequence).** A few maps give a porter an initial harvest
+job on a crop (`docs/formats/dvm.md` "Orders"; D): `Amazon0.dvm` (Amazons mission 1, "Ein neues
+Land": an Amazon porter onto cocoa 19, one cell away), `Amazon2.dvm` ("Die Karawane", cocoa 17),
+`Amazon3.dvm` ("Eine gute Nachricht", cocoa 18), `Tutorial3.dvm` and `Tutorial4.dvm` (tutorials 4
+and 5: a Pimmon porter onto mushrooms 21 and 23). The loader's job is a harvest with
+auto-continue and no permission test (`00411200`, at the order records). The porter reaches the
+crop after a walk of one to three cells, long before its 599 ticks are over, so the arrival test
+(7.1 phase 1) finds nothing unreserved, the next-object search finds no usable crop (every map
+crop is still growing) and the job ends: the porter stands idle beside the crop and does not come
+back when it ripens.
+
+*Our build:* as above since December 2026 (`World.loadMap` creates map crops through the same
+growing-crop set-up as the farm planter, `Logistics.startCrop`, without its pickup request; the
+world's tick is 0 at the load and the job ripens the crop at tick 600, so the crop's `actionTick`,
+from which the client derives the ripening tick as `actionTick` + 599, is 1; test
+`test/map-crops.test.ts`). Before, map crops were created ripe (amount 1, no growth job), the
+ordered porters picked them at once, and the display showed them ripe from the start.
+
 ### 7.6 Farms and farmers (C, `00478cb0` case 14, `0047e940`, `0047ead0`; Gold `004898f0`)
 
 Re-derived at instruction level (November 2026, fidelity audit E2..E5).
@@ -3642,7 +3701,9 @@ operator job is created with first delay 100, then runs every **99 ticks**. Each
      from farm y the same way. Wrap. Then the **area search** (`00449840`, world-populate.md 2.3)
      from (x, y) with size 1 × 1, radius 2 and mask **0x17F**: it tests the cell itself, then
      ring 1 (from (x+1, y−1), 9 tests, the corner twice), then only the corner of ring 2
-     (x+2, y−2): at most 11 tests, the first cell that fits wins. The area test (`00447cd0`) of a
+     (x+2, y−2): at most 11 tests. The first of the first 10 that fits wins; the 11th, the corner
+     of ring 2, is tested but its result is thrown away (world-populate.md 2.3), so the farmer
+     plants only on the drawn cell or one of its 8 neighbours. The area test (`00447cd0`) of a
      1 × 1 site is the cell's own flags plus slope 0x40 when (max − min) of the heights of its 8
      neighbours is > 64. A cell fails on any of: 0x01 path flag (worn path or foundation ring,
      4.5, 6.6), 0x02 unit, 0x04 building, 0x08 special object, 0x10 nature object, 0x20 water,
@@ -3677,7 +3738,9 @@ test `test/farm-plant.test.ts`), as above since November 2026. Special objects (
 modelled. Before, the cell was drawn in the operator run before the type, only the drawn cell
 was tested (water, buildings, nature objects), on failure the farmer stayed inside and the
 operator retried in 99 ticks, the crop count used the max + min/2 metric, and the crop was made
-at the end of the 50 work ticks.
+at the end of the 50 work ticks. The search is `Naval.siteSearch` with radius 2; since December
+2026 the corner of ring 2 is tested but never taken (before, it was taken when it fit); test
+"the corner of ring 2 is tested but never taken".
 
 ### 7.7 Wild animals (job 0x24, `004743b0`) (C)
 

@@ -7,6 +7,7 @@
 // players, and the caller then draws a new terrain seed from the returned stream.
 
 import { MsRand } from './rand.ts';
+import { ringSearch, ringWalk } from './ring-walk.ts';
 import { CLASS_WATER, type Terrain } from './terrain.ts';
 import type { MapObject } from '../formats/mission.ts';
 
@@ -49,6 +50,11 @@ export interface PopulateOptions {
   /** Enhanced Edition map types: start positions only where this is true (the main land mass); a
    *  player placed elsewhere fails the population, so the seed is re-rolled. Absent in Classic */
   startOk?: (x: number, y: number) => boolean;
+  /** `populate` only: our searches' rule before December 2026, the corner of the first ring beyond
+   *  the radius is returned when it fits (world-populate.md 2.3 "Our build"). Only for rebuilding
+   *  the terrain of a save made with that rule (world/free-play.ts), never for a new world. The
+   *  island builder ignores it: its success never depends on its area search */
+  legacyCorner?: boolean;
 }
 
 export interface PopulateResult {
@@ -91,35 +97,10 @@ export function populate(t: Terrain, rand: MsRand, opt: PopulateOptions): Popula
     return Math.max(dx, dy) + (Math.min(dx, dy) >> 1);
   };
 
-  /**
-   * 2.3 ring walk around (cx, cy): ring h starts at its corner (cx+h, cy-h), then 2h steps each
-   * in +y, -x, -y, +x (the corner is visited twice). `visit` returns true to stop; `ring` is h.
-   */
-  const ringWalk = (cx: number, cy: number, withCentre: boolean, visit: (x: number, y: number, h: number) => boolean): [number, number] | null => {
-    if (withCentre && visit(wrap(cx), wrap(cy), 0)) return [wrap(cx), wrap(cy)];
-    for (let h = 1; ; h++) {
-      let x = cx + h, y = cy - h;
-      if (visit(wrap(x), wrap(y), h)) return [wrap(x), wrap(y)];
-      const dirs: [number, number][] = [[0, 1], [-1, 0], [0, -1], [1, 0]];
-      for (const [dx, dy] of dirs) {
-        for (let k = 0; k < 2 * h; k++) {
-          x += dx; y += dy;
-          if (visit(wrap(x), wrap(y), h)) return [wrap(x), wrap(y)];
-        }
-      }
-    }
-  };
-
-  /** search with a stop radius (2.3): rings with h*s < R completely, then one more corner */
-  const search = (cx: number, cy: number, R: number, s: number, fits: (x: number, y: number) => boolean): [number, number] | null => {
-    let found: [number, number] | null = null, gaveUp = false;
-    ringWalk(cx, cy, true, (x, y, h) => {
-      if (fits(x, y)) { found = [x, y]; return true; }
-      if (h * s >= R) { gaveUp = true; return true; }
-      return false;
-    });
-    return gaveUp ? null : found;
-  };
+  /** search with a stop radius (2.3): the centre and the rings with h*s < R; the corner of the
+   *  next ring is tested but never returned (returned when it fits with `legacyCorner`) */
+  const search = (cx: number, cy: number, R: number, s: number, fits: (x: number, y: number) => boolean) =>
+    ringSearch(cx, cy, R, s, mask, fits, !!opt.legacyCorner);
 
   /** 2.4 cluster site test: S x S square with (x, y) as its maximum corner; slope ignored */
   const siteFits = (S: number) => (x: number, y: number) => {
@@ -155,7 +136,7 @@ export function populate(t: Terrain, rand: MsRand, opt: PopulateOptions): Popula
   /** 5: cluster placer */
   const cluster = (cx: number, cy: number, T: number, A: number, B: number, S: number, spread: number) => {
     let tested = 0;
-    ringWalk(cx, cy, false, (x, y) => {
+    ringWalk(cx, cy, mask, false, (x, y) => {
       if (T === 0 && A === 0 && B === 0 && S === 0) return true;
       if (++tested > CLUSTER_CELLS) return true;
       const d = dist(x, y, cx, cy), f = flags(x, y);

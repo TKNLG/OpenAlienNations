@@ -2034,6 +2034,17 @@ export class Logistics {
     return 299;
   }
 
+  /**
+   * A crop starts growing (`004638d0`, crop branch; units-and-jobs.md 7.5, 7.5.3): amount 0 of 1,
+   * the growth job's first run 599 ticks from now. Planted crops and crops placed by a map alike
+   * (the map loader passes "not planted", which the crop branch ignores); the client's ripening
+   * tick is `actionTick` + 599 (objects.md 14.4)
+   */
+  startCrop(n: Entity): void {
+    n.amount = 0; n.full = 1; n.stage = 100; n.actionTick = this.w.tick;
+    n.growJob = this.w.sched.create(LJ.Growth, n.id, 599).id;
+  }
+
   private runGrowth(job: Job): number {
     const n = this.w.get(job.owner);
     if (!n) return 0;
@@ -2264,8 +2275,7 @@ export class Logistics {
         d[PL.Planted] = 1;
         if (this.w.motion.free(d[PL.X], d[PL.Y])) {   // flags miss 0x3E
           const crop = this.w.spawn({ cls: 2, group: NATURE_GROUP, type: d[PL.Type], owner: -1, x: d[PL.X], y: d[PL.Y], z: 0 });
-          crop.amount = 0; crop.full = 1; crop.stage = 100; crop.actionTick = this.w.tick;
-          crop.growJob = this.w.sched.create(LJ.Growth, crop.id, 599).id;
+          this.startCrop(crop);
           const t = this.town(u);
           if (t) this.requestTransport(t, List.Pickup, crop.id);
         }

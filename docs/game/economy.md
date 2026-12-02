@@ -530,11 +530,30 @@ settlement, and the accumulator only grows in a research step that actually happ
   by a switch (only the stop button clears a mark); for a computer race this keeps the old
   project out of the cursor pick (`ai-diplomacy-trade.md` 1.11 "Started"; C, fidelity audit E9,
   implemented with that section). The simulation does not test whether the invention is already finished (the panel
-  offers only open ones). The command handler (`00450910`) then refreshes the panel and,
+  normally offers only open ones; its list can be stale, side-panel.md 5.4 class 4, and then a
+  finished invention is selected and finished again by the first step). The command handler
+  (`00450910`) applies the order to the player's current town, then refreshes the panel and,
   if the research slider is 0 or the stored R is below 1, tells the human player (status 0x10:
-  research has no money).
-- **Stopping** (`0045a730`, the stop button): clears the "in progress" mark, ends the research
-  job and sets +0x58 = -1. The progress made so far stays with the invention.
+  research has no money). The human panel's start button marks its selection itself at the click
+  (`0041a1f0`, side-panel.md 5.4 class 4), so a start from the panel always leaves the chosen
+  invention marked, even in the toggle case.
+- **Stopping** (`0045a730`, the stop button): clears the "in progress" mark of the town's project
+  (only if it has one), ends the research job and sets +0x58 = -1. The progress made so far stays
+  with the invention. The human panel's stop button also clears, at the click, the mark of the
+  **panel's selection** (`0041a260`), which is normally the same invention but can be another
+  one, a project of another town (the stop quirk, side-panel.md 5.4 class 4).
+- **The marks of a human nation** are the same per-nation bytes: set by every selection of any
+  of its towns (and by the panel's start), cleared only by the panel's stop as above, kept when
+  a town is destroyed or a project finishes. For a human race they decide only which inventions
+  its research panel offers (a started invention is never offered, side-panel.md 5.4 class 4).
+  *Our build (December 2026, snapshot 30): `Player.started` holds every nation's marks (sorted
+  invention indices). `Economy.selectResearch` (the town order, `0045a570`) marks except in the
+  toggle case and accepts finished inventions; the panel's orders carry the callbacks' part: the
+  research order marks its invention first, the stop order (`invention` -1) clears the mark of its
+  `selected` invention and then stops the town (`Economy.stopResearch`). Saves before snapshot 30
+  get, for every nation, the marks of the projects its living towns have selected. The computer
+  players keep their own copy (`AiPlayer.started`, ai-diplomacy-trade.md 1.11), which holds the
+  same marks for a computer race.*
 - **Finishing** (`0046f490`): when a step makes progress equal the cost, a human town gets
   mentor#15, the panel is refreshed, and +0x58 becomes -1 and the job ends. Computer towns pick
   the next invention themselves. Only the **finishing town's** +0x58 is cleared (C): another town
@@ -547,8 +566,10 @@ settlement, and the accumulator only grows in a research step that actually happ
   From the round after that, research costs nothing until a new project starts. The stored
   research spending (+0x49C, the slider value) is **not** cleared: it is recomputed from the
   slider at every settlement whether or not anything is researched (4.6), so it is **not** a cost
-  and must not be shown or subtracted as one while no project runs (see the finance page,
-  `docs/ui/side-panel.md` 5.4).
+  and must not be shown or subtracted as one while no project is selected (see the finance page,
+  `docs/ui/side-panel.md` 5.4). While a project is selected the finance page does show and
+  subtract it, also when no step runs (inactive laboratory, too little money): it shows the
+  planned amount, never what was charged.
 - **Pause** (game paused): no ticks pass, so there are no steps and no settlements; nothing
   changes.
 - The money counter (side-panel 3.6) shows the treasury only; research appears there only
@@ -564,7 +585,8 @@ settlement, and the accumulator only grows in a research step that actually happ
   cursor that the research panel's listing and the computer players' choice advance,
   `ai-diplomacy-trade.md` 1.11) is not saved: the table object is built anew at every load,
   with the position at 0. *Our build: the same for the computer players' cursor since December
-  2026 (it is 0 after a load); the human panel keeps no such position.*
+  2026 (it is 0 after a load); the human panel keeps no such position. The marks are saved for
+  every nation since snapshot 30 (above).*
 
 #### 4.4.2 Inventions researched at the start (C, Gold `00413270`, `00413730`, `00463830`)
 

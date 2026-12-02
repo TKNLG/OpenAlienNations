@@ -152,6 +152,12 @@ Dialog open table (Gold `004bc448`, index from 1):
 | 16 | `dlg_resourceinfo` | `00417490` |  |
 | 17 | `dlg_buildings` | `00417530` |  |
 
+The AN column of rows 3 to 5 is one row off (checked December 2026 by what the code builds):
+`00413850` opens the finance page (`dlg_towninfo`, its dialog draws `STADTSTATISTIK`),
+`004138d0` the research page (`dlg_research`, constructor `0041a0b0`, which the matching named
+`DVHistoryDlg::DVHistoryDlg`) and `00413950` the history page (`dlg_histroy`, constructor
+`0041a930`, named `DVBuildBuildingsDlg::DVBuildBuildingsDlg`). Cite these by what they do.
+
 ## 5. Message types (commands)
 
 Message factory table (AN `0x4AFCE0`, Gold `004bce58`): slot s creates message type s + 1 (type byte

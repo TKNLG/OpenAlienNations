@@ -7,6 +7,7 @@
 // populate.ts's PopulateResult so the client can use them the same way.
 
 import { MsRand } from './rand.ts';
+import { ringSearch, ringWalk } from './ring-walk.ts';
 import {
   labelLand, labelRuns, bodiesBySize, runsByLabel, aoTerrainFlags, CellFlag, AO_CLASS_SEA,
   type AddonTerrain, type Runs,
@@ -104,27 +105,12 @@ export function populateIslands(t: AddonTerrain, rand: MsRand, opt: IslandPopula
     objects.push({ cls: 2, group: NATURE_GROUP, type, owner: -1, x: wrap(x), y: wrap(y), z: heightOf(x, y) });
   };
 
-  /** ring walk of world-populate.md 2.3 (corner of ring h first, then +y, -x, -y, +x) */
-  const ringWalk = (cx: number, cy: number, withCentre: boolean, visit: (x: number, y: number, h: number) => boolean): void => {
-    if (withCentre && visit(wrap(cx), wrap(cy), 0)) return;
-    const dirs: [number, number][] = [[0, 1], [-1, 0], [0, -1], [1, 0]];
-    for (let h = 1; ; h++) {
-      let x = cx + h, y = cy - h;
-      if (visit(wrap(x), wrap(y), h)) return;
-      for (const [dx, dy] of dirs)
-        for (let k = 0; k < 2 * h; k++) {
-          x += dx; y += dy;
-          if (visit(wrap(x), wrap(y), h)) return;
-        }
-    }
-  };
-
   /** cluster placer, Gold add-on variant (addon.md 10.3): no terrain bias; a beach cell is
    *  tested late (weights drawn, kind chosen and counted, then nothing created); palms, aloe /
    *  venus among the bushes, all animal types */
   const cluster = (cx: number, cy: number, T: number, A: number, B: number, S: number, spread: number) => {
     let tested = 0;
-    ringWalk(cx, cy, false, (x, y) => {
+    ringWalk(cx, cy, mask, false, (x, y) => {
       if (T === 0 && A === 0 && B === 0 && S === 0) return true;
       if (++tested > CLUSTER_CELLS) return true;
       const d = dist(x, y, cx, cy), f = flags(x, y);
@@ -286,16 +272,10 @@ export function populateIslands(t: AddonTerrain, rand: MsRand, opt: IslandPopula
     if (inTerritory(x, y) || inTerritory(x - W, y) || inTerritory(x, y - H) || inTerritory(x - W, y - H)) f |= CellFlag.Territory;
     return (f & MASK_AREA) === 0;
   };
-  /** area search (world-populate.md 2.3): rings with h*s < R, then one more corner */
-  const areaSearch = (cx: number, cy: number, W: number, H: number, R: number): [number, number] | null => {
-    const s = W > 1 && H > 1 ? 2 : 1, fits = areaFits(W, H);
-    let found: [number, number] | null = null;
-    ringWalk(cx, cy, true, (x, y, h) => {
-      if (fits(x, y)) { found = [x, y]; return true; }
-      return h * s >= R;
-    });
-    return found;
-  };
+  /** area search (world-populate.md 2.3): the centre and the rings with h*s < R; the corner of
+   *  the next ring is tested but never returned */
+  const areaSearch = (cx: number, cy: number, W: number, H: number, R: number) =>
+    ringSearch(cx, cy, R, W > 1 && H > 1 ? 2 : 1, mask, areaFits(W, H));
 
   const players = [...opt.players].sort((a, b) => a.race - b.race);
   if (lists[4].length < players.length) return fail('Zu wenige Startpunkte.');

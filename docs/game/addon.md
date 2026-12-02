@@ -669,7 +669,7 @@ Passengers are inside a container, so:
   waits behind the leave job, blocked 5. This covers the dispatcher (a free passenger, above),
   the computer players' gang release (a released gatherer gets a go-to job, 0x07, to the first
   school, `CheckUnitList` `00477f90`), and every other caller of that routine. The passenger is
-  then put ashore by the leave job's ship branch (5.3): near the ship if land is within 5 cells,
+  then put ashore by the leave job's ship branch (5.3): near the ship if land is within 4 cells,
   else the job retries every 50 ticks while the ship sails on (its own job is not changed when it
   has one). The new job runs from wherever he lands; a walk to a building of another island then
   fails by the island test (2.5);
@@ -755,7 +755,10 @@ The leave job (0x0D) branches on the container's class. For a ship (record +0xC0
 no door and no run counter phase: **every** run, from the first one on, does this:
 
 1. Search the ship's surroundings with the site-search ring walk (`0044ed90`, radius **5**: the
-   centre first, then rings outward, `world-populate.md` 2.3). The cell test is `00484a30`:
+   centre first, then rings outward, `world-populate.md` 2.3; scale 1, so rings 1..4 can win and
+   the corner of ring 5 is tested, its result thrown away; I for `dvge.exe`: the corner rule was
+   read at instruction level in AN.exe's `00449c00`, of which `0044ed90` is the Gold build). The
+   cell test is `00484a30`:
    - the cell is not water (0x20 clear);
    - if a unit with no job stands there, it is told to step aside (job 0x0F) as a side effect;
    - the test passes when (passenger's movement mask +0x24 & cell flags) = 0 (0x3E for land
@@ -770,13 +773,14 @@ no door and no run counter phase: **every** run, from the first one on, does thi
 
    Either way the leave job returns **50** and tries again. A ship that has a job (sailing for
    the planner, a trade route) is not touched: the passenger simply waits aboard the ship, still
-   off its occupant list, until a run finds land within 5 cells of where the ship is then.
+   off its occupant list, until a run finds land within 4 cells (per axis) of where the ship is
+   then.
 
 Nothing in this path ever puts a land unit on water: a passenger stays aboard (and dies with the
 ship) until land is in reach. There is no door animation for a ship. Several passengers retry
 independently. Each one re-scans, so they land on different cells as the first ones take theirs.
 The leave job does not test whether the unit is still inside; a passenger ejected while the ship
-is far out at sea can land on **any** island the ship passes within 5 cells of, not only the one
+is far out at sea can land on **any** island the ship passes within 4 cells of, not only the one
 it is heading for.
 
 ### 5.4 Sail-to-coast job (0x3B) (C, `0048b830` / `0048b8c0`)
@@ -789,7 +793,9 @@ Each run without a child:
 1. If any of the ship's 20 near cells (2.4) belongs to the target island, record that cell as the
    landing cell. Done (success, return 0).
 2. Otherwise choose a sea cell to sail to:
-   - ring search (`0044ed90`) of radius **32** around the ship for a cell that passes
+   - ring search (`0044ed90`) of radius **32** around the ship (scale 2: rings 1..15, the corner
+     of ring 16 tested but never taken, `world-populate.md` 2.3, I as in 5.3) for a cell that
+     passes
      `0044cb40`: not land, no unit/building/special/nature, and one of its 20 near cells on the
      target island. The search does not test 0x8000, so the cell may be coastal water;
    - if none is found: spiral outward from the given cell (+0x28) to the first cell that the

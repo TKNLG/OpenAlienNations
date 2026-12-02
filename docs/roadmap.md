@@ -83,15 +83,18 @@ Ideas (Enhanced Edition only):
   around in the community first. Until then the gold stays as it is. The difficulty "Schwer"
   recruits more (one more offence head per 20,000 gold, enhanced-edition.md 2.12), but measured it
   spends only 0..5 % of the pile: the soldiers it adds cost little against it.
-- Enhanced selection rings: drawn at the right place under every object and in the colour of
-  the player's nation (Amazons red, Pimmons blue, Sajiki yellow / gold) before the comfort
-  options are recommended (maintainer, December 2026)
 - Quality-of-life options that the original lacks
 - Smooth unit movement: constant-speed interpolation between cells instead of the original's
   stepwise "hiccup" walk (Classic reproduces the original cadence). *Exists:* setting
   `smoothMovement`
-- Selection circles under selected objects as an alternative to the original's blue tint.
-  *Exists:* setting `selectionRings`
+- Selection rings under selected objects instead of the original's blue tint. *Exists:*
+  setting `selectionRings` (`rendering/objects.md` 7.3). *Done December 2026* (maintainer's
+  request before the comfort options are recommended): each ring lies on the ground under its
+  object, centred on the footprint as drawn (a unit's feet, a building's footprint, scaled to
+  it) at every zoom, mid-step and with smooth movement, drawn under every object, in the colour
+  of the object's nation (Amazons red, Pimmons blue, Sajiki gold; off-white for animals and
+  nature); the blue tint is off while rings are on. Before, the ring sat half a cell below
+  every unit and on a building's front corner, in one pale yellow, with the tint on top
 - Smoother terrain: full 8-bit tile colour with bilinear/mipmap filtering instead of the original
   software renderer's 4-bit texels, nearest texel and 5-6-5 truncation; same brightness (tile x
   g / 256), so smoother but not brighter. *Exists:* setting `smoothTerrain` ("Glattes Gelände")

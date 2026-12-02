@@ -40,14 +40,15 @@ function operatorNow(w: World, farm: Entity): number {
 }
 const plantJob = (w: World, u: Entity) => [u.job, ...u.suspended].map(id => w.sched.get(id)).find(j => j?.kind === LJ.Plant);
 
-/** the area search of world-populate.md 2.3 for 1x1, radius 2: the cell, ring 1 from (x+1, y-1), the corner of ring 2 */
+/** the cells the area search of world-populate.md 2.3 (1x1, radius 2) can return, in test order:
+ *  the cell, then ring 1 from (x+1, y-1). The corner of ring 2 (x+2, y-2) is tested as well, but
+ *  its result is thrown away */
 function* areaOrder(x: number, y: number): Generator<[number, number]> {
   yield [x, y];
   for (let dy = -1; dy < 1; dy++) yield [x + 1, y + dy];
   for (let dx = 1; dx > -1; dx--) yield [x + dx, y + 1];
   for (let dy = 1; dy > -1; dy--) yield [x - 1, y + dy];
   for (let dx = -1; dx < 2; dx++) yield [x + dx, y - 1];
-  yield [x + 2, y - 2];
 }
 /** mask 0x17F from the spec: path flag, unit, building, nature, water, slope (8 neighbours > 64), mountain */
 function fits(w: World, x: number, y: number): boolean {
@@ -126,6 +127,28 @@ test('plant job: no cell fits -> the farmer walks straight back in, no crop; the
   assert.equal(farmer.inside, farm.id, 'back inside');
   assert.equal(w.entities.filter(e => isCrop(e, base)).length, 0, 'no crop');
   assert.ok(farm.opJob && w.sched.get(farm.opJob)?.kind === LJ.Operator, 'the operator job runs again');
+});
+
+test('plant job: the corner of ring 2 is tested but never taken; when only it fits, the farmer walks straight back', { skip }, () => {
+  const { w, farm, farmer, base } = farmWorld();
+  clearCrops(w, base);
+  operatorNow(w, farm);
+  const j = plantJob(w, farmer)!;
+  for (let i = 0; i < 100 && (farmer.inside >= 0 || farmer.job !== j.id); i++) w.step();
+  assert.ok(farmer.inside < 0 && farmer.job === j.id && j.data[0] === 0, 'outside, plant job current, not run yet');
+  // the cell the run will draw (coin and offset for x, then for y)
+  const p = new MsRand(w.rand.state), m = w.size - 1;
+  const [fx, fy] = cellOf(farm);
+  const pick = (c: number) => (p.next() % 2 === 0 ? c + (p.next() % 3) : c - (p.next() % 3) - 2);
+  const x = pick(fx) & m, y = pick(fy) & m;
+  // the path flag (0x01) on the cell and ring 1; the corner of ring 2 stays free
+  for (const [cx, cy] of areaOrder(x, y)) w.pathFlag[((cy & m) << w.bits) | (cx & m)] = 1;
+  assert.ok(fits(w, x + 2, y - 2), 'the corner of ring 2 fits');
+  priv(w).runPlant(j);
+  assert.equal(w.rand.state, p.state, 'four draws');
+  assert.equal(j.data[5], 1, 'planted flag set: no crop');
+  assert.equal(j.data[0], 2, 'straight to the walk back');
+  assert.ok(farmer.goalX !== ((x + 2) & m) || farmer.goalY !== ((y - 2) & m), 'no walk to the corner');
 });
 
 test('plant job: the crop appears on the recorded cell in the first run after the farmer is off it, on the walk back', { skip }, () => {
