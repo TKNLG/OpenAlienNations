@@ -1651,10 +1651,13 @@ player's own small drawing.
 - **The small menu font `dv7pts2`** (lists, briefings, message boxes, labels; December 2026) is a
   1-bit pixel font with a grey 1-px halo added around every glyph: the coverage levels 44, 89,
   135 are halo, 181, 225, 255 the pixels (English file 46 .. 255 likewise). Upscaling it smears,
-  and none of the rebuilds from open fonts fitted, so it is rebuilt as a crisp pixel font (method
-  K3, the maintainer's choice of four): the pixels above 160 on a 2x grid, every stroke one grid
-  step wider to the right (1.5 original pixels, about the weight the halo gives the original),
-  square pixels. It fits in the original glyph boxes, since the halo left a free column; two
+  and none of the rebuilds from open fonts fitted, so it is rebuilt from its own pixels (method
+  N3, the maintainer's choice after comparing the candidates at game size): the 1-px pixels above
+  160 at 4x plus a soft edge (Gaussian blur 1.6 at 4x) whose strength is chosen per font file so
+  that the glyphs hold exactly the original's ink (German 1.033, English 1.178). The letters keep
+  the original's shapes, weight and colour, without its blocky grey squares. *(The first rebuild,
+  K3 = 1.5-px solid strokes widened to the right, had the same ink but read as bolder and made
+  some letters lopsided.)* It fits in the original glyph boxes, since the halo left a free column; two
   atlases (German 86 glyphs, English 222; Gold and French share them). The other small fonts
   (`dv7pts`, `dv8ptc`, `dv8pta`, `8x8`) are halo-free pixel fonts already and stay as they are;
   `dv10pta` (an antialiased Arial-like capital font, two places in the panel) is not in the pack.

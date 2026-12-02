@@ -10,10 +10,11 @@ supersampling: crisp edges at any scale.
 
 dv7pts2 (lists, briefings, message boxes) is a 1-bit pixel font with a grey 1-px halo added around
 every glyph (coverage levels 44 / 89 / 135 are the halo, 181 / 225 / 255 the pixels; the English
-file 46 .. 255 likewise). It is rebuilt as a crisp pixel font instead (method K3, the
-maintainer's choice of four): the pixels above 160, on a 2x grid, every stroke widened by one
-grid step to the right (1.5 original pixels), shown with square pixels. It fits in the original
-glyph boxes because the halo left a free column.
+file 46 .. 255 likewise). It is rebuilt (method N3, the maintainer's choice after comparing it at
+game size with the original): the 1-px pixels above 160 at 4x, plus a soft edge (Gaussian blur
+1.6 at 4x) whose strength is chosen per font file so that the glyphs hold exactly the original's
+ink; the letters keep the original's pixel shapes and weight, without its blocky grey squares.
+(The first rebuild, K3, put the same ink into solid 1.5-px strokes and read as bolder.)
 
 The output atlas has exactly the client's glyph layout (file order, glyphs 1 px apart, the font's
 height), at 4x, white with the coverage in alpha, so the client links it to its own atlas like
@@ -148,16 +149,30 @@ def hd_atlas(height, glyphs):
     return out
 
 
+PIXEL_SIGMA = 1.6
+
+
 def pixel_atlas(height, glyphs):
-    """K3: the 1-bit pixels under the halo, 2x grid, strokes one grid step wider, at 4x"""
+    """N3: the 1-px pixels under the halo at 4x plus a soft edge holding the original's ink"""
+    from PIL import ImageFilter
+    cores, rings = [], []
+    for _, w, px in glyphs:
+        c = np.kron((px > 160).astype(np.uint8), np.ones((SCALE, SCALE), np.uint8)).astype(np.float32)
+        r = np.array(Image.fromarray((c * 255).astype(np.uint8), 'L').filter(ImageFilter.GaussianBlur(PIXEL_SIGMA)), np.float32) / 255
+        cores.append(c); rings.append(r)
+    ink = sum(px.sum() / 255 for _, _, px in glyphs) * SCALE * SCALE
+    def total(gain):
+        return sum(np.clip(np.maximum(c, r * gain), 0, 1).sum() for c, r in zip(cores, rings))
+    lo, hi = 0.5, 4.0
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if total(mid) < ink else (lo, mid)
+    print(f'  soft edge gain {lo:.3f} ({100 * total(lo) / ink:.1f} % of the original ink)', flush=True)
     width = sum(w + 1 for _, w, _ in glyphs)
     out = np.zeros((height * SCALE, max(1, width) * SCALE), np.uint8)
     cx = 0
-    for _, w, px in glyphs:
-        g = np.kron((px > 160).astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool)
-        g[:, 1:] |= g[:, :-1]
-        big = np.kron(g.astype(np.uint8), np.ones((SCALE // 2, SCALE // 2), np.uint8)) * 255
-        out[:, cx * SCALE:(cx + w) * SCALE] = big[:, :w * SCALE]
+    for (_, w, _), c, r in zip(glyphs, cores, rings):
+        out[:, cx * SCALE:(cx + w) * SCALE] = (np.clip(np.maximum(c, r * lo), 0, 1) * 255 + 0.5).astype(np.uint8)
         cx += w + 1
     return out
 
