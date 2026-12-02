@@ -835,12 +835,16 @@ function financePage(pc: PageCtx): void {
     if (m + r > 100) { if (m !== t.motivationPct) r = 100 - m; else m = 100 - r; }
     if (m !== t.motivationPct || r !== t.researchPct) pc.host.command({ type: 'sliders', player: pc.host.player, town: t.id, motivation: m, research: r });
   };
-  text(pc, pc.hud.str(11), 5, 170, { w: 187, align: 1 });
+  // captions centred in (5,170)-(192,185) / (5,210)-(192,225), bars at (20,185) / (20,225), the
+  // `%d%%` values in (150,185)-(192,195) / (150,225)-(192,235) (side-panel.md 5.4 class 3).
+  // Captions centre / top, values left / top; quirk: the 11-row value box clips without its last
+  // row, so the digits lose their bottom pixel row, as in the original.
+  text(pc, pc.hud.str(11), 5, 170, { w: 187, h: 15, align: 1 });
   slider(pc, 'fin:mot', 20, 185, t.motivationPct, v => send(v, t.researchPct));
-  text(pc, `${t.motivationPct}%`, 150, 190);
-  text(pc, pc.hud.str(17), 5, 215, { w: 187, align: 1 });
-  slider(pc, 'fin:res', 20, 230, t.researchPct, v => send(t.motivationPct, v));
-  text(pc, `${t.researchPct}%`, 150, 235);
+  text(pc, `${t.motivationPct}%`, 150, 185, { w: 42, h: 10 });
+  text(pc, pc.hud.str(17), 5, 210, { w: 187, h: 15, align: 1 });
+  slider(pc, 'fin:res', 20, 225, t.researchPct, v => send(t.motivationPct, v));
+  text(pc, `${t.researchPct}%`, 150, 225, { w: 42, h: 10 });
 }
 
 function needsPage(pc: PageCtx): void {
@@ -848,27 +852,33 @@ function needsPage(pc: PageCtx): void {
   const t = townOf(pc);
   if (!t) return;
   const h = t.happiness;
-  wrapped(pc, pc.hud.str(34 - Math.trunc(h / 20)), 5, 40, 185, 15, h >= 100 ? GREEN : RED);
+  // summary sentence in (5,40)-(190,80), explanations wrapped across x 40..190 (side-panel.md 5.4 class 8)
+  wrapped(pc, pc.hud.str(34 - Math.trunc(h / 20)), 5, 40, 185, 40, h >= 100 ? GREEN : RED);
   const block = (y: number, icon: HTMLCanvasElement | undefined, cap: string, value: string, expl: string, extra = 0) => {
     img(pc, icon, 5, y, 30, 30);
     text(pc, `${cap}: ${value}`, 40, y, { color: YELLOW });
-    wrapped(pc, expl, 40, y + 14 + extra, 145, 28);
+    wrapped(pc, expl, 40, y + 14 + extra, 150, 28);
   };
   block(55, pc.hud.ui!.get('BEWOHNER'), pc.hud.str(206), `${t.crime}%`, pc.hud.str(h >= 80 ? 209 : h < 50 ? 211 : 210));
   block(97, pc.hud.ui!.get('GEBAEUDEINFO'), pc.hud.str(207), `${t.condition}%`, pc.hud.str(h >= 50 ? 212 : h < 30 ? 214 : 213));
   block(139, goodIcon(pc, 4), pc.hud.str(28), `${t.foodPct}%`, pc.hud.str(t.foodPct >= 100 ? 215 : t.foodPct >= 50 ? 216 : 217), 14);
-  text(pc, `${pc.hud.str(193)} ${t.foodRate.toFixed(1)}`, 40, 153, { color: YELLOW });
-  text(pc, pc.hud.str(35), 5, 200);
-  if (!t.open.length) {
-    img(pc, pc.hud.ui!.get('FESTABHALTEN'), 5, 216);
-    text(pc, pc.hud.str(136), 45, 216, { w: 145, h: 30, valign: 4 });
-    return;
+  text(pc, `${pc.hud.str(193)} ${t.foodRate.toFixed(1)}`, 40, 154, { color: YELLOW });
+  // T35 a point label at (5,196), left / middle (middle = offset 0 for a point label)
+  text(pc, pc.hud.str(35), 5, 196, { valign: 4 });
+  // the wishes in one row without wrap, in `Town.open`'s order: the pen starts at x 5 and moves
+  // 45 per icon; a building's picture at (x,206), a good's icon at (x+7,213); icons past the
+  // panel's edge are cut off by the page clip (x 185 is the fifth, partly visible)
+  let x = 5;
+  for (const need of t.open) {
+    if (need >= 1000) button(pc, goodIcon(pc, need - 1000), x + 7, 213, { id: `need:${need}`, tip: goodName(pc, need - 1000, t.race), w: 30, h: 30 });
+    else button(pc, pc.hud.portrait(t.race, need), x, 206, { id: `need:${need}`, tip: pc.world.rules.get(((t.race << 16) | need) >>> 0)?.name ?? '', w: 45, h: 45 });
+    x += 45;
   }
-  t.open.forEach((need, i) => {
-    const x = 5 + (i % 4) * 47, y = 216 + Math.floor(i / 4) * 47;
-    if (need >= 1000) button(pc, goodIcon(pc, need - 1000), x, y, { id: `need:${need}`, tip: goodName(pc, need - 1000, t.race), w: 30, h: 30 });
-    else button(pc, pc.hud.portrait(t.race, need), x, y, { id: `need:${need}`, tip: pc.world.rules.get(((t.race << 16) | need) >>> 0)?.name ?? '', w: 45, h: 45 });
-  });
+  // no icon drawn: `FESTABHALTEN` at (5,206) and T136 in (45,206)-(190,236), left / middle
+  if (x === 5) {
+    img(pc, pc.hud.ui!.get('FESTABHALTEN'), 5, 206);
+    text(pc, pc.hud.str(136), 45, 206, { w: 145, h: 30, valign: 4 });
+  }
 }
 
 function stockPage(pc: PageCtx): void {

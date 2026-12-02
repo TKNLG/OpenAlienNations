@@ -1268,17 +1268,25 @@ Then separator (-3,130), `KOSTEN` icon at (2,135), T128 "Investitionen" in (35,1
 `dv10pt`. Two sliders, each a `SLIDERHANDEL` bar (113x28) with a `RING` handle whose track is
 (10,5)-(101,36) inside the bar, range 0..100 %:
 
-| slider | caption (centred) | bar at | value label |
+| slider | caption (centre / top) | bar at | value label (left / top) |
 |---|---|---|---|
 | motivation | T11 "Motivation" in (5,170)-(192,185) | (20,185) | `%d%%` in (150,185)-(192,195) |
 | research | T17 "Forschung" in (5,210)-(192,225) | (20,225) | `%d%%` in (150,225)-(192,235) |
+
+Alignment (C, `00419a90`): the captions are rect-form statics in `dv7pts2`, white, h-align
+centre, v-align top (`00419ce1`, `00419d1e`). The value labels are `DVStatic`s in `dv7pts2`,
+white, h-align left, v-align top (`00419bd7`, `00419c7f`), rebuilt only when the percentage
+changes. **Quirk:** each value box is 11 rows high (y1..y2 inclusive) and is clipped without its
+last row (os-dvf-tdb.md "Clipping"), so only rows y1..y2-1 show. The digits and `%` of `dv7pts2`
+have ink on glyph rows 2..10, so the original cuts off their bottom pixel row. Copy it.
 
 Moving a slider sends the new percentage as a command.
 
 *Our build* (`hud-pages.ts` `financePage`, figures from `Economy.financeView`): as above. The
 figures are recomputed at every redraw instead of at the 10-tick refresh (display only). The
 balance has carried its sign (`%+5d`) since December 2026; before, a positive balance was shown
-without the `+`.
+without the `+`. *(Until December 2026 our build drew the research caption at y 215, its bar at
+y 230 and the two `%d%%` values as point labels at (150,190) and (150,235).)*
 
 #### Class 8: needs / motivation (logical 7; `0041ae60`)
 
@@ -1296,9 +1304,25 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
   | 97 | `GEBAEUDEINFO` | T207 "Zustand der Häuser" | T212..T214 |
   | 139 / 154 | food icon `RS\MI\NAHRUNG\MS0` | T28 "Nahrungsverbrauch", T193 "Nahrungsproduktion:" | T215..T217 |
 
-- T35 "Sonstige Bedürfnisse:" at (5,196); wish icons (wanted buildings / luxury goods, tooltip =
-  name) in a row below, or `FESTABHALTEN` at (5,206) with T136 "Keine Wünsche offen" in
-  (45,206)-(190,236).
+- T35 "Sonstige Bedürfnisse:" is a point label at (5,196) in `dv7pts2`, white, h-align left,
+  v-align middle (`0041b3fb`). For a point label middle means an offset of 0, so the text's top
+  is at y 196.
+- Wish icons (C, `0041b40e`..`0041b4dd`): one row, no wrap.
+  - Eight wish slots in order. Slots 0..3 are the bytes at +0x27..+0x2A of the page's needs
+    record, slots 4..7 the bytes at +0x23..+0x26. 0xFF = empty: skipped without advancing.
+  - The pen starts at x 5 and advances 45 per drawn icon.
+  - A wanted building (the type's +0xA4 field is 1) shows its building picture at (x, 206).
+  - Anything else (a luxury good) shows its goods icon at (x + 7, 213).
+  - Tooltip = name.
+  - Icons past the panel's edge are simply cut off: x 185 is the fifth icon, partly visible.
+    Five or more open wishes at once are probably rare.
+- No icon drawn (the pen still at 5): `FESTABHALTEN` at (5,206), and T136 "Keine Wünsche offen" in
+  (45,206)-(190,236), `dv7pts2`, white, h-align left, v-align middle (`0041b554`).
+- *Our build* (`hud-pages.ts` `needsPage`): *(until December 2026 T35 was drawn at y 200,
+  `FESTABHALTEN` and T136's box 10 px lower at y 216, and T193 at y 153; the wish icons stood in
+  rows of four, 47 px apart, from y 216; the summary sentence was clipped to (5,40)-(190,55) and
+  the explanations wrapped across x 40..185.)* Our wish list (`Town.open`) keeps its own order; how it
+  maps to the original's eight slots is not specified.
 
 #### Class 10: raw material stock (logical 5; `0041b920`, ctor `0041b5a0`)
 
