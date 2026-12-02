@@ -2,7 +2,7 @@
 // Each race's interface archive is ~2 MB and fetched once; sprites are decoded on first use.
 
 import { parseGdIndex, decodeGdFrames, pixelHash, type GdEntry } from '../formats/gd.ts';
-import { parseDvf, type Font } from '../formats/dvf.ts';
+import { parseDvf, fontHash, type Font } from '../formats/dvf.ts';
 import { fetchBytes } from './data.ts';
 import { pickPackKey, type HdManifest } from './hd-pack.ts';
 import { edition, onEditionChange, pickEditionArt, type EditionArtManifest } from './edition.ts';
@@ -164,6 +164,27 @@ export function requestPackHd(c: HTMLCanvasElement, archive: string, name: strin
   if (!hdMap.has(c)) loadHd(c, archive, name, frame, dataLength, target, hash);
 }
 
+/**
+ * Link the pack's HD atlas of a font (tools/hdpack/fonts.py: the client's glyph layout at 4x,
+ * key "font|<file>|0|<file length>") to a font's coverage atlas, for a font whose glyphs match
+ * (`fontHash`). Shown wherever HD art is on, like the pack's pictures.
+ */
+export function requestFontHd(atlas: HTMLCanvasElement, file: string, fileLength: number, font: Font): void {
+  requestPackHd(atlas, 'font', file, 0, fileLength, 4, fontHash(font));
+}
+
+/** a tinted copy of a font atlas: the coverage in alpha, one colour (also used for its HD atlas) */
+export function tintAtlas(s: CanvasImageSource, w: number, h: number, color: string): HTMLCanvasElement {
+  const t = document.createElement('canvas');
+  t.width = w; t.height = h;
+  const c = t.getContext('2d')!;
+  c.drawImage(s, 0, 0, w, h);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = color;
+  c.fillRect(0, 0, w, h);
+  return t;
+}
+
 // every drawImage of a canvas with a linked HD image draws the HD image into the same rectangle
 {
   const proto = CanvasRenderingContext2D.prototype as unknown as { drawImage: (...a: unknown[]) => void; __hd?: boolean };
@@ -289,7 +310,8 @@ export class BitmapFont {
   private upperOnly: boolean;
   private spaceW: number;
 
-  constructor(font: Font) {
+  /** `file` / `fileLength`: the .dvf file, for the HD pack's atlas of this font */
+  constructor(font: Font, file?: string, fileLength?: number) {
     this.font = font;
     this.height = font.height;
     let w = 0;
@@ -307,6 +329,7 @@ export class BitmapFont {
     }
     c.getContext('2d')!.putImageData(img, 0, 0);
     this.atlas = c;
+    if (file && fileLength) requestFontHd(c, file, fileLength, font);
     this.upperOnly = !font.glyphs.has(0x61);
     this.spaceW = font.glyphs.get(0x20)?.width ?? Math.max(2, Math.round((font.glyphs.get(0x6e)?.width ?? font.glyphs.get(0x4e)?.width ?? font.height / 2) * 0.6));
   }
@@ -335,13 +358,8 @@ export class BitmapFont {
   private tint(color: string): HTMLCanvasElement {
     let t = this.tinted.get(color);
     if (!t) {
-      t = document.createElement('canvas');
-      t.width = this.atlas.width; t.height = this.atlas.height;
-      const c = t.getContext('2d')!;
-      c.drawImage(this.atlas, 0, 0);
-      c.globalCompositeOperation = 'source-in';
-      c.fillStyle = color;
-      c.fillRect(0, 0, t.width, t.height);
+      t = tintAtlas(this.atlas, this.atlas.width, this.atlas.height, color);
+      deriveHd(this.atlas, t, (s, w, h) => tintAtlas(s, w, h, color));
       this.tinted.set(color, t);
     }
     return t;
@@ -386,7 +404,7 @@ const FONT_STAND_IN: Partial<Record<FontName, FontName>> = { '8x8': 'dv8pt', dv7
 export async function loadFonts(): Promise<Map<FontName, BitmapFont>> {
   const out = new Map<FontName, BitmapFont>();
   await Promise.all(FONT_FILES.map(async n => {
-    try { out.set(n, new BitmapFont(parseDvf(await fetchBytes(`Data/${n}.dvf`)))); }
+    try { const b = await fetchBytes(`Data/${n}.dvf`); out.set(n, new BitmapFont(parseDvf(b), `${n}.dvf`, b.length)); }
     catch (err) { if (!FONT_STAND_IN[n]) throw err; }
   }));
   for (const n of FONT_FILES) {

@@ -4,7 +4,7 @@
 import { parseDvf, type Font } from '../../formats/dvf.ts';
 import { parseTdb } from '../../formats/tdb.ts';
 import { fetchBytes } from '../data.ts';
-import { UiImages, deriveHd } from '../ui-assets.ts';
+import { UiImages, deriveHd, requestFontHd, tintAtlas } from '../ui-assets.ts';
 
 /** backgrounds drawn fully opaque even where the file stores alpha 0 (1.1) */
 const OPAQUE_BACKGROUNDS = ['MAINMENU', 'RASSENWAHL', 'BRIEFINGSCREEN', 'LOADING'];
@@ -31,7 +31,8 @@ export class MenuFont {
   private tints = new Map<string, HTMLCanvasElement>();
   private spaceW: number;
 
-  constructor(font: Font, spaceW?: number) {
+  /** `file` / `fileLength`: the .dvf file, for the HD pack's atlas of this font */
+  constructor(font: Font, spaceW?: number, file?: string, fileLength?: number) {
     this.font = font;
     this.height = font.height;
     this.baseline = font.baseline;
@@ -51,6 +52,7 @@ export class MenuFont {
     }
     c.getContext('2d')!.putImageData(img, 0, 0);
     this.atlas = c;
+    if (file && fileLength) requestFontHd(c, file, fileLength, font);
   }
 
   private cp(ch: string): number { const u = ch.codePointAt(0)!; return u < 256 ? u : CP1252_HIGH[u] ?? -1; }
@@ -82,13 +84,8 @@ export class MenuFont {
   private tint(color: string): HTMLCanvasElement {
     let t = this.tints.get(color);
     if (!t) {
-      t = document.createElement('canvas');
-      t.width = this.atlas.width; t.height = this.atlas.height;
-      const c = t.getContext('2d')!;
-      c.drawImage(this.atlas, 0, 0);
-      c.globalCompositeOperation = 'source-in';
-      c.fillStyle = color;
-      c.fillRect(0, 0, t.width, t.height);
+      t = tintAtlas(this.atlas, this.atlas.width, this.atlas.height, color);
+      deriveHd(this.atlas, t, (s, w, h) => tintAtlas(s, w, h, color));
       this.tints.set(color, t);
     }
     return t;
@@ -140,7 +137,7 @@ export class MenuAssets {
   static async load(): Promise<MenuAssets> {
     const [images, fonts, strings] = await Promise.all([
       UiImages.loadPath('Data/mainmenu.gd'),
-      Promise.all(FONT_NAMES.map(async n => [n, new MenuFont(parseDvf(await fetchBytes(`Data/${n}.dvf`)), n === 'dv7pts2' ? 4 : undefined)] as const)),
+      Promise.all(FONT_NAMES.map(async n => { const b = await fetchBytes(`Data/${n}.dvf`); return [n, new MenuFont(parseDvf(b), n === 'dv7pts2' ? 4 : undefined, `${n}.dvf`, b.length)] as const; })),
       fetchBytes('Data/DV.tdb').then(parseTdb).then(async st => {
         // Gold Edition: Addon.tdb adds ids 325..330 ("Addon:", "Addon Kampagnen", ...)
         try { for (const [k, v] of parseTdb(await fetchBytes('Data/Addon.tdb'))) if (!st.has(k)) st.set(k, v); } catch { /* base install */ }

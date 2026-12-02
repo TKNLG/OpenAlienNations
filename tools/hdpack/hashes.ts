@@ -7,11 +7,13 @@
 // A game is given as `--game <Data folder>` or `--game <tag>=<Data folder>`. A key with a fifth
 // field (`...|<length>|<tag>`, a variant whose length another edition's different picture uses,
 // see missing.ts) is hashed from the game with that tag; any other key from the first game, in
-// the order given, whose entry has the key's stored length.
+// the order given, whose entry has the key's stored length. Font keys ("font|<file>.dvf|0|<file
+// length>[|<tag>]", fonts.py) are hashed with `fontHash` from the .dvf file of that length.
 //   node --experimental-strip-types tools/hdpack/hashes.ts --game de=<Data> --game gold=<Data> ... [--manifest hd/manifest.json]
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseGdIndex, decodeGdFrames, pixelHash, type GdEntry } from '../../src/formats/gd.ts';
+import { parseDvf, fontHash } from '../../src/formats/dvf.ts';
 
 const OPAQUE = new Set(['MAINMENU', 'RASSENWAHL', 'BRIEFINGSCREEN', 'LOADING']);
 const args = process.argv.slice(2);
@@ -58,6 +60,19 @@ function sources(arc: string): Source[] {
 let done = 0, missing = 0;
 for (const key of Object.keys(man.items)) {
   const [arc, name, frame, len, tag] = key.split('|');
+  if (arc === 'font') {
+    let done1 = false;
+    for (const g of games) {
+      if (tag !== undefined && g.tag !== tag) continue;
+      const p = find(g.dir, name);
+      if (!p || String(statSync(p).size) !== len) continue;
+      hash[key] = fontHash(parseDvf(readFileSync(p)));
+      done1 = true;
+      break;
+    }
+    if (done1) done++; else missing++;
+    continue;
+  }
   const world = arc === 'dv.gd' || arc === 'addon.gd';
   const src = sources(arc).find(s => (tag === undefined || s.tag === tag) && String(s.byName.get(name)?.dataLength) === len);
   const e = src?.byName.get(name);

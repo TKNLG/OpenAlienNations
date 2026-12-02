@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { DATA } from './helpers/mission.ts';
 import { parseGdIndex, decodeGdFrames, pixelHash } from '../src/formats/gd.ts';
+import { parseDvf, fontHash } from '../src/formats/dvf.ts';
 import { pickPackKey, type HdManifest } from '../src/client/hd-pack.ts';
 import { migrate, type Settings } from '../src/client/frontend/settings.ts';
 import { boxFit, worldSlot } from '../src/client/icon-fit.ts';
@@ -41,6 +42,10 @@ test('pack lookup: the checksum decides, under any stored variant', {}, () => {
   assert.equal(pickPackKey(v, 'x.gd', 'I', 0, 64, 'go'), 'x.gd|I|0|64|gold');
   assert.equal(pickPackKey(v, 'x.gd', 'I', 0, 64, 'en'), undefined);
   assert.equal(pickPackKey(v, 'x.gd', 'I', 1, 64, 'go'), undefined);
+  // a font key: archive "font", the .dvf file name, frame 0, the file length
+  const f: HdManifest = { scale: 4, items: { 'font|dv18pt.dvf|0|100': 'f.webp' }, hash: { 'font|dv18pt.dvf|0|100': 'fh' } };
+  assert.equal(pickPackKey(f, 'font', 'dv18pt.dvf', 0, 100, 'fh'), 'font|dv18pt.dvf|0|100');
+  assert.equal(pickPackKey(f, 'font', 'dv18pt.dvf', 0, 100, 'other font'), undefined);
   // a checksum without an image is never picked
   const h: HdManifest = { scale: 4, items: {}, hash: { 'x.gd|J|0|8': 'j' } };
   assert.equal(pickPackKey(h, 'x.gd', 'J', 0, 8, 'j'), undefined);
@@ -123,6 +128,14 @@ function uncovered(dir: string): string[] {
 for (const [label, dir] of [['German', DATA], ['Gold', process.env.AN_GOLD ?? ''], ['English', EN ?? ''], ['French', process.env.AN_DATA_FR ?? '']]) {
   test(`the shipped pack covers every menu and panel picture of the ${label} edition`, { skip: !(dir && existsSync(`${dir}/dv.gd`)) && `no ${label} data` }, () => {
     assert.deepEqual(uncovered(dir), []);
+  });
+  test(`the shipped pack has the HD atlas of every uncial font of the ${label} edition`, { skip: !(dir && existsSync(`${dir}/dv.gd`)) && `no ${label} data` }, () => {
+    for (const n of ['dv18pt', 'dv14pt', 'dv10pt', 'dv8pt']) {
+      const p = findIn(dir, `${n}.dvf`);
+      assert.ok(p, `${n}.dvf in the install`);
+      const b = readFileSync(p!);
+      assert.ok(pickPackKey(MANIFEST, 'font', `${n}.dvf`, 0, b.length, fontHash(parseDvf(b))), `${n}: an HD atlas whose checksum matches`);
+    }
   });
 }
 

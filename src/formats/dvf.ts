@@ -1,6 +1,7 @@
 // .dvf bitmap fonts. Spec: docs/formats/os-dvf-tdb.md
 
 import { Bin } from './bin.ts';
+import { pixelHash } from './gd.ts';
 
 export interface Glyph { width: number; /** width*height coverage bytes */ data: Uint8Array; }
 
@@ -22,4 +23,21 @@ export function parseDvf(buf: Uint8Array): Font {
     glyphs.set(code, { width, data: buf.subarray(off, off + width * height) });
   }
   return { height, baseline, glyphs };
+}
+
+/**
+ * Checksum of a font's glyphs (the HD pack's match test, docs/ui/side-panel.md 10): `pixelHash`
+ * over the height and, per glyph in file order, its code, width and coverage bytes.
+ */
+export function fontHash(font: Font): string {
+  let n = 1;
+  for (const g of font.glyphs.values()) n += 2 + g.data.length;
+  const a = new Uint8Array(n);
+  let i = 0;
+  a[i++] = font.height & 0xff;
+  for (const [code, g] of font.glyphs) {
+    a[i++] = code & 0xff; a[i++] = g.width & 0xff;
+    a.set(g.data, i); i += g.data.length;
+  }
+  return pixelHash(a);
 }
