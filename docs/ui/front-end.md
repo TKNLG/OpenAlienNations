@@ -58,8 +58,10 @@ Centring uses the measured string width and the font height.
 | `dv10pt.dvf` | 13 | 11 | buttons inside message boxes |
 | `dv7pts2.dvf` | 13 | 11 | list boxes, briefing text, text edits, message-box text, version label |
 
-The three large fonts have upper-case glyphs only. Glyph fallback when a character is missing (C):
-`'` and `` ` `` use `´`; `ä ö ü` use `Ä Ö Ü`; any other letter is converted to upper case. So "Zurück"
+The three large fonts have upper-case glyphs only (German edition; the English / French files have
+222 glyphs with lower case). Glyph fallback when a character is missing (C):
+`'` and `` ` `` use `´`; `ä ö ü` use `Ä Ö Ü`; `a`..`z` use `A`..`Z` (no other character has a
+fallback; [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Glyph lookup"). So "Zurück"
 renders as "ZURÜCK" in `dv14pt`. Space width = width of the `E` glyph unless the font overrides it
 (C; `dv7pts2` uses a fixed space of 4 px, I for the other fonts).
 

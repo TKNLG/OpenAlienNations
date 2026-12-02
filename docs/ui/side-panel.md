@@ -489,8 +489,10 @@ Widget classes `004145d0` (plain), `004150b0` (command button), `00415af0` (imag
 ### 3.3 Fonts
 
 Loaded at startup (`00486cc0`). Advance per glyph = glyph width + letter spacing (or a fixed
-advance). Missing lower-case glyphs fall back to upper case; `ä ö ü` fall back to `Ä Ö Ü`; `'`
-and `` ` `` fall back to `´` (`00488f90`).
+advance). Missing `a`..`z` fall back to `A`..`Z`; `ä ö ü` fall back to `Ä Ö Ü`; `'`
+and `` ` `` fall back to `´` (`00488ec0`, `00488f90`). Lookup, drawing and measuring rules in
+detail, and which copy of a duplicated code the English / French fonts show:
+[os-dvf-tdb.md](../formats/os-dvf-tdb.md).
 
 | file | height | letter spacing | space width | use in the panel |
 |---|---|---|---|---|
@@ -1777,10 +1779,19 @@ player's own small drawing.
   (anime 6B erases 1-px marks at the small sizes), traced into vector outlines (potrace) and filled
   at 4x; a glyph whose outline lost more than a fifth of its ink (an underscore) keeps the raster.
   Chosen by the maintainer from ten variants. Each atlas has exactly the client's glyph layout
-  (file order, glyphs 1 px apart) at 4x, so it links to the font's own atlas like a pack picture
-  and every tinted copy derives its HD version (`requestFontHd`, `tintAtlas`, `deriveHd`); glyph
-  widths and every layout stay the same. Key `font|<file>.dvf|0|<file length>[|<tag>]`, checksum
-  `fontHash` (`formats/dvf.ts`: height, then code, width and coverage of each glyph). The English
+  at 4x (`atlasLayout` in `formats/dvf.ts`: **every glyph record in file order, duplicate codes
+  included**, each followed by a 1-px gap), so it links to the font's own atlas like a pack picture
+  and every tinted copy derives its HD version (`fontAtlas`, `requestFontHd`, `tintAtlas`,
+  `deriveHd`); glyph widths and every layout stay the same. Each code is drawn from the position
+  of its last record, the copy the game shows ([os-dvf-tdb.md](../formats/os-dvf-tdb.md)
+  "duplicate codes"). *(Until December 2026 the client laid its atlas out over one entry per code,
+  so for the English / French fonts, which store eight codes more than once, its atlas was
+  narrower than the pack's and its glyph positions differed: the pack atlas, scaled to the client
+  atlas's size like any pack picture, put the wrong pictures under the glyphs and the HD text was
+  scrambled.)* Key
+  `font|<file>.dvf|0|<file length>[|<tag>]`, checksum `fontHash` (`formats/dvf.ts`: height, then
+  code, width and coverage of every glyph record in file order; for fonts without duplicate codes
+  the same value as the earlier one-entry-per-code checksum). The English
   fonts are a different, larger set of the same design (222 glyphs; the French edition has the
   same files), so the pack holds seven atlases: four German (Gold the same), three English (its
   `dv8pt` is the German file). Shown at both HD levels, never with "Aus".

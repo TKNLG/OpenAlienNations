@@ -2,7 +2,7 @@
 // Each race's interface archive is ~2 MB and fetched once; sprites are decoded on first use.
 
 import { parseGdIndex, decodeGdFrames, pixelHash, type GdEntry } from '../formats/gd.ts';
-import { parseDvf, fontHash, type Font } from '../formats/dvf.ts';
+import { parseDvf, fontHash, atlasLayout, type Font } from '../formats/dvf.ts';
 import { fetchBytes } from './data.ts';
 import { pickPackKey, type HdManifest } from './hd-pack.ts';
 import { edition, onEditionChange, pickEditionArt, type EditionArtManifest } from './edition.ts';
@@ -173,6 +173,28 @@ export function requestFontHd(atlas: HTMLCanvasElement, file: string, fileLength
   requestPackHd(atlas, 'font', file, 0, fileLength, 4, fontHash(font));
 }
 
+/**
+ * A font's coverage atlas (white, coverage in alpha) in the layout the HD pack's atlases share
+ * (`atlasLayout`: every glyph record in file order, 1 px apart, duplicates included) and the x of
+ * the glyph each code uses (its last record, os-dvf-tdb.md "Loading").
+ */
+export function fontAtlas(font: Font): { atlas: HTMLCanvasElement; pos: Map<number, number> } {
+  const lay = atlasLayout(font);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, lay.width); c.height = Math.max(1, font.height);
+  const img = new ImageData(c.width, c.height);
+  for (const g of font.list) {
+    const x0 = lay.x[g.index];
+    for (let y = 0; y < font.height; y++) for (let x = 0; x < g.width; x++) {
+      const i = ((y * c.width) + x0 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = g.data[y * g.width + x];
+    }
+  }
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  return { atlas: c, pos: lay.pos };
+}
+
 /** a tinted copy of a font atlas: the coverage in alpha, one colour (also used for its HD atlas) */
 export function tintAtlas(s: CanvasImageSource, w: number, h: number, color: string): HTMLCanvasElement {
   const t = document.createElement('canvas');
@@ -305,7 +327,7 @@ export class BitmapFont {
   readonly font: Font;
   readonly height: number;
   private atlas: HTMLCanvasElement;
-  private pos = new Map<number, number>(); // code -> x in atlas
+  private pos: Map<number, number>; // code -> x in atlas
   private tinted = new Map<string, HTMLCanvasElement>();
   private upperOnly: boolean;
   private spaceW: number;
@@ -314,22 +336,9 @@ export class BitmapFont {
   constructor(font: Font, file?: string, fileLength?: number) {
     this.font = font;
     this.height = font.height;
-    let w = 0;
-    for (const [code, g] of font.glyphs) { this.pos.set(code, w); w += g.width + 1; }
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, w); c.height = Math.max(1, font.height);
-    const img = new ImageData(c.width, c.height);
-    for (const [code, g] of font.glyphs) {
-      const x0 = this.pos.get(code)!;
-      for (let y = 0; y < font.height; y++) for (let x = 0; x < g.width; x++) {
-        const i = ((y * c.width) + x0 + x) * 4;
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
-        img.data[i + 3] = g.data[y * g.width + x];
-      }
-    }
-    c.getContext('2d')!.putImageData(img, 0, 0);
-    this.atlas = c;
-    if (file && fileLength) requestFontHd(c, file, fileLength, font);
+    const { atlas, pos } = fontAtlas(font);
+    this.atlas = atlas; this.pos = pos;
+    if (file && fileLength) requestFontHd(atlas, file, fileLength, font);
     this.upperOnly = !font.glyphs.has(0x61);
     this.spaceW = font.glyphs.get(0x20)?.width ?? Math.max(2, Math.round((font.glyphs.get(0x6e)?.width ?? font.glyphs.get(0x4e)?.width ?? font.height / 2) * 0.6));
   }

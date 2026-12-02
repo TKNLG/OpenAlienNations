@@ -16,9 +16,9 @@ game size with the original): the 1-px pixels above 160 at 4x, plus a soft edge 
 ink; the letters keep the original's pixel shapes and weight, without its blocky grey squares.
 (The first rebuild, K3, put the same ink into solid 1.5-px strokes and read as bolder.)
 
-The output atlas has exactly the client's glyph layout (file order, glyphs 1 px apart, the font's
-height), at 4x, white with the coverage in alpha, so the client links it to its own atlas like
-any pack image. One atlas per distinct font file across the given installs:
+The output atlas has exactly the client's glyph layout (every glyph in file order, duplicate codes
+included, glyphs 1 px apart, the font's height; src/formats/dvf.ts atlasLayout), at 4x, white with
+the coverage in alpha, so the client links it to its own atlas like any pack image. One atlas per distinct font file across the given installs:
   hd/ui/fonts/<font>.<file length>[.<tag>].webp, manifest key "font|<font>.dvf|0|<file length>[|<tag>]"
 (a tag only when another install's different file of the same length already has the plain key).
 Afterwards run hashes.ts with the same --game list: it adds each font's checksum.

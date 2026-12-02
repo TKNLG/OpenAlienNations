@@ -4,7 +4,7 @@
 import { parseDvf, type Font } from '../../formats/dvf.ts';
 import { parseTdb } from '../../formats/tdb.ts';
 import { fetchBytes } from '../data.ts';
-import { UiImages, deriveHd, requestFontHd, tintAtlas } from '../ui-assets.ts';
+import { UiImages, deriveHd, fontAtlas, requestFontHd, tintAtlas } from '../ui-assets.ts';
 
 /** backgrounds drawn fully opaque even where the file stores alpha 0 (1.1) */
 const OPAQUE_BACKGROUNDS = ['MAINMENU', 'RASSENWAHL', 'BRIEFINGSCREEN', 'LOADING'];
@@ -27,7 +27,7 @@ export class MenuFont {
   readonly baseline: number;
   private font: Font;
   private atlas: HTMLCanvasElement;
-  private pos = new Map<number, number>();
+  private pos: Map<number, number>;
   private tints = new Map<string, HTMLCanvasElement>();
   private spaceW: number;
 
@@ -37,22 +37,9 @@ export class MenuFont {
     this.height = font.height;
     this.baseline = font.baseline;
     this.spaceW = font.glyphs.get(0x20)?.width ?? spaceW ?? font.glyphs.get(0x45)?.width ?? 6;
-    let w = 0;
-    for (const [code, g] of font.glyphs) { this.pos.set(code, w); w += g.width + 1; }
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, w); c.height = Math.max(1, font.height);
-    const img = new ImageData(c.width, c.height);
-    for (const [code, g] of font.glyphs) {
-      const x0 = this.pos.get(code)!;
-      for (let y = 0; y < font.height; y++) for (let x = 0; x < g.width; x++) {
-        const i = (y * c.width + x0 + x) * 4;
-        img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
-        img.data[i + 3] = g.data[y * g.width + x];
-      }
-    }
-    c.getContext('2d')!.putImageData(img, 0, 0);
-    this.atlas = c;
-    if (file && fileLength) requestFontHd(c, file, fileLength, font);
+    const { atlas, pos } = fontAtlas(font);
+    this.atlas = atlas; this.pos = pos;
+    if (file && fileLength) requestFontHd(atlas, file, fileLength, font);
   }
 
   private cp(ch: string): number { const u = ch.codePointAt(0)!; return u < 256 ? u : CP1252_HIGH[u] ?? -1; }
