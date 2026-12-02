@@ -129,8 +129,8 @@ for (const [label, dir] of [['German', DATA], ['Gold', process.env.AN_GOLD ?? ''
   test(`the shipped pack covers every menu and panel picture of the ${label} edition`, { skip: !(dir && existsSync(`${dir}/dv.gd`)) && `no ${label} data` }, () => {
     assert.deepEqual(uncovered(dir), []);
   });
-  test(`the shipped pack has the HD atlas of every uncial font of the ${label} edition`, { skip: !(dir && existsSync(`${dir}/dv.gd`)) && `no ${label} data` }, () => {
-    for (const n of ['dv18pt', 'dv14pt', 'dv10pt', 'dv8pt']) {
+  test(`the shipped pack has the HD atlas of every uncial font and of dv7pts2 of the ${label} edition`, { skip: !(dir && existsSync(`${dir}/dv.gd`)) && `no ${label} data` }, () => {
+    for (const n of ['dv18pt', 'dv14pt', 'dv10pt', 'dv8pt', 'dv7pts2']) {
       const p = findIn(dir, `${n}.dvf`);
       assert.ok(p, `${n}.dvf in the install`);
       const b = readFileSync(p!);

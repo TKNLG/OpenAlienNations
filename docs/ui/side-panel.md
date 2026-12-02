@@ -1638,6 +1638,16 @@ player's own small drawing.
   fonts are a different, larger set of the same design (222 glyphs; the French edition has the
   same files), so the pack holds seven atlases: four German (Gold the same), three English (its
   `dv8pt` is the German file). Shown at both HD levels, never with "Aus".
+- **The small menu font `dv7pts2`** (lists, briefings, message boxes, labels; December 2026) is a
+  1-bit pixel font with a grey 1-px halo added around every glyph: the coverage levels 44, 89,
+  135 are halo, 181, 225, 255 the pixels (English file 46 .. 255 likewise). Upscaling it smears,
+  and none of the rebuilds from open fonts fitted, so it is rebuilt as a crisp pixel font (method
+  K3, the maintainer's choice of four): the pixels above 160 on a 2x grid, every stroke one grid
+  step wider to the right (1.5 original pixels, about the weight the halo gives the original),
+  square pixels. It fits in the original glyph boxes, since the halo left a free column; two
+  atlases (German 86 glyphs, English 222; Gold and French share them). The other small fonts
+  (`dv7pts`, `dv8ptc`, `dv8pta`, `8x8`) are halo-free pixel fonts already and stay as they are;
+  `dv10pta` (an antialiased Arial-like capital font, two places in the panel) is not in the pack.
 - **Missing originals:** a building or ship portrait that cannot be found or decoded is logged in
   the browser console (object, name, reason) and generated from the world sprite while HD art is
   on (measured placement, else the box 3..42 x 3..43); with "Aus" the slot stays empty.

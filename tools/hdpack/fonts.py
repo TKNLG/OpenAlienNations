@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""HD versions of the game's uncial fonts (dv18pt, dv14pt, dv10pt, dv8pt) for the HD pack.
+"""HD versions of the game's uncial fonts (dv18pt, dv14pt, dv10pt, dv8pt) and of the small menu
+font dv7pts2 for the HD pack.
 
 Method (chosen by the maintainer from a comparison of ten, December 2026, docs/ui/side-panel.md 10):
 the glyph strip is upscaled 4x with Real-ESRGAN x4plus anime 6B (clean strokes), the marks that
 model erases at small sizes (punctuation and other non-letters) are taken from Real-ESRGAN x4plus,
 and the result is traced into vector outlines (potrace) and filled again at 4x with 4x4
 supersampling: crisp edges at any scale.
+
+dv7pts2 (lists, briefings, message boxes) is a 1-bit pixel font with a grey 1-px halo added around
+every glyph (coverage levels 44 / 89 / 135 are the halo, 181 / 225 / 255 the pixels; the English
+file 46 .. 255 likewise). It is rebuilt as a crisp pixel font instead (method K3, the
+maintainer's choice of four): the pixels above 160, on a 2x grid, every stroke widened by one
+grid step to the right (1.5 original pixels), shown with square pixels. It fits in the original
+glyph boxes because the halo left a free column.
 
 The output atlas has exactly the client's glyph layout (file order, glyphs 1 px apart, the font's
 height), at 4x, white with the coverage in alpha, so the client links it to its own atlas like
@@ -26,6 +34,7 @@ sys.path.insert(0, HERE)
 import upscale as U   # noqa: E402
 
 FONTS = ['dv18pt', 'dv14pt', 'dv10pt', 'dv8pt']
+PIXEL_FONTS = ['dv7pts2']
 SCALE, GAP, PADY = 4, 8, 6
 MODELS = {
     'RealESRGAN_x4plus_anime_6B': 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth',
@@ -139,6 +148,20 @@ def hd_atlas(height, glyphs):
     return out
 
 
+def pixel_atlas(height, glyphs):
+    """K3: the 1-bit pixels under the halo, 2x grid, strokes one grid step wider, at 4x"""
+    width = sum(w + 1 for _, w, _ in glyphs)
+    out = np.zeros((height * SCALE, max(1, width) * SCALE), np.uint8)
+    cx = 0
+    for _, w, px in glyphs:
+        g = np.kron((px > 160).astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool)
+        g[:, 1:] |= g[:, :-1]
+        big = np.kron(g.astype(np.uint8), np.ones((SCALE // 2, SCALE // 2), np.uint8)) * 255
+        out[:, cx * SCALE:(cx + w) * SCALE] = big[:, :w * SCALE]
+        cx += w + 1
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--game', action='append', required=True, help='<tag>=<Data folder>, in priority order')
@@ -157,7 +180,7 @@ def main():
     done = set()   # sha1 of the font files already built
     for spec in a.game:
         tag, folder = spec.split('=', 1)
-        for name in FONTS:
+        for name in FONTS + PIXEL_FONTS:
             p = find(folder, name + '.dvf')
             if not p:
                 continue
@@ -170,7 +193,7 @@ def main():
                 # the plain key belongs to another install's different file of the same length
                 key, suffix = f'{key}|{tag}', f'.{tag}'
             height, glyphs = read_dvf(data)
-            cov = hd_atlas(height, glyphs)
+            cov = pixel_atlas(height, glyphs) if name in PIXEL_FONTS else hd_atlas(height, glyphs)
             rgba = np.zeros((*cov.shape, 4), np.uint8)
             rgba[..., :3] = 255
             rgba[..., 3] = cov
