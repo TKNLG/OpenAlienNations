@@ -276,7 +276,7 @@ const FITS: [number, number, number, number, number, number, number[]?][] = [
   [1, 57, 1, 0.23431, -17.99, -4.11],   // ZIRKUS 5.4
   [1, 58, 1, 0.28103, -26.99, -12.13],   // WIRTSHAUS 5.3
   [1, 59, 1, 0.22623, -19.83, -1.26],   // KIRCHE 2.5
-  [1, 60, 1, 0.35113, -38.18, -26.37, [0, 7]],   // SPAEHTURM 6.1 (random layer RA0 at frame 7)
+  [1, 60, 1, 0.35113, -38.18, -26.37],   // SPAEHTURM: loose (LOOSE below), drawn without the scout's telescope
   [1, 61, 1, 0.29301, -33.77, -14.55],   // WAFFENFABRIK 4.6
   [1, 62, 1, 0.19483, -9.64, -0.10],   // HAFEN 2.1
   [1, 63, 1, 0.25374, -17.08, -2.12],   // WERFT 3.9
@@ -296,12 +296,29 @@ const FITS: [number, number, number, number, number, number, number[]?][] = [
   [2, 67, 5, 0.48470, -21.61, -28.41],   // TRANSPORTSCHIFF 2.2
 ];
 
-export interface IconSource { slot: number; s: number; ox: number; oy: number; /** frame per layer (default 0) */ frames?: number[]; }
+/**
+ * Pictures whose placement on the world sprite is known but whose original drawing differs from
+ * every frame of it, so they are no exact shrunk render: the HD picture is the world sprite at
+ * rest (every layer at frame 0, as the building stands when no animation plays) at the measured
+ * placement, shown with "Alle" only; "Teilweise" keeps the original picture (side-panel.md 10).
+ * The Pimmon watchtower: its picture has no telescope, while every frame of the tower's random
+ * layer RA0 (the scout with his telescope, 8 frames) shows one; the nearest frame (7, telescope
+ * pulled in) still differs (mean error 6.1, until December 2026 taken as an exact match).
+ */
+const LOOSE = new Set(['1:60']);
+
+export interface IconSource {
+  slot: number; s: number; ox: number; oy: number;
+  /** frame per layer (default 0) */
+  frames?: number[];
+  /** the original picture differs from the world sprite (LOOSE): "Alle" only, at this placement */
+  loose?: boolean;
+}
 
 /** placement of the panel picture of object type (race, type) on its world sprite, if it is one */
 export function iconSource(race: number, type: number): IconSource | undefined {
   const r = FITS.find(f => f[0] === race && f[1] === type);
-  return r && { slot: r[2], s: r[3], ox: r[4], oy: r[5], frames: r[6] };
+  return r && { slot: r[2], s: r[3], ox: r[4], oy: r[5], frames: r[6], ...(LOOSE.has(`${race}:${type}`) ? { loose: true } : {}) };
 }
 
 /**

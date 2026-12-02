@@ -107,7 +107,7 @@ test('measured placements reproduce the original pictures', { skip: !HAS_GOLD &&
     const pic = source(d, src.slot, src.frames);
     return imageError(resampleArea(pic.img, src.s, src.ox + src.s * pic.left, src.oy + src.s * pic.top, icon.w, icon.h), icon);
   };
-  let used = 0, kept = 0;
+  let used = 0, kept = 0, loose = 0;
   for (let race = 0; race < 3; race++) for (let type = 9; type <= 67; type++) {
     const mi = od.get(((race + 3) << 16) | type);
     if (!mi) continue;
@@ -115,11 +115,21 @@ test('measured placements reproduce the original pictures', { skip: !HAS_GOLD &&
     if (!src) { kept++; continue; }
     const { e, px } = frame0(mi.slots[0]!);
     const err = check(premultiply(px, e.width, e.height), od.get((race << 16) | type)!, src);
+    if (src.loose) {
+      // the Pimmon watchtower: its picture has no telescope, every frame of the tower has one; the
+      // telescope is a small area, so the mean error (7.4) cannot tell, the list does (icon-fit.ts LOOSE)
+      assert.equal(mi.slots[0], 'BIPI\\MI\\SPAEHTURM\\MS0');
+      assert.equal(src.frames, undefined, 'a loose picture is the sprite at rest');
+      assert.ok(Number.isFinite(err));
+      loose++;
+      continue;
+    }
     assert.ok(err <= 9, `${mi.slots[0]}: error ${err.toFixed(2)}`);
     used++;
   }
-  assert.equal(used, 71);
-  assert.equal(used + kept, 3 * 59);   // types 9..67 of every race
+  assert.equal(used, 70);
+  assert.equal(loose, 1);
+  assert.equal(used + loose + kept, 3 * 59);   // types 9..67 of every race
   // a Sajiki picture that is a separate render: no placement reproduces it
   const saj = frame0(od.get((5 << 16) | 37)!.slots[0]!);
   const f = fitIcon(premultiply(saj.px, saj.e.width, saj.e.height), source(od.get((2 << 16) | 37)!, 1).img);

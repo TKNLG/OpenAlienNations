@@ -117,7 +117,11 @@ async function build(j: Job): Promise<void> {
     c.getContext('2d')!.putImageData(new ImageData(unpremultiply(hd), hd.w, hd.h), 0, 0);
     return c;
   };
-  if (measured && origBox && imageError(resampleArea(pic.img, measured.s, measured.ox, measured.oy, W, H), orig) <= ICON_FIT_MAX_ERR) {
+  if (measured && j.src?.loose) {
+    // the original picture differs from every frame of the world sprite (icon-fit.ts LOOSE): the
+    // sprite at rest at the measured placement, "all" only
+    linkLooseHd(j.icon, draw(measured));
+  } else if (measured && origBox && imageError(resampleArea(pic.img, measured.s, measured.ox, measured.oy, W, H), orig) <= ICON_FIT_MAX_ERR) {
     // an exact shrunk world sprite: both HD levels
     linkRenderedHd(j.icon, draw(measured));
   } else if (j.building) {

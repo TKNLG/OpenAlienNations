@@ -1625,6 +1625,16 @@ player's own small drawing.
   (lists the uncovered pictures as a job list, assigns plain or tagged keys), `build_hdpack.py
   --jobs`, then `hashes.ts` with the same `--game <tag>=<Data>` list (a tagged key is hashed from
   the game with its tag).
+- **Loose pictures** (`icon-fit.ts` `LOOSE`): a picture whose placement on the world sprite is
+  known but whose drawing differs from every frame of the sprite counts as not exact, whatever
+  its mean error: "Alle" shows the world sprite at rest (every layer at frame 0) at the measured
+  placement, "Teilweise" keeps the original. Only the Pimmon watchtower: its picture has no
+  telescope, while every frame of the tower's random layer RA0 (the scout with his telescope)
+  shows one. The telescope is a small area, so the mean error cannot tell (7.4 at rest, 6.1 at
+  frame 7, where the telescope is pulled in; correct pictures reach 8.8). Until December 2026 the
+  picture was taken as an exact render at RA0 frame 7, so both levels showed a pulled-in
+  telescope that neither the original picture nor the resting tower shows. The Amazon
+  watchtower's picture is the tower at rest exactly (error 2.2).
 - **HD fonts (December 2026):** the four uncial fonts (`dv18pt`, `dv14pt`, `dv10pt`, `dv8pt`; the
   menus' and panels' lettering) have HD atlases in the pack, made by `tools/hdpack/fonts.py`:
   Real-ESRGAN x4plus anime 6B for the letters, Real-ESRGAN x4plus for punctuation and other marks
