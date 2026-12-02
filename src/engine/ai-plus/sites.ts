@@ -2,10 +2,13 @@
 // original's padded rectangles around one anchor (ai-diplomacy-trade.md 1.5), every cell of the
 // town's territory is a candidate anchor that passes the player's own placement test for the
 // building (units-and-jobs.md 6.1: the real footprint grown by one cell free, the slope ring, the
-// mine and farm height rules, the four territory corner blocks of economy.md 11.7) plus a free
-// margin: no building on the ring two cells around the footprint, no unit on the footprint, so
-// paths stay open and nobody is walled in (a territory without such a site is searched once more
-// with the player's rule alone). The nearest candidate to a reference point wins (the
+// mine and farm height rules, the four territory corner blocks of economy.md 11.7) plus the
+// original computer player's spacing (ai-diplomacy-trade.md 1.5 steps 3 and 6): one free cell on
+// the footprint's maximum side (the player's rule already keeps it) and 1..3 free cells (one
+// rand() per axis per placement) on its minimum side, so some neighbours stand close and others
+// apart, as in the original's towns; no unit on the footprint (a territory without such a site is
+// searched once more with the player's rule alone). Until December 2026 a fixed ring of two free
+// cells on every side spread the towns out evenly. The nearest candidate to a reference point wins (the
 // town centre, or the goal of a warehouse or outpost), ties in cell order; a non-mine building
 // avoids mountains while level ground is left. Mines need no territory: the nearest usable
 // mountain within 40 cells of the town centre; nor do the add-on harbour and shipyard: the
@@ -56,10 +59,12 @@ export function territoryCells(ai: Ai, t: Town): number[] {
 /**
  * The enhanced site test at anchor (x, y), the footprint's maximum corner: the player's placement
  * test (`Logistics.canPlace`; for the mine, harbour and shipyard, which have no territory flag,
- * `canPlaceSite`), no unit on the footprint grown by one, and (with `margin`) no building cell on
- * the ring two cells around the footprint.
+ * `canPlaceSite`), no unit on the footprint grown by one, and with `margin` no building cell in the
+ * padded rectangle: `margin` = [mx, my] free cells on the footprint's minimum side in x and y (the
+ * maximum side keeps the player's one cell); `true` = [2, 2] (the room count and the mine and shore
+ * searches), `false` = the player's rule alone.
  */
-export function siteOk(ai: Ai, t: Town, r: ObjectRule, x: number, y: number, margin = true): boolean {
+export function siteOk(ai: Ai, t: Town, r: ObjectRule, x: number, y: number, margin: boolean | [number, number] = true): boolean {
   const w = ai.w, lg = w.logistics, m = w.size - 1;
   const exempt = r.type === B.Mine || (w.addon && (r.type === HARBOUR || r.type === SHIPYARD));
   if (exempt ? !lg.canPlaceSite(t, r, x, y) : !lg.canPlace(t, r, x, y)) return false;
@@ -70,8 +75,9 @@ export function siteOk(ai: Ai, t: Town, r: ObjectRule, x: number, y: number, mar
     if (!w.occupied(x0 + dx, y0 + dy)) return false;
   }
   if (!margin) return true;
-  for (let dy = -2; dy <= sy + 1; dy++) for (let dx = -2; dx <= sx + 1; dx++) {
-    if (dy > -2 && dy < sy + 1 && dx > -2 && dx < sx + 1) continue;
+  const [mx, my] = margin === true ? [2, 2] : margin;
+  for (let dy = -my; dy <= sy; dy++) for (let dx = -mx; dx <= sx; dx++) {
+    if (dy >= 0 && dy < sy && dx >= 0 && dx < sx) continue;
     if (w.buildingCells[(((y0 + dy) & m) << w.bits) | ((x0 + dx) & m)]) return false;
   }
   return true;
@@ -194,8 +200,11 @@ export function findSite(ai: Ai, t: Town, type: number, goal: [number, number] |
     order.push(i);
   }
   order.sort((a, b) => score[a] - score[b] || cells[a] - cells[b]);
-  // with the free margin first; a full territory then takes the player's rule alone
-  for (const margin of [true, false]) {
+  // the original's padding: 1..3 free cells on the minimum side, drawn per placement (x first,
+  // then y, as the original draws its two pad sizes); a full territory then takes the player's
+  // rule alone
+  const pad: [number, number] = [1 + (ai.rand() % 3), 1 + (ai.rand() % 3)];
+  for (const margin of [pad, false] as const) {
     for (const i of order) {
       const c = cells[i];
       if (siteOk(ai, t, r, c & m, c >> w.bits, margin)) return [c & m, c >> w.bits];

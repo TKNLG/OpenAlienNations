@@ -512,11 +512,18 @@ builders).
   town has no open site.
 - **Site finder, as built.** Candidates are the cells of every block the town owns; the test is
   the player's placement test (`Logistics.canPlace`; the mine, harbour and shipyard, which have no
-  territory flag, `canPlaceSite`), no unit on the footprint grown by one, and the margin read as
-  **no building on the ring two cells around the footprint** (so buildings stay at least two
-  cells apart). The candidate nearest to the reference point wins (wrapped max + min/2), ties by
+  territory flag, `canPlaceSite`), no unit on the footprint grown by one, and the **original
+  computer player's spacing** (ADT 1.5 steps 3 and 6): one free cell on the footprint's maximum
+  side (the player's rule keeps it) and 1..3 free cells on its minimum side, one rand() per axis
+  per placement (x, then y), so some neighbours stand close and others apart as in the original's
+  towns. *(Until December 2026 a fixed ring of two free cells on every side; the towns looked like
+  an even, spread-out grid, maintainer's play test. Benchmark afterwards, Normal, 5 seeds: three
+  computer players 206 buildings / 3.4 towns per nation (before 216 / 3.8), idle human 258 / 4.5
+  (261 / 4.7), stalled nations 1 / 15 and 1 / 10, demolitions for room 2 per run in total.)* The
+  room count (`houseRoom`) and the mine and shore searches keep a fixed 2-cell minimum side. The
+  candidate nearest to the reference point wins (wrapped max + min/2), ties by
   cell index; a candidate above the mountain height counts only after every level one (not for
-  outposts). A territory without such a site is searched once more without the margin. Mines:
+  outposts). A territory without such a site is searched once more without the spacing. Mines:
   the nearest cell of the square rings up to 40 around the town centre above the mountain height
   that passes the test. Add-on harbour and shipyard (no territory flag either): the nearest cell
   of the square rings up to 64 around the town centre whose footprint grown by one holds no
