@@ -3,6 +3,7 @@
 
 import { parseDvf, type Font } from '../../formats/dvf.ts';
 import { parseTdb } from '../../formats/tdb.ts';
+import { layoutText, measureText, spacingOf, wrapText, type Spacing } from '../../formats/text-layout.ts';
 import { fetchBytes } from '../data.ts';
 import { UiImages, deriveHd, fontAtlas, requestFontHd, tintAtlas } from '../ui-assets.ts';
 
@@ -12,61 +13,42 @@ const OPAQUE_BACKGROUNDS = ['MAINMENU', 'RASSENWAHL', 'BRIEFINGSCREEN', 'LOADING
 export type MenuFontName = 'dv7pts2' | 'dv10pt' | 'dv14pt' | 'dv18pt';
 const FONT_NAMES: MenuFontName[] = ['dv7pts2', 'dv10pt', 'dv14pt', 'dv18pt'];
 
-// unicode -> cp1252 for the characters above 0xFF that cp1252 has
-const CP1252_HIGH: Record<number, number> = { 0x20ac: 0x80, 0x201e: 0x84, 0x2026: 0x85, 0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2013: 0x96, 0x2014: 0x97 };
-/** characters the fonts lack, replaced by a look-alike before the upper-case fallback */
-const SUBSTITUTE: Record<string, string> = { '×': 'x', '–': '-', '—': '-', '„': '"', '“': '"', '”': '"', '…': '.', '•': '-' };
+/** a clip rectangle: only x .. x + w - 1, y .. y + h - 1 is drawn */
+export interface ClipRect { x: number; y: number; w: number; h: number; }
 
 /**
- * A .dvf font with the game's glyph fallback (1.3): ' and ` use ´, missing lower-case letters use
- * upper case (so ä -> Ä). Space width = width of "E" unless the font has a space glyph; dv7pts2
- * uses 4 px. Glyphs are separated by 1 px.
+ * A .dvf font drawn and measured by the original's rules (docs/formats/os-dvf-tdb.md, through
+ * formats/text-layout.ts): the glyph fallback (' and ` use ´, ä ö ü use Ä Ö Ü, a..z use A..Z), the
+ * font's letter spacing, space width and fixed advance (dv7pts2: spacing 0, space 4), a measured
+ * width that keeps the last letter spacing, and the original's word wrap.
  */
 export class MenuFont {
   readonly height: number;
   readonly baseline: number;
-  private font: Font;
+  readonly font: Font;
+  /** the font's spacing fields (os-dvf-tdb.md "Per-font spacing fields") */
+  readonly sp: Spacing;
   private atlas: HTMLCanvasElement;
   private pos: Map<number, number>;
   private tints = new Map<string, HTMLCanvasElement>();
-  private spaceW: number;
 
-  /** `file` / `fileLength`: the .dvf file, for the HD pack's atlas of this font */
-  constructor(font: Font, spaceW?: number, file?: string, fileLength?: number) {
+  /** `name`: the font file's name (its spacing fields); `file` / `fileLength`: the .dvf file, for
+   *  the HD pack's atlas of this font */
+  constructor(font: Font, name: string, file?: string, fileLength?: number) {
     this.font = font;
     this.height = font.height;
     this.baseline = font.baseline;
-    this.spaceW = font.glyphs.get(0x20)?.width ?? spaceW ?? font.glyphs.get(0x45)?.width ?? 6;
+    this.sp = spacingOf(name);
     const { atlas, pos } = fontAtlas(font);
     this.atlas = atlas; this.pos = pos;
     if (file && fileLength) requestFontHd(atlas, file, fileLength, font);
   }
 
-  private cp(ch: string): number { const u = ch.codePointAt(0)!; return u < 256 ? u : CP1252_HIGH[u] ?? -1; }
+  /** measured width: the original's measure, the last letter spacing included */
+  measure(text: string): number { return measureText(this.font, this.sp, text).w; }
 
-  /** glyph code for a character, or -1 (drawn as a space) */
-  private code(ch: string): number {
-    const has = (c: number) => c >= 0 && this.font.glyphs.has(c);
-    let c = this.cp(ch);
-    if (has(c) || c === 0x20) return c;
-    if ((ch === "'" || ch === '`' || ch === '’' || ch === '‘') && has(0xb4)) return 0xb4;
-    const sub = SUBSTITUTE[ch];
-    if (sub) { c = this.cp(sub); if (has(c)) return c; ch = sub; }
-    const up = ch.toUpperCase();
-    if (up.length === 1) { c = this.cp(up); if (has(c)) return c; }
-    return -1;
-  }
-
-  private advance(code: number): number {
-    const g = code > 0x20 ? this.font.glyphs.get(code) : undefined;
-    return (g ? g.width : this.spaceW) + 1;
-  }
-
-  measure(text: string): number {
-    let w = 0;
-    for (const ch of text) w += this.advance(this.code(ch));
-    return Math.max(0, w - 1);
-  }
+  /** measured width and height (height 0 for a text with nothing measurable) */
+  size(text: string): { w: number; h: number } { return measureText(this.font, this.sp, text); }
 
   private tint(color: string): HTMLCanvasElement {
     let t = this.tints.get(color);
@@ -78,32 +60,23 @@ export class MenuFont {
     return t;
   }
 
-  /** draw with the top-left of the glyph box at (x, y) */
-  draw(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string): void {
+  /** draw with the top-left of the glyph box at (x, y), by the drawing rule; `clip`: only that
+   *  rectangle is drawn (os-dvf-tdb.md "Clipping") */
+  draw(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, clip?: ClipRect): void {
+    if (clip && (clip.w <= 0 || clip.h <= 0)) return;
     const src = this.tint(color);
-    let cx = Math.round(x);
-    const cy = Math.round(y);
-    for (const ch of text) {
-      const code = this.code(ch);
-      const g = code > 0x20 ? this.font.glyphs.get(code) : undefined;
-      if (g) ctx.drawImage(src, this.pos.get(code)!, 0, g.width, this.height, cx, cy, g.width, this.height);
-      cx += this.advance(code);
+    const cx = Math.round(x), cy = Math.round(y);
+    if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(clip.x, clip.y, clip.w, clip.h); ctx.clip(); }
+    for (const { glyph: g, x: gx } of layoutText(this.font, this.sp, text).glyphs) {
+      // the code's last record is the copy the game shows (os-dvf-tdb.md "Loading")
+      ctx.drawImage(src, this.pos.get(g.code)!, 0, g.width, this.height, cx + gx, cy, g.width, this.height);
     }
+    if (clip) ctx.restore();
   }
 
-  /** greedy word wrap; '\n' (and '\r\n') start a new line, empty lines are kept */
-  wrap(text: string, maxW: number): string[] {
-    const out: string[] = [];
-    for (const para of text.replace(/\r\n?/g, '\n').split('\n')) {
-      let line = '';
-      for (const word of para.split(/[ \t]+/).filter(Boolean)) {
-        const t = line ? `${line} ${word}` : word;
-        if (line && this.measure(t) > maxW) { out.push(line); line = word; } else line = t;
-      }
-      out.push(line);
-    }
-    return out;
-  }
+  /** the original's word wrap to `width` px (os-dvf-tdb.md "Word wrap"); lines keep their
+   *  trailing space */
+  wrap(text: string, width: number): string[] { return wrapText(this.font, this.sp, text, width); }
 }
 
 /** everything the menus draw with */
@@ -124,7 +97,7 @@ export class MenuAssets {
   static async load(): Promise<MenuAssets> {
     const [images, fonts, strings] = await Promise.all([
       UiImages.loadPath('Data/mainmenu.gd'),
-      Promise.all(FONT_NAMES.map(async n => { const b = await fetchBytes(`Data/${n}.dvf`); return [n, new MenuFont(parseDvf(b), n === 'dv7pts2' ? 4 : undefined, `${n}.dvf`, b.length)] as const; })),
+      Promise.all(FONT_NAMES.map(async n => { const b = await fetchBytes(`Data/${n}.dvf`); return [n, new MenuFont(parseDvf(b), n, `${n}.dvf`, b.length)] as const; })),
       fetchBytes('Data/DV.tdb').then(parseTdb).then(async st => {
         // Gold Edition: Addon.tdb adds ids 325..330 ("Addon:", "Addon Kampagnen", ...)
         try { for (const [k, v] of parseTdb(await fetchBytes('Data/Addon.tdb'))) if (!st.has(k)) st.set(k, v); } catch { /* base install */ }

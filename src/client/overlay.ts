@@ -119,21 +119,25 @@ export class Overlay {
     const W = cw / s, H = ch / s;
     const small = this.fonts.get('dv7pts2')!;
     // the peace-time countdown (our addition, side-panel.md 1.2): centred at the top of the world
-    // view, white over a black copy 2 px lower as the tooltip; the message list starts below it
+    // view, white over a black copy 2 px right and lower as the tooltip; the message list starts
+    // below it
     let top = 12;
     if (peace) {
       const f = this.fonts.get(PEACE_FONT)!;
       const x = Math.round((W - f.measure(peace)) / 2);
-      f.draw(ctx, peace, x, PEACE_TOP + 2, '#000000');
+      f.draw(ctx, peace, x + 2, PEACE_TOP + 2, '#000000');
       f.draw(ctx, peace, x, PEACE_TOP, '#ffffff');
       top = PEACE_TOP + f.height + PEACE_LINES_GAP;
     }
-    this.lines.slice(-12).forEach((l, i) => small.draw(ctx, l.text, 20, top + 20 * i, '#ffffff', '#000000'));
+    // message lines: dv7pts2 at (20, 12 + 20 n), drawn once, no shadow (os-dvf-tdb.md "Fonts in use")
+    this.lines.slice(-12).forEach((l, i) => small.draw(ctx, l.text, 20, top + 20 * i, '#ffffff'));
     if (tip) {
+      // tooltip (side-panel.md 4.3): width = measured text + 5, its bottom-right corner on the world
+      // view's; white over a black copy at (+2, +2), whose last two rows fall off the bottom
       const f = this.fonts.get('dv10pt')!;
-      const tw = f.measure(tip) + 5;
-      f.draw(ctx, tip, W - tw, H - f.height - 4, '#000000');
-      f.draw(ctx, tip, W - tw, H - f.height - 6, '#ffffff');
+      const m = f.size(tip), x = W - (m.w + 5), y = H - m.h;
+      f.draw(ctx, tip, x + 2, y + 2, '#000000');
+      f.draw(ctx, tip, x, y, '#ffffff');
     }
   }
 }

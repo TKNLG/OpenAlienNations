@@ -9,6 +9,7 @@ import type { ObjectRule } from '../formats/odb.ts';
 import { LJ, HG, HV, HuntChild } from '../engine/logistics.ts';
 import { marketPage, tradeRoutePage, diplomacyPage, marketPagesAllowed } from './hud-pages-trade.ts';
 import type { BitmapFont, FontName } from './ui-assets.ts';
+import { placeInBox, type HAlign, type VAlign } from '../formats/text-layout.ts';
 import { NJ } from '../engine/naval.ts';
 import { TradeJob } from '../engine/trade.ts';
 import { CJ, GD } from '../engine/combat.ts';
@@ -200,25 +201,39 @@ export function drawPage(pc: PageCtx, page: number): void {
 
 function f(pc: PageCtx, n: FontName): BitmapFont { return pc.hud.font(n); }
 
-/** text in a rect: align 0 left / 1 centre / 2 right; valign 3 top / 4 centre / 5 bottom */
-function text(pc: PageCtx, s: string, x: number, y: number, opts: { font?: FontName; color?: string; w?: number; h?: number; align?: number; valign?: number; shadow?: boolean } = {}): void {
+/**
+ * A panel label (side-panel.md 3.2): with `w` / `h` the rect label (x, y)-(x + w, y + h) (the
+ * original's rect, so w = x2 - x1), without them a label at the point (x, y), whose box is the
+ * measured text (right / bottom alignment then start it 1 px further). align 0 left / 1 centre /
+ * 2 right; valign 3 top / 4 centre / 5 bottom. Box rule, centring truncated, clipped to the box
+ * without its last column and row, drawn once without a shadow (os-dvf-tdb.md "Text layout").
+ */
+export function text(pc: PageCtx, s: string, x: number, y: number, opts: { font?: FontName; color?: string; w?: number; h?: number; align?: number; valign?: number } = {}): void {
   const font = f(pc, opts.font ?? 'dv7pts2');
-  const tw = font.measure(s);
-  let tx = x, ty = y;
-  if (opts.w !== undefined) tx = opts.align === 1 ? x + (opts.w - tw) / 2 : opts.align === 2 ? x + opts.w - tw : x;
-  if (opts.h !== undefined) ty = opts.valign === 4 ? y + (opts.h - font.height) / 2 : opts.valign === 5 ? y + opts.h - font.height : y;
-  font.draw(pc.hud.g, s, pc.x0 + tx, pc.y0 + ty, opts.color ?? WHITE, opts.shadow === false ? undefined : '#000000');
+  const m = font.size(s);
+  const x1 = pc.x0 + x, y1 = pc.y0 + y;
+  const p = placeInBox(m, x1, y1, x1 + (opts.w ?? m.w), y1 + (opts.h ?? m.h), (opts.align ?? 0) as HAlign, (opts.valign ?? 3) as VAlign);
+  font.draw(pc.hud.g, s, p.x, p.y, opts.color ?? WHITE, p.clip);
 }
 
-function wrapped(pc: PageCtx, s: string, x: number, y: number, w: number, h: number, color = WHITE, font: FontName = 'dv7pts2'): void {
+/**
+ * Wrapped text (side-panel.md 3.2, the original's DVText) in the rect (x, y)-(x + w, y + h), w and
+ * h as in `text`: wrapped to the width x2 - x1 + 1, lines left-aligned, font height + 1 apart,
+ * clipped to the whole rect (os-dvf-tdb.md "Word wrap", "Clipping").
+ */
+export function wrapped(pc: PageCtx, s: string, x: number, y: number, w: number, h: number, color = WHITE, font: FontName = 'dv7pts2'): void {
   const fo = f(pc, font);
+  const clip = { x: pc.x0 + x, y: pc.y0 + y, w: w + 1, h: h + 1 };
   let yy = y;
-  for (const line of fo.wrap(s, w)) {
-    if (yy + fo.height > y + h) break;
-    fo.draw(pc.hud.g, line, pc.x0 + x, pc.y0 + yy, color, '#000000');
+  for (const line of fo.wrap(s, w + 1)) {
+    if (yy > y + h) break;
+    fo.draw(pc.hud.g, line, pc.x0 + x, pc.y0 + yy, color, clip);
     yy += fo.height + 1;
   }
 }
+
+/** C's `%5d` (`%+5d` with `sign`): the number padded with spaces to 5 characters */
+function d5(n: number, sign = false): string { return `${sign && n >= 0 ? '+' : ''}${n}`.padStart(5); }
 
 function sep(pc: PageCtx, y: number): void {
   const img = pc.hud.ui!.get('LEISTE');
@@ -756,8 +771,9 @@ function inhabitantsPage(pc: PageCtx): void {
   if (!t) return;
   const units = w.entities.filter(u => u.kind === KIND_UNIT && u.town === t.id);
   const free = units.filter(u => (u.oid & 0xffff) === 9 && !u.job && u.inside < 0).length;
-  text(pc, pc.hud.str(40), 8, 40); text(pc, String(t.population), 60, 40, { w: 25, align: 2 });
-  text(pc, pc.hud.str(307), 95, 40); text(pc, String(free), 160, 40, { w: 20, align: 2 });
+  // the counts are `%5d` labels at a point with align right: they start 1 px after x (5.3 class 9)
+  text(pc, pc.hud.str(40), 8, 40); text(pc, d5(t.population), 65, 40, { align: 2 });
+  text(pc, pc.hud.str(307), 95, 40); text(pc, d5(free), 155, 40, { align: 2 });
   const types = [...new Set(units.map(u => u.oid))].sort((a, c) => (w.rules.get(a)?.slot ?? 0) - (w.rules.get(c)?.slot ?? 0));
   grid(pc, types, 10, 60, 3, 50, (oid, x, y) => {
     const of = units.filter(u => u.oid === oid);
@@ -773,8 +789,9 @@ function buildingsPage(pc: PageCtx): void {
   const w = pc.world, t = w.economy.town(pc.host.currentTown);
   if (!t) return;
   const bs = w.entities.filter(e => e.kind === KIND_BUILDING && e.town === t.id);
-  text(pc, pc.hud.str(42), 8, 40); text(pc, String(bs.filter(b => b.complete).length), 60, 40, { w: 25, align: 2 });
-  text(pc, pc.hud.str(43), 95, 40); text(pc, String(bs.filter(b => !b.complete).length), 160, 40, { w: 20, align: 2 });
+  // `%5d` point labels with align right, as on the inhabitants page (5.3 class 18)
+  text(pc, pc.hud.str(42), 8, 40); text(pc, d5(bs.filter(b => b.complete).length), 55, 40, { align: 2 });
+  text(pc, pc.hud.str(43), 100, 40); text(pc, d5(bs.filter(b => !b.complete).length), 155, 40, { align: 2 });
   const types = [...new Set(bs.map(b => b.oid))].sort((a, c) => (w.rules.get(a)?.slot ?? 0) - (w.rules.get(c)?.slot ?? 0));
   grid(pc, types, 10, 55, 3, 50, (oid, x, y) => {
     const of = bs.filter(b => b.oid === oid);
@@ -796,19 +813,21 @@ function financePage(pc: PageCtx): void {
   const rows: [number, number, number, boolean][] = [
     [50, 12, f.income, true], [65, 13, f.motivation, f.motivationSpent], [80, 14, f.research, f.researchSpent], [95, 15, f.overheads, true],
   ];
+  // values `%5d` at x 150 and bracketed amounts at x 110, labels at a point with align right: they
+  // start 1 px after x and the padding lines the digits up (side-panel.md 5.4 class 3)
   for (const [y, s, v, spent] of rows) {
     text(pc, pc.hud.str(s), 5, y);
-    if (!spent && v !== 0) text(pc, `(${String(v).padStart(5)})`, 80, y, { w: 30, align: 2 });
-    text(pc, String(spent ? v : 0), 100, y, { w: 50, align: 2 });
+    if (!spent && v !== 0) text(pc, `(${d5(v)})`, 110, y, { align: 2 });
+    text(pc, d5(spent ? v : 0), 150, y, { align: 2 });
   }
   const bal = f.income - (f.motivationSpent ? f.motivation : 0) - (f.researchSpent ? f.research : 0) - f.overheads;
   text(pc, pc.hud.str(16), 5, 110);
   if (!f.motivationSpent || !f.researchSpent) {
     const full = f.income - f.motivation - f.research - f.overheads;
-    text(pc, `(${`${full >= 0 ? '+' : '-'}${Math.abs(full)}`.padStart(5)})`, 70, 110, { w: 40, align: 2 });
+    text(pc, `(${d5(full, true)})`, 110, 110, { align: 2 });
   }
   // `%+5d`: the balance always carries its sign (side-panel.md 5.4 class 3)
-  text(pc, `${bal >= 0 ? '+' : '-'}${Math.abs(bal)}`, 100, 110, { w: 50, align: 2, color: bal < 0 ? RED : GREEN });
+  text(pc, d5(bal, true), 150, 110, { align: 2, color: bal < 0 ? RED : GREEN });
   sep(pc, 130);
   img(pc, pc.hud.ui!.get('KOSTEN'), 2, 135);
   text(pc, pc.hud.str(128), 35, 135, { font: 'dv10pt', w: 157, h: 30, valign: 4 });
@@ -864,7 +883,7 @@ function stockPage(pc: PageCtx): void {
     text(pc, String(t.stock[g]), x + 35, y, { h: 30, valign: 5 });
   }
   sep(pc, 160);
-  wrapped(pc, pc.hud.str(223 + t.race), 5, 168, 172, 30);
+  wrapped(pc, pc.hud.str(223 + t.race), 5, 170, 180, 30);   // in (5,170)-(185,200) (5.4 class 10)
   text(pc, '1x', 5, 200, { h: 30, valign: 4 });
   img(pc, goodIcon(pc, 0), 35, 200, 30, 30);
   text(pc, `=${cropFood(pc.world.edition)}x`, 65, 200, { h: 30, valign: 4 });   // Enhanced: 4 (enhanced-edition.md R3)
@@ -965,7 +984,7 @@ function listBox(pc: PageCtx, y: number, rows: { key: number; text: string }[], 
     const color = marked === r.key ? '#ffff00' : pc.hud.isHover(id) ? RED : WHITE;
     let s = r.text;
     while (fo.measure(s) > 146 && s.length > 3) s = s.slice(0, -2) + '.';
-    fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, color, '#000000');
+    fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, color);
     pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: fo.height, id, tip: r.text, onClick: () => pick(r.key) });
   }
   if (sc > 0) button(pc, 'SIDE_PFEILOBEN', 160, y + 10, { id: `${stateKey}:up`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc - 1; } });

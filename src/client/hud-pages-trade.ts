@@ -3,7 +3,7 @@
 // docs/game/ai-diplomacy-trade.md 3.6, 4.2, 4.4.
 // All positions are page coordinates (origin = panel (4, 335)), like hud-pages.ts.
 
-import type { PageCtx } from './hud-pages.ts';
+import { text, wrapped, type PageCtx } from './hud-pages.ts';
 import type { World, Entity, Command } from '../engine/world.ts';
 import type { Town } from '../engine/economy.ts';
 import type { BitmapFont, FontName } from './ui-assets.ts';
@@ -37,28 +37,9 @@ export function marketPagesAllowed(w: World, player: number, m: Entity): boolean
   return (eco.players[player]?.relations[m.owner] ?? eco.players[m.owner]?.relations[player] ?? 0) === Rel.Peace;
 }
 
-// ---------------------------------------------------------------- drawing helpers (as in hud-pages.ts)
+// ---------------------------------------------------------------- drawing helpers (hud-pages.ts)
 
 function f(pc: PageCtx, n: FontName): BitmapFont { return pc.hud.font(n); }
-
-function text(pc: PageCtx, s: string, x: number, y: number, o: { font?: FontName; color?: string; w?: number; h?: number; align?: number; valign?: number } = {}): void {
-  const font = f(pc, o.font ?? 'dv7pts2');
-  const tw = font.measure(s);
-  let tx = x, ty = y;
-  if (o.w !== undefined) tx = o.align === 1 ? x + (o.w - tw) / 2 : o.align === 2 ? x + o.w - tw : x;
-  if (o.h !== undefined) ty = o.valign === 4 ? y + (o.h - font.height) / 2 : o.valign === 5 ? y + o.h - font.height : y;
-  font.draw(pc.hud.g, s, pc.x0 + tx, pc.y0 + ty, o.color ?? WHITE, '#000000');
-}
-
-function wrapped(pc: PageCtx, s: string, x: number, y: number, w: number, h: number, color = WHITE): void {
-  const fo = f(pc, 'dv7pts2');
-  let yy = y;
-  for (const line of fo.wrap(s, w)) {
-    if (yy + fo.height > y + h) break;
-    fo.draw(pc.hud.g, line, pc.x0 + x, pc.y0 + yy, color, '#000000');
-    yy += fo.height + 1;
-  }
-}
 
 function sep(pc: PageCtx, y: number): void {
   const img = pc.hud.ui!.get('LEISTE');
@@ -116,7 +97,7 @@ function listBox(pc: PageCtx, key: string, y: number, rows: { id: number; text: 
     const ry = y + 14 + i * fo.height, id = `${key}:${r.id}`;
     let s = r.text;
     while (fo.measure(s) > 146 && s.length > 3) s = s.slice(0, -2) + '.';
-    fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, r.id === selected ? SELECTED : pick && pc.hud.isHover(id) ? RED : WHITE, '#000000');
+    fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, r.id === selected ? SELECTED : pick && pc.hud.isHover(id) ? RED : WHITE);
     if (pick) pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: fo.height, id, tip: r.text, onClick: () => pick(r.id) });
   }
   if (sc > 0) button(pc, 'SIDE_PFEILOBEN', 160, y + 10, { id: `${key}:up`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc - 1; } });

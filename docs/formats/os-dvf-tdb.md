@@ -81,20 +81,43 @@ up arrive as negative numbers, which matters only for step 3).
 
 So a missing `é` or `à` is not drawn as `É` / `À`: above 0x7F only `ä ö ü` have a fallback.
 
+### Per-font spacing fields (C, constructor `00488bc0`, startup `00486cc0`)
+
+A font object carries three numbers besides its glyphs: the **letter spacing** (default 1), the
+**space width** (default "none") and the **fixed advance** (default "none"). Right after loading,
+the startup code changes two fonts and nothing else ever writes these fields (no setter exists in
+the font's virtual table; every write to them in the exe is at `0048719d`, `004871a3` and
+`00487212`; the French `AN.exe` and Gold `dvge.exe` set the same values):
+
+| font | letter spacing | space width | fixed advance | so a space is drawn / measured as |
+|---|---|---|---|---|
+| `dv7pts2` | **0** | **4** | none | 4 / 4 |
+| `dv10pt` | 1 | none (`E` width) | none | `E` / `E` + 1 |
+| `dv14pt` | 1 | none (`E` width) | none | `E` / `E` + 1 |
+| `dv18pt` | 1 | none (`E` width) | none | `E` / `E` + 1 |
+| `dv10pta` | 1 | none (`E` width) | **7** | `E` / 8 |
+
+`E` widths (data): German `dv10pt` 8, `dv14pt` 11, `dv18pt` 15, `dv10pta` 6; English / French
+`dv10pt` 7, `dv14pt` 10, `dv18pt` 12, `dv10pta` 7 (Gold = German). No font file has a glyph for
+the space (0x20), so a space always takes the "no glyph" path below.
+
 ### Drawing (C, `0048ffe0`)
 
-The pen starts at the text's x. For each byte up to the terminating zero:
+The pen starts at the text's x; every glyph is drawn with the top of its box at the text's y.
+For each byte up to the terminating zero:
 
 - **glyph found:** drawn at the pen; pen += letter spacing + (the font's fixed advance if it has
-  one, else the glyph's width);
-- **no glyph** (the space, which no font has a glyph for, or any byte the lookup above does not
-  resolve): nothing drawn; pen += the font's space width if it has one, else the width of the
-  font's `E` glyph. No letter spacing and no fixed advance is added.
+  one, else the glyph's width). With the fixed advance the glyph stays at the left of its cell
+  (the `dv10pta` digits are 3 to 6 px wide in 8-px cells);
+- **no glyph** (the space, or any byte the lookup above does not resolve): nothing drawn;
+  pen += the font's space width if it has one, else the width of the font's `E` glyph. No letter
+  spacing and no fixed advance is added. (The `E` width comes from a lookup whose result is not
+  tested; every font has an `E`, so this never matters.)
 
 ### Measuring (C, `00488f90`)
 
-Used for alignment, centring and the widgets' measured boxes. Width and height start at 0. For
-each byte:
+Used for alignment, centring, word wrap and the measured boxes of labels. Width and height
+start at 0. For each byte:
 
 - **space (0x20):** if the font has an `E` glyph: width += letter spacing + (the fixed advance if
   the font has one, else the space width if it has one, else the `E` width); height = max(height,
@@ -102,11 +125,23 @@ each byte:
 - **any other byte:** the lookup above; found: width += letter spacing + (fixed advance or glyph
   width), height = max(height, glyph height); not found: nothing.
 
-So a measured space is one letter spacing wider than a drawn one, and a byte without a glyph is
-measured as nothing but drawn as a space-wide gap. Letter spacing 1, no space width and no fixed
-advance are the defaults (font constructor `00488bc0`); `dv7pts2` has letter spacing 0 and space
-width 4, `dv10pta` the fixed advance 7 (`00486cc0`; table in [side-panel.md](../ui/side-panel.md)
-3.3).
+Consequences:
+
+- **The last letter spacing is not taken off**: the loop adds spacing + advance for every glyph,
+  the last one included (`00489099` ends the loop with no correction). With spacing 1, "AB"
+  measures width(A) + width(B) + 2, one more than the ink spans.
+- A measured space is one letter spacing wider than a drawn one (except `dv10pta`, where a drawn
+  space is the `E` width but a measured one 8).
+- A byte without a glyph is measured as nothing but drawn as a space-wide gap; a text after it is
+  drawn further right than its measured box (and clipped, see "Clipping" below).
+- The height is the font's height (all glyphs share it) as soon as one glyph or a space was
+  counted, else 0 (an empty text, or one made only of bytes without a glyph).
+
+Bytes without a glyph in the game's own texts: German `dv14pt` and `dv18pt` have no `´`, so the
+apostrophe of `#151 "Women's End"`, `#154`, `#155`, `#158` (town names) and `#200 "Weiter
+geht's!"` has no glyph in those two fonts (a gap when drawn, nothing when measured). Every other
+byte of `DV.tdb`, `Mentor.tdb` and `Addon.tdb` has a glyph in all five fonts of its edition
+(checked for the German, English, French and Gold files).
 
 ### The English / French 222-glyph fonts: duplicate codes
 
@@ -132,6 +167,115 @@ Widths in brackets where they change; otherwise only the pixels differ (slightly
 re-drawn strokes of the same character). In `dv7pts2` every copy is identical to the first. The
 German fonts have no duplicate codes; the unused German / English `8x8.dvf` holds `x` and `2`
 twice.
+
+## Text layout in the widgets (C)
+
+How the user interface places a text: in a box (labels, text buttons, list rows, the money
+counter, the message-box text), at a point (most side-panel labels), word-wrapped (`DVText`) or
+in an edit field. All of them use the measured width and height above.
+
+### Box alignment (C, `DVButton` constructor `004148b0`, `00414a60`)
+
+A text widget is given an inclusive rectangle (x1,y1)-(x2,y2) and alignment codes: horizontal 0
+left, 1 centre, 2 right; vertical 3 top, 4 middle, 5 bottom. With the box size W = x2 - x1 + 1,
+H = y2 - y1 + 1 and the measured text width w and height h, the text is drawn at (x1 + dx,
+y1 + dy):
+
+| code | dx / dy |
+|---|---|
+| left / top | 0 |
+| centre / middle | (W - w) / 2, **truncated toward zero** (signed: a text wider than its box gets a negative offset rounded toward 0) |
+| right / bottom | W - w (so the measured box, trailing letter spacing included, ends at x2 + 1) |
+
+The offsets are computed once, when the widget is created (the box at that moment is the one
+above; the widget's own rectangle is set to (x1,y1)-(x2,y2) only afterwards). Text buttons, list
+rows, the money counter and all labels given a rectangle work this way.
+
+### Clipping (C, `0048b6b0` context, `0048b440` visible rectangle, glyph blit `00490210`)
+
+Every glyph is clipped to the widget's visible rectangle: the widget's rectangle intersected with
+its parents', **right and bottom edges exclusive**. For a widget made from (x1,y1)-(x2,y2) that is
+x1 <= x < x2, y1 <= y < y2: the box's last column and last row are **not drawn**. So a text wider
+than its box is cut at x2; a bottom-aligned text loses its last pixel row; list rows of the
+briefing text (13-px rows for 13-px glyphs) lose each glyph's last row. `DVText` and edit fields
+keep their full inclusive rectangle (their rectangle is never reset, so they clip at x2 + 1,
+y2 + 1). The French `AN.exe` builds its screens with the same rectangles (checked for the graphics
+screen's value buttons, French `0042abe0`, the same code as German `0042afc0`), so its longer texts
+are cut the same way: "Activer" in the 46-px "Alpha-Schatten" value box shows only its last 46 px.
+
+### Labels at a point (C, `00416be0`)
+
+The side panel creates most labels at a point (x, y) instead of a rectangle: the box is then the
+text's own measured extent, (x, y)-(x + w, y + h), handed to the box rule above. So W = w + 1 and
+H = h + 1, and the alignment codes nearly do nothing:
+
+| code | text drawn at |
+|---|---|
+| left, centre | x |
+| right | **x + 1** |
+| top, middle | y |
+| bottom | **y + 1** |
+
+The visible rectangle is x .. x + w - 1, y .. y + h - 1, so a right- or bottom-aligned point label
+loses its last column or row. A point label never ends at x: columns of numbers are lined up by
+the format (`%5d` pads with spaces, 4 px each in `dv7pts2`; side-panel.md 5.4).
+
+### Word wrap (C, `DVText` `00425fc0`, line breaker `004261b0`, drawing `004262d0`)
+
+A wrapped text is given a rectangle; its width W = x2 - x1 + 1 is the wrap width. Lines are built
+from the text in order:
+
+1. Copy bytes into the line up to a space, a line feed (0x0A) or the end. A space or line feed
+   that ends the word is consumed and put into the line **as a space**, so every word carries one
+   trailing space (also before a line feed). Another space right after it starts an empty word
+   (each extra space is a word of its own). A carriage return is an ordinary byte (no glyph).
+2. Measure the whole line so far, trailing space included. If measured width + 1 > W and the line
+   has more than one word, the last word (with its separator) goes back to the text and the line
+   ends before it; a line with only one word keeps it however long it is.
+3. Otherwise the line also ends after a line feed or at the end of the text; else continue at 1.
+
+So a word fits while measure(line with the word and its trailing space) + 1 <= W. Lines keep their
+trailing space (drawn as a gap). Two line feeds in a row give a line holding a single space. The
+line pitch is the largest measured line height + 1 (the font height + 1: 14 px for `dv7pts2`,
+24 for German `dv18pt`, 20 for English `dv18pt`). Every line is drawn left-aligned at x1, the
+first with its top at y1. The default colour is white.
+
+Uses: the side-panel descriptions and explanations (all `dv7pts2`), the "are you sure" questions
+(front-end.md 1.8, `dv18pt`) and the briefing text (front-end.md 3.6, wrapped like this, then put
+into a list box).
+
+### Edit fields (C, `DVEdit` `004211b0`, `004213b0`, key handler `00421550`, `00421740`)
+
+Aligned like a box, with two differences: an empty field is measured as the text "A", and the
+offsets computed when the field is **created** use x2 - x1 and y2 - y1 (one less than the box
+rule); every later change of the text (typing, deleting, setting it) recomputes them with
+x2 - x1 + 1 and y2 - y1 + 1. A centred field's text therefore moves by at most one pixel after the
+first key. The **caret** is a character appended to the drawn text while the field has the
+focus: `_` (0x5F) or a space, alternating on the wall clock (the space for about 200 ms, then `_`
+until 400 ms, then over); it is not part of the alignment, so the text does not move.
+
+### Fonts in use (C)
+
+| font | used for |
+|---|---|
+| `dv7pts2` | list boxes (load / save, missions, sessions, chat log, side-panel lists, town list), briefing text, edit fields, message-box text, version label, almost every side-panel text, in-game message lines (at (20, 12 + 20 n), no shadow, `00443ee0`) |
+| `dv10pt` | message-box buttons, side-panel page titles and headings, tooltips (white over a black copy at (+2, +2), `004143f0`), the town-name dialog |
+| `dv14pt` | most menu buttons, labels and values, briefing title |
+| `dv18pt` | screen titles, main-menu buttons, the "are you sure" questions, big percentages in the side panel |
+| `dv10pta` | only the money counter (side-panel.md 3.6) |
+
+### Our build
+
+`src/formats/text-layout.ts` holds these rules without the DOM (lookup, drawn advance, measured
+width and height, word wrap, box and point alignment, the per-font fields); the menu font
+(`frontend/assets.ts` `MenuFont`) and the panel font (`ui-assets.ts` `BitmapFont`) both use it,
+drawing and measuring separately. The five files the original never opens (`8x8`, `dv7pts`,
+`dv8pt`, `dv8pta`, `dv8ptc`; our client loads them but draws nothing with them) get the defaults
+(spacing 1, space = `E` width). Our own texts (i18n, Unicode) are turned into bytes before the lookup: cp1252
+characters keep their code (other characters have no glyph), and a few characters are drawn and
+measured as a look-alike when the font has no glyph for them (`×` x, `–` `—` `•` `·` -,
+`„` `“` `”` ", `’` `‘` ', `…` .); the game's own texts contain none of them, so this changes
+nothing the original shows.
 
 ## `.tdb` string tables
 

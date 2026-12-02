@@ -348,8 +348,10 @@ time m:ss", French "Trêve m:ss"): the remaining game time (600 ticks a minute a
 whole seconds rounded up, so it shows 0:01 in the last second and goes at the end tick.
 
 - Font `dv14pt.dvf` (the menus' button and label font, front-end.md 1.3; capitals only in the
-  German and English data), white, over a black copy 2 px lower (the tooltip's treatment, 4.3).
-- Centred horizontally in the world view, the text's top at y = 6.
+  German and English data), white, over a black copy 2 px right and 2 px lower (the tooltip's
+  treatment, 4.3).
+- Centred horizontally in the world view (by the measured width, os-dvf-tdb.md), the text's top
+  at y = 6.
 - Meanwhile the message list (overlay 1 above) starts below it, at y = 6 + font height + 10 (35
   with the German font) instead of 12, still one line every 20 px, so a long advisor line never
   runs into the countdown in a narrow world view. Without peace time the list is at 12 as in the
@@ -393,7 +395,7 @@ Constructor `004230c0`; per-frame update `00423740`; draw `00424930`.
 | zoom slider | track (54,165)-(162,196) | handle `RING` 21x21 | section 7 | - |
 | town list | (20,200)-(141,271) | none (text rows on the background box) | section 3.5 | - |
 | town list scrollbar | track (172,207)-(203,291) | handle `RING` | vertical; only scrolls the town list | - |
-| money counter | text rect (18,280)-(119,297) | - | section 3.6 | - |
+| money counter | text rect (18,280)-(118,296) | - | section 3.6 | - |
 | money chest | sprite rect (see section 2) | `SCHATZKISTE` 6-7 frames (0 closed .. last open) | opens once at 5 fps when the counter starts, holds open, closes once in reverse when it stops (3.6) | - |
 | function bar | y = 300, x = 12 + 28*i | 30x30 icons | section 3.4 | per button |
 | page area | (4,335)-(196,768) | dark background | pages, section 5 | - |
@@ -481,26 +483,40 @@ Widget classes `004145d0` (plain), `004150b0` (command button), `00415af0` (imag
 ### 3.2 Text widgets
 
 - Label (`00416be0`): text placed at (x, y) in page coords; its box is the text's measured
-  extent at creation. Horizontal align 0 = left, 1 = centre, 2 = right; vertical 3 = top,
-  4 = centre, 5 = bottom, relative to that box.
-- Text in rect (`00416ae0`): same, but with an explicit rect.
-- Wrapped text (`00425fc0`): word-wrapped to its rect width, white.
+  extent at creation, (x, y)-(x + w, y + h). Horizontal align 0 = left, 1 = centre, 2 = right;
+  vertical 3 = top, 4 = centre, 5 = bottom, relative to that box, which makes left and centre
+  start the text at x, **right at x + 1**, top and centre at y, bottom at y + 1 (C; the label never
+  ends at x; [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Labels at a point").
+- Text in rect (`00416ae0`): same, but with an explicit rect (x1,y1)-(x2,y2): box size
+  x2 - x1 + 1 by y2 - y1 + 1, centred offsets truncated toward zero, the text clipped to
+  x1..x2-1, y1..y2-1 ("Box alignment", "Clipping" there).
+- Wrapped text (`00425fc0`): word-wrapped to its rect width x2 - x1 + 1, left-aligned, lines
+  font height + 1 apart, white ("Word wrap" there).
+- Every panel text is drawn once in its colour, **without a shadow** (C: the label repaint
+  `00414b90` and the wrapped-text repaint `004262d0` draw the text a single time); only the
+  tooltip has a black copy (4.3). The in-game message lines over the world view have none either
+  (`00443ee0`).
+- *Our build* (`hud-pages.ts` `text`): `w` / `h` given = a rect label with x2 = x + w,
+  y2 = y + h; no `w` / `h` = a point label; both aligned and clipped as above. *(Until December
+  2026 our build drew a black copy 1 px right and down under every panel text and message line,
+  and centred with fractions rounded.)*
 
 ### 3.3 Fonts
 
 Loaded at startup (`00486cc0`). Advance per glyph = glyph width + letter spacing (or a fixed
 advance). Missing `a`..`z` fall back to `A`..`Z`; `ä ö ü` fall back to `Ä Ö Ü`; `'`
 and `` ` `` fall back to `´` (`00488ec0`, `00488f90`). Lookup, drawing and measuring rules in
-detail, and which copy of a duplicated code the English / French fonts show:
+detail (a measured text includes the last letter spacing; a space is measured one spacing wider
+than it is drawn), and which copy of a duplicated code the English / French fonts show:
 [os-dvf-tdb.md](../formats/os-dvf-tdb.md).
 
-| file | height | letter spacing | space width | use in the panel |
+| file | height (German / English) | letter spacing | space width | use in the panel |
 |---|---|---|---|---|
-| `dv7pts2.dvf` | 13 | 0 | 4 | almost all page text, town list, numbers, message list |
-| `dv10pt.dvf` | 13 (caps only) | 1 | width of `E` | page titles, tooltips, section headings |
-| `dv10pta.dvf` | 11 | 1, fixed advance 7 (8 px per char) | - | money counter |
-| `dv18pt.dvf` | 23 | 1 | width of `E` | big percentages (training, construction, production) |
-| `dv14pt.dvf` | 19 | 1 | width of `E` | message boxes only (not the panel) |
+| `dv7pts2.dvf` | 13 / 13 | 0 | 4 | almost all page text, town list, numbers, message list |
+| `dv10pt.dvf` | 13 (caps only) / 12 | 1 | width of `E` | page titles, tooltips, section headings |
+| `dv10pta.dvf` | 11 / 12 | 1, fixed advance 7 (8 px per char) | width of `E` drawn, 8 measured | money counter |
+| `dv18pt.dvf` | 23 / 19 | 1 | width of `E` | big percentages (training, construction, production) |
+| `dv14pt.dvf` | 19 / 17 | 1 | width of `E` | not in the panel (menu buttons, labels and values, front-end.md 1.3) |
 
 Text colour is white unless stated. Other colours used: pale yellow (255,255,150) for the
 needs page captions, red (255,0,0) for the research "Aktuell" heading and negative values,
@@ -552,8 +568,10 @@ player's race. *Our build* (`hud.ts`) tests the active flag too.
 
 Widget `00421b10` with rows built by `00422410`.
 
-- Rect (20,200)-(141,271); font `dv7pts2.dvf`; row height = int(13 * 1.2) = 15 px, so **4 rows**
-  are visible (rows at y = 200, 215, 230, 245).
+- Rect (20,200)-(140,270) (C, `004233d8..0042340a`); font `dv7pts2.dvf`; row height =
+  int(13 * 1.2) = 15 px, so **4 rows** are visible (rows at y = 200, 215, 230, 245). The list keeps
+  the default **left / top** alignment: a name is drawn at (20, row y), clipped to x 20..121 and
+  the row's first 14 lines (row box (20, y)-(122, y + 14), front-end.md 1.4).
 - One row per town of the player's race, text = town name. Names come from the town-name
   strings T142.. ("Joyshire", "Wood Creek", ...). The current town is the selected row.
 - Row text colour white; hover colour red (255,0,0) (C: the rows are text buttons, 3.1). Rows
@@ -593,7 +611,10 @@ Widget `00421b10` with rows built by `00422410`.
 ### 3.6 Money counter and chest
 
 - Text: player's money, format `%d`, font `dv10pta.dvf`, right-aligned and vertically centred in
-  (18,280)-(119,297), white. It sits on the red bar of the background, left of the chest.
+  (18,280)-(118,296) (C, `0042385b..004238b4`), white. It sits on the red bar of the background,
+  left of the chest. With the fixed advance every digit takes 8 px (spacing 1 + 7) and is drawn at
+  the left of its cell, and the measured width is 8 per digit, so an n-digit amount starts at
+  x = 119 - 8n; y = 280 + (17 - font height) / 2 truncated (German 283, English 282).
 
 Code: per-redraw update `00423740` (Gold: same logic, fields shifted); the layer player of
 `docs/rendering/objects.md` section 2 (`004394f0`, `004395a0`); treasury messages
@@ -689,13 +710,19 @@ scrolling there would run whenever the mouse passes over the border. Leaving the
 
 `004149f0` (attach), `004143f0` (draw).
 
-- Font `dv10pt.dvf`, white text with a black copy offset by 2 px down (drop shadow). No box or
-  background.
-- A tooltip is one line of items (text, optionally preceded by a small icon); width = sum of
-  item widths + 5, plus 15 between items; height = the tallest item.
+- Font `dv10pt.dvf`, white text over a black copy drawn 2 px right and 2 px down (C, `0041443b`,
+  `00414545`: the copy at (x + 2, y + 2), then the text at (x, y)). No box or background.
+- A tooltip is one line of items (text, optionally preceded by a small icon); width = sum of the
+  measured text widths (trailing letter spacing included) + 5 for the first item and + 15 for
+  every further one, plus icon widths + 5; height = the tallest measured text (the font height).
+  (When drawn, every item after the first starts only 15 px after the previous one, plus 5 after
+  an icon, not after the previous text, C `0041457a`: several items would overlap. Whether any
+  tooltip has more than one item was not checked; ours all have one.)
 - Position: its **bottom-right corner touches the bottom-right corner of the world view**, i.e.
   top-left = (W - 192 - width, H - height). It is therefore always left of the panel's bottom-left
-  corner, never next to the cursor.
+  corner, never next to the cursor. The text's last row is the screen's last row, so the bottom
+  two rows of the black copy fall off the screen. *(Our build drew the tooltip 6 px higher with
+  the copy only 2 px down until December 2026.)*
 - Only one tooltip is active at a time (the last widget entered). It appears on mouse enter with
   no delay and disappears on mouse leave. Every widget kind with a tooltip shows it, including
   disabled buttons and pictures (3.1).
@@ -1115,8 +1142,10 @@ brightness), hover first, still clickable. The material icons are pictures (no h
 #### Class 9: inhabitants (logical 6; `0041c080`, items `0041be90`)
 
 - Header `BEWOHNER`; title T39 "Stadtbewohner" (town) or T38 "Im Gebäude" (building).
-- Town mode: T40 "Bewohner:" at (8,40) with the count right-aligned at (65,40); T307 "Freie
-  Träger:" at (95,40) with the count at (155,40).
+- Town mode: T40 "Bewohner:" at (8,40) with the count at (65,40); T307 "Freie
+  Träger:" at (95,40) with the count at (155,40). Both counts are `%5d` point labels with align
+  "right" (C, `0041c080`), so they start at x 66 and 156 and the padding spaces (4 px each) line
+  the digits up (3.2).
 - Grid (10, y0, 3 columns, 50); items: unit-type portrait button with the count `%d` at
   (x+40, y+35). One item per unit type whose count is not 0 (`0041be70`), in the order of the
   race's unit list slots (record +0x124).
@@ -1169,8 +1198,9 @@ brightness), hover first, still clickable. The material icons are pictures (no h
 
 #### Class 18: buildings list (logical 14; `0041c390`, items `0041c260`)
 
-- Header `GEBAEUDEINFO`, title T41 "Gebäude". T42 "Gebäude:" at (8,40), count right-aligned at
-  (55,40); T43 "Baustellen:" at (100,40), count at (155,40).
+- Header `GEBAEUDEINFO`, title T41 "Gebäude". T42 "Gebäude:" at (8,40), count at (55,40);
+  T43 "Baustellen:" at (100,40), count at (155,40). Both counts are `%5d` point labels with align
+  "right" (C, `0041c390`): they start at x 56 and 156 (3.2).
 - Grid (10, 55, 3 columns, 50): one item per building type present in the town: portrait button
   (tooltip = type name) and count `%d` at (x+45, y+35). Left click: centre camera on the next
   building of that type and select it; right click: centre without selecting.
@@ -1179,8 +1209,12 @@ brightness), hover first, still clickable. The material icons are pictures (no h
 
 #### Class 3: finances (logical 1; `00419a90`, ctor `00419440`)
 
-Header `STADTSTATISTIK`, T10 "Finanzen". Rows in `dv7pts2`, captions at x = 5, values
-right-aligned ending at x = 150 (format `%5d`):
+Header `STADTSTATISTIK`, T10 "Finanzen". Rows in `dv7pts2`, captions at x = 5, values `%5d` at
+x = 150 and the bracketed amounts at x = 110, all point labels with align "right" (C,
+`00419d8b` and the like; 3.2): they **start** at x 151 and 111, and the format's padding (4 px
+per space in `dv7pts2`) lines the digits up roughly; nothing ends at x 150. *(Until December
+2026 our build drew the values right-aligned ending at x 150 and the bracketed amounts ending at
+x 110.)*
 
 | y | caption | value |
 |---|---|---|
@@ -1852,7 +1886,7 @@ player's own small drawing.
   case (3.5, inferred from the command order).
 - Which explanation strings belong to which threshold on the needs page (approximate above).
 - Right-click direction in the inhabitants and buildings lists (next vs previous object).
-- Finance page (5.4 class 3): the bracketed amount of a row that is not being spent, drawn at
-  x 110, overlaps the end of the caption "- Forschungsgelder:" in our rendering (right-aligned
-  ending at x 110). Whether the original's text alignment value 2 means "ends at x" (then the
-  original overlaps too) or something else was not settled.
+- *(Settled December 2026.)* Finance page (5.4 class 3): the bracketed amount of a row that is
+  not being spent overlapped the caption "- Forschungsgelder:" in our rendering, which ended it
+  at x 110. Alignment value 2 of a point label means "start at x + 1" (3.2), so the original
+  draws `(%5d)` from x 111 on, clear of the caption.

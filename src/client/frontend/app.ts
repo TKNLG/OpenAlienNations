@@ -14,7 +14,7 @@ import { saves, requestPersistence, type SaveGame, type SaveInfo } from '../save
 import { describeGoal } from '../briefing.ts';
 import type { MenuAssets } from './assets.ts';
 import { FrontEnd, type Screen } from './layer.ts';
-import { C, Figure, Image, Label, ListBox, R, ScrollRing, Slider, TextButton, TextEdit, type Align, type Rect, type Widget } from './widgets.ts';
+import { C, Figure, Image, Label, ListBox, R, ScrollRing, Slider, TextButton, TextEdit, WrappedText, type Align, type Rect, type Widget } from './widgets.ts';
 import { loadSettings, saveSettings, getUiScale, setUiScale, UI_SCALES, getProgress, recordWin, type Settings } from './settings.ts';
 import { applyFreePlay, randomSeed, spDefaults, worldChoice, FREEPLAY_CAMPAIGN, PEACE_MINUTES, type FreePlayParams } from './freeplay.ts';
 import { mapTypeOf, MAP_TYPE_COUNT } from '../../world/map-types.ts';
@@ -274,8 +274,10 @@ export class FrontEndApp {
     const text = `${m.briefing.trimEnd()}\n\n${t('Missionsziele:')}\n${goals.join('\n')}`;
     // add-on records use their own briefing art and layout (addon.md 11.3)
     const ao = !!m.addon;
-    const list = new ListBox(ao ? R(220, 270, 570, 450) : R(220, 260, 597, 450), { onPick: null, align: 'L', spacing: 1.0 }).layout(this.a);
-    list.setLines(this.a.font('dv7pts2').wrap(text, (ao ? 570 : 597) - 18 - 220 + 1).map((t, i) => ({ text: t, value: i })));
+    // wrapped to the text box's width, then a list box of the box with x2 + 17 (3.6, addon.md 11.3)
+    const box = ao ? R(220, 270, 570, 450) : R(220, 260, 580, 450);
+    const list = new ListBox(R(box.x1, box.y1, box.x2 + 17, box.y2), { onPick: null, align: 'L', spacing: 1.0 }).layout(this.a);
+    list.setLines(this.a.font('dv7pts2').wrap(text, box.x2 - box.x1 + 1).map((t, i) => ({ text: t, value: i })));
     const ring = ao ? new ScrollRing(R(661, 231, 722, 454), list, 'SCHIEBERINGAO') : new ScrollRing(R(672, 258, 702, 454), list);
     const portraits: Widget[] = [];
     if (m.races[0]?.present) portraits.push(ao ? new Image('AMABRIEFAO', 335, 82, this.fe) : new Image('AMABRIEF', 344, 20, this.fe));
@@ -314,7 +316,7 @@ export class FrontEndApp {
     const keys = ['size', 'resources', 'development', 'stock'] as const;
     const again = () => this.worldParams(mode, p, mpBack);
     /** one row: label (its rect's right edge), value text, click */
-    type Row = { label: string; right: number; value: string; click: () => void };
+    type Row = { label: string; right: number; value: string; click: () => void; ours?: boolean };
     const list: Row[] = [];
     // size Klein is not offered for island free play (addon.md 11.4); a map type with the add-on
     // rules ("Seefahrt: Ja") uses the base populator, which works on Klein maps (enhanced-edition.md R2)
@@ -334,19 +336,19 @@ export class FrontEndApp {
       // "Friedenszeit" (our addition, Enhanced Edition only, enhanced-edition.md R1): Aus, 5, 15,
       // 30, 60 minutes, one click to the next
       const k = Math.max(0, PEACE_MINUTES.indexOf(p.peace ?? 0));
-      list.push({ label: t('Friedenszeit:'), right: 470, value: peaceText(PEACE_MINUTES[k]), click: () => { p.peace = PEACE_MINUTES[(k + 1) % PEACE_MINUTES.length]; again(); } });
+      list.push({ label: t('Friedenszeit:'), right: 470, value: peaceText(PEACE_MINUTES[k]), click: () => { p.peace = PEACE_MINUTES[(k + 1) % PEACE_MINUTES.length]; again(); }, ours: true });
       // "Schwierigkeit" (our addition, Enhanced Edition only, enhanced-edition.md 2.12): the computer
       // players' level, Leicht, Mittel (the game's own word, the default), Schwer, one click to the next
       const d = difficultyOf(p.difficulty);
-      list.push({ label: t('Schwierigkeit:'), right: 470, value: this.difficultyName(d), click: () => { p.difficulty = (d + 1) % 3; again(); } });
+      list.push({ label: t('Schwierigkeit:'), right: 470, value: this.difficultyName(d), click: () => { p.difficulty = (d + 1) % 3; again(); }, ours: true });
       // "Kartentyp" (our addition, Enhanced Edition only, enhanced-edition.md R2): Klassisch, Seen,
       // Binnenmeer, Küsten; not offered with "Addon: Ja", the island free play (worldChoice)
       if (!(this.addon && p.addon)) {
         const mt = mapTypeOf(p.mapType);
-        list.push({ label: t('Kartentyp:'), right: 470, value: mapTypeName(mt), click: () => { p.mapType = (mt + 1) % MAP_TYPE_COUNT; again(); } });
+        list.push({ label: t('Kartentyp:'), right: 470, value: mapTypeName(mt), click: () => { p.mapType = (mt + 1) % MAP_TYPE_COUNT; again(); }, ours: true });
         // "Seefahrt" (our addition, Gold data only): that landscape with the add-on rules
         // (harbours, ships) or without them; the game's own Ja / Nein as in the Addon row
-        if (this.addon && mt) list.push({ label: t('Seefahrt:'), right: 470, value: this.s(p.seafaring ? 204 : 205), click: () => { p.seafaring = !p.seafaring; again(); } });
+        if (this.addon && mt) list.push({ label: t('Seefahrt:'), right: 470, value: this.s(p.seafaring ? 204 : 205), click: () => { p.seafaring = !p.seafaring; again(); }, ours: true });
       }
     }
     // the original's rows: Addon at 290, the four at 320 + 30 i (Classic). When our rows make them
@@ -362,7 +364,9 @@ export class FrontEndApp {
     list.forEach((r, i) => {
       const y = top + i * step;
       rows.push(this.label(R(230, y, r.right, y + step), r.label));
-      rows.push(this.value(R(490, y, 570, y + step), r.value, r.click));
+      // our rows' values ("Binnenmeer", French "Mer intérieure") need more room than the
+      // original's value box, which clips (os-dvf-tdb.md "Clipping")
+      rows.push(this.value(R(r.ours ? 400 : 490, y, 570, y + step), r.value, r.click));
     });
     const back = mode === 'sp' ? () => this.singlePlayer() : () => mpBack?.();
     const buttons = mode === 'sp'
@@ -514,7 +518,7 @@ export class FrontEndApp {
       bg: null,
       widgets: [
         new Image('MESSAGEBOX', 200, 190, this.fe),
-        new Label(R(220, 200, 580, 350), this.s(180), 'dv10pt', C.brown, 'C', true),
+        new Label(R(200, 190, 600, 350), this.s(180), 'dv10pt', C.brown, 'C', true),
         edit,
         new TextButton(R(200, 360, 600, 390), this.s(181), confirm, 'dv10pt'),
       ],
@@ -549,7 +553,7 @@ export class FrontEndApp {
   /** 1.8 "are you sure" screen */
   sure(question: string, yes: () => void, no: () => void): void {
     this.show([
-      new Label(R(250, 270, 575, 399), question, 'dv18pt', C.brown, 'C', true),
+      new WrappedText(R(250, 270, 575, 399), question, 'dv18pt', C.brown),
       this.button(R(260, 420, 370, 470), this.s(204), yes),
       this.button(R(410, 420, 550, 470), this.s(205), no),
     ], no);
@@ -621,17 +625,17 @@ export class FrontEndApp {
     this.show([
       this.title(this.s(88)),
       this.label(R(230, 320, 539, 350), t('Vollbild:')),
-      this.value(R(540, 320, 585, 350), onOff(!!document.fullscreenElement), () => {
+      this.value(R(470, 320, 585, 350), onOff(!!document.fullscreenElement), () => {
         const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
         p.catch(() => {}).finally(() => setTimeout(again, 100));
       }),
       this.label(R(230, 350, 539, 380), this.s(90)),
       this.value(R(540, 350, 585, 380), onOff(st.alphaShadows), () => { st.alphaShadows = !st.alphaShadows; this.changed(); again(); }),
       this.label(R(230, 380, 439, 410), t('Bedienleiste:')),
-      this.value(R(475, 380, 585, 410), scaleText, () => { setUiScale(UI_SCALES[(UI_SCALES.indexOf(scale) + 1) % UI_SCALES.length]); again(); }),
+      this.value(R(470, 380, 585, 410), scaleText, () => { setUiScale(UI_SCALES[(UI_SCALES.indexOf(scale) + 1) % UI_SCALES.length]); again(); }),
       // HD art (our addition): all / partly / off, one click to the next (side-panel.md "HD art")
       this.label(R(230, 410, 439, 440), t('HD-Grafik:')),
-      this.value(R(475, 410, 585, 440), st.hd === 'all' ? t('Alle') : st.hd === 'partly' ? t('Teilweise') : this.s(81), () => {
+      this.value(R(470, 410, 585, 440), st.hd === 'all' ? t('Alle') : st.hd === 'partly' ? t('Teilweise') : this.s(81), () => {
         st.hd = st.hd === 'all' ? 'partly' : st.hd === 'partly' ? 'off' : 'all';
         setHdMode(st.hd); this.changed(); again();
       }),
@@ -693,8 +697,9 @@ export class FrontEndApp {
     ];
     rows.forEach(([text, key], i) => {
       const y = 330 + i * 28;
-      w.push(this.label(R(230, y, 539, y + 27), text));
-      w.push(this.value(R(540, y, 585, y + 27), onOff(st[key]), () => { st[key] = !st[key]; this.changed(); again(); }));
+      // wide enough for every language's texts, which are clipped to their boxes (os-dvf-tdb.md)
+      w.push(this.label(R(200, y, 499, y + 27), text));
+      w.push(this.value(R(470, y, 600, y + 27), onOff(st[key]), () => { st[key] = !st[key]; this.changed(); again(); }));
     });
     w.push(this.back(R(340, 480, 460, 500), back));
     this.show(w, back);
@@ -732,11 +737,11 @@ export class FrontEndApp {
     list.setLines(infos.map((i, k) => ({ text: this.saveLine(i), value: k })));
     // browser storage is not permanent: export / import .ansave files (our addition)
     this.show([
-      this.title(exportMode ? t('Spielstand exportieren') : this.s(67)),
+      this.title(exportMode ? t('Spielstand exportieren') : this.s(67), exportMode ? R(200, 270, 600, 299) : undefined),
       list,
       this.back(R(340, 470, 460, 490), exportMode ? () => void this.loadList(from) : back),
-      this.button(R(230, 505, 390, 525), t('Importieren'), () => this.importSave(from)),
-      this.button(R(410, 505, 570, 525), exportMode ? this.s(67) : t('Exportieren'), () => void this.loadList(from, !exportMode)),
+      this.button(R(190, 505, 395, 525), t('Importieren'), () => this.importSave(from)),
+      this.button(R(405, 505, 610, 525), exportMode ? this.s(67) : t('Exportieren'), () => void this.loadList(from, !exportMode)),
     ], back);
   }
 

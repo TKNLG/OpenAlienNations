@@ -137,7 +137,7 @@ export class FrontEnd implements Ui {
     }
     this.root.style.display = 'block';
     this.root.style.cursor = '';   // message boxes: the arrow (cursors.md 5.1)
-    this.box = { bg: null, widgets: [new Image('MESSAGEBOX', 200, 190, this), new Label(R(220, 200, 580, 350), text, 'dv7pts2', C.brown, 'C', true), ...buttons] };
+    this.box = { bg: null, widgets: [new Image('MESSAGEBOX', 200, 190, this), new Label(R(200, 190, 600, 350), text, 'dv7pts2', C.brown, 'C', true), ...buttons] };
     this.input.blur();
     this.hover = null; this.active = null;
     this.layout();

@@ -196,7 +196,7 @@ export class Multiplayer {
     const back = () => { this.password = edit.value; this.newSession(); };
     app.show([
       app.title(t('Passwort (optional)')),
-      app.label(R(220, 305, 580, 335), t('Leer lassen für ein offenes Spiel'), 'C'),
+      app.label(R(195, 305, 605, 335), t('Leer lassen für ein offenes Spiel'), 'C'),
       edit,
       app.back(R(260, 420, 370, 470), back),
       app.button(R(410, 420, 550, 470), this.s(92), go),

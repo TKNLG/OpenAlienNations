@@ -11,6 +11,7 @@ import type { Town } from '../engine/economy.ts';
 import type { GameData } from './data.ts';
 import type { ObjectDesc } from '../formats/od.ts';
 import { format } from '../formats/tdb.ts';
+import { placeInBox } from '../formats/text-layout.ts';
 import { drawPage, pageFor, infoBuilding, MissingOperatorLine, MENTOR_NO_OPERATOR, PanelPages, defaultTypePage, pageObj, type PageCtx } from './hud-pages.ts';
 import type { ResearchDialog } from './research-panel.ts';
 import { marketPagesAllowed } from './hud-pages-trade.ts';
@@ -437,7 +438,9 @@ export class Hud {
       const y = 200 + i * 15, id = `town:${t.id}`;
       const name = this.townName(t);
       const color = t.id === host.currentTown ? '#ffff00' : this.hover === id ? '#ff0000' : '#ffffff';
-      f.draw(this.ctx, name, 20, y + 1, color);
+      // the row box (20, y)-(122, y + 14), left / top: the name at the row's top, clipped to
+      // x 20..121 and the row's first 14 lines (3.5)
+      f.draw(this.ctx, name, 20, y, color, { x: 20, y, w: 102, h: 14 });
       this.addButton({ x: 20, y, w: 121, h: 15, id, tip: name,
         onClick: () => { host.currentTown = t.id; },
         onRight: () => { host.currentTown = t.id; host.centerOn(t.x, t.y); } });
@@ -494,8 +497,10 @@ export class Hud {
   /** 3.6: counter text and the money chest */
   private drawMoney(_w: World, _host: HudHost): void {
     const shown = Math.max(0, this.shownMoney);
+    // right / middle in (18,280)-(118,296): 8 px per digit, so x = 119 - 8n (3.6)
     const f = this.font('dv10pta'), txt = String(shown);
-    f.draw(this.ctx, txt, 119 - f.measure(txt), 280 + (17 - f.height) / 2, '#ffffff');
+    const p = placeInBox(f.size(txt), 18, 280, 118, 296, 2, 4);
+    f.draw(this.ctx, txt, p.x, p.y, '#ffffff', p.clip);
     const frames = Math.max(1, this.ui!.frameCount('SCHATZKISTE'));
     const k = this.chestStart < 0 ? frames - 1 : Math.min(frames - 1, Math.floor((performance.now() - this.chestStart) / 200));
     this.chestFrame = this.chestStart < 0 ? 0 : this.chestState === 'count' ? k : frames - 1 - k;

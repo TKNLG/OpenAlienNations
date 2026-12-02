@@ -2,6 +2,7 @@
 // Rectangles are inclusive: width = x2 - x1 + 1 (1.1).
 
 import type { MenuAssets, MenuFontName } from './assets.ts';
+import { placeInBox, placeInEdit, type HAlign, type VAlign } from '../../formats/text-layout.ts';
 
 export interface Rect { x1: number; y1: number; x2: number; y2: number; }
 export const R = (x1: number, y1: number, x2: number, y2: number): Rect => ({ x1, y1, x2, y2 });
@@ -26,13 +27,19 @@ export interface Ui {
   redraw(): void;
 }
 
-/** text in a rectangle, vertically centred (1.2); `valign` 'B' puts it on the bottom edge */
-export function drawText(ui: Ui, font: MenuFontName, text: string, r: Rect, align: Align, color: string, valign: 'M' | 'B' = 'M'): void {
+export type VAlignCode = 'T' | 'M' | 'B';
+const H_CODE: Record<Align, HAlign> = { L: 0, C: 1, R: 2 };
+const V_CODE: Record<VAlignCode, VAlign> = { T: 3, M: 4, B: 5 };
+
+/**
+ * Text in a rectangle by the box rule (1.2; os-dvf-tdb.md "Box alignment", "Clipping"): offsets
+ * from the box size x2 - x1 + 1 and the measured text, centred offsets truncated toward zero,
+ * clipped to x1..x2-1, y1..y2-1. Vertically centred unless `valign` says top / bottom.
+ */
+export function drawText(ui: Ui, font: MenuFontName, text: string, r: Rect, align: Align, color: string, valign: VAlignCode = 'M'): void {
   const f = ui.a.font(font);
-  const w = f.measure(text), rw = r.x2 - r.x1 + 1, rh = r.y2 - r.y1 + 1;
-  const x = align === 'L' ? r.x1 : align === 'R' ? r.x2 + 1 - w : r.x1 + Math.floor((rw - w) / 2);
-  const y = valign === 'B' ? r.y2 + 1 - f.height : r.y1 + Math.floor((rh - f.height) / 2);
-  f.draw(ui.ctx, text, x, y, color);
+  const p = placeInBox(f.size(text), r.x1, r.y1, r.x2, r.y2, H_CODE[align], V_CODE[valign]);
+  f.draw(ui.ctx, text, p.x, p.y, color, p.clip);
 }
 
 export abstract class Widget {
@@ -56,20 +63,48 @@ export abstract class Widget {
   get animated(): boolean { return false; }
 }
 
-/** label: text only, not clickable; `wrap` word-wraps a block centred in the rectangle */
+/** the margin left free on each side by a wrapped fallback label (the message box's frame, 1.7) */
+const WRAP_MARGIN = 30;
+
+/**
+ * label: text only, not clickable, one line by the box rule (1.2). `wrap` (our addition, for the
+ * message boxes, 1.7): a text wider than the visible box (x2 - x1) is word-wrapped to that width
+ * minus 30 px on each side (inside the box's frame) and each line aligned in the box, the block
+ * centred vertically; a text that fits stays the original's single line
+ */
 export class Label extends Widget {
-  text: string; font: MenuFontName; color: string; align: Align; wrap: boolean; valign: 'M' | 'B';
-  constructor(rect: Rect, text: string, font: MenuFontName, color: string, align: Align = 'C', wrap = false, valign: 'M' | 'B' = 'M') {
+  text: string; font: MenuFontName; color: string; align: Align; wrap: boolean; valign: VAlignCode;
+  constructor(rect: Rect, text: string, font: MenuFontName, color: string, align: Align = 'C', wrap = false, valign: VAlignCode = 'M') {
     super(rect);
     this.text = text; this.font = font; this.color = color; this.align = align; this.wrap = wrap; this.valign = valign;
   }
   override draw(ui: Ui): void {
-    if (!this.wrap) { drawText(ui, this.font, this.text, this.rect, this.align, this.color, this.valign); return; }
     const f = ui.a.font(this.font), r = this.rect;
-    const lines = f.wrap(this.text, r.x2 - r.x1 + 1);
-    const total = lines.length * f.height;
-    let y = r.y1 + Math.floor((r.y2 - r.y1 + 1 - total) / 2);
-    for (const l of lines) { drawText(ui, this.font, l, R(r.x1, y, r.x2, y + f.height - 1), this.align, this.color); y += f.height; }
+    // a line feed always takes the wrapped path (the game's message texts have none)
+    if (!this.wrap || (!this.text.includes('\n') && f.measure(this.text) <= r.x2 - r.x1)) { drawText(ui, this.font, this.text, r, this.align, this.color, this.valign); return; }
+    const lines = f.wrap(this.text, r.x2 - r.x1 - 2 * WRAP_MARGIN);
+    const pitch = f.height + 1;
+    let y = r.y1 + Math.trunc((r.y2 - r.y1 + 1 - lines.length * pitch) / 2);
+    for (const l of lines) { drawText(ui, this.font, l.trimEnd(), R(r.x1, y, r.x2, y + pitch - 1), this.align, this.color, 'T'); y += pitch; }
+  }
+}
+
+/**
+ * wrapped text (the original's DVText; os-dvf-tdb.md "Word wrap"): wrapped to the rectangle's
+ * width x2 - x1 + 1, every line left-aligned at x1, the first line's top at y1, line pitch = font
+ * height + 1, clipped to the inclusive rectangle. Used for the "are you sure" questions (1.8)
+ */
+export class WrappedText extends Widget {
+  text: string; font: MenuFontName; color: string;
+  constructor(rect: Rect, text: string, font: MenuFontName, color: string) {
+    super(rect);
+    this.text = text; this.font = font; this.color = color;
+  }
+  override draw(ui: Ui): void {
+    const f = ui.a.font(this.font), r = this.rect;
+    const clip = { x: r.x1, y: r.y1, w: r.x2 - r.x1 + 1, h: r.y2 - r.y1 + 1 };
+    let y = r.y1;
+    for (const l of f.wrap(this.text, r.x2 - r.x1 + 1)) { f.draw(ui.ctx, l, r.x1, y, this.color, clip); y += f.height + 1; }
   }
 }
 
@@ -202,7 +237,9 @@ export class ListBox extends Widget {
       if (!l) break;
       const y = this.rect.y1 + k * this.lineH;
       const color = i === this.selected ? C.yellow : l.marked ? C.darkRed : hp === i ? this.hoverColor : this.color;
-      drawText(ui, this.font, l.text, R(this.rect.x1, y, this.textRight, y + this.lineH - 1), this.align, color);
+      // the row box (x1, y)-(x2 - 18, y + line height - 1); centred lists are also centred
+      // vertically, the others (briefing, chat) top-aligned (1.4)
+      drawText(ui, this.font, l.text, R(this.rect.x1, y, this.textRight, y + this.lineH - 1), this.align, color, this.align === 'C' ? 'M' : 'T');
     }
     const up = ui.a.img('SIDE_PFEILOBEN'), down = ui.a.img('SIDE_PFEILUNTEN');
     if (this.top > 0 && up) ui.ctx.drawImage(hp === 'up' ? ui.a.tintedImg('SIDE_PFEILOBEN', 0, HOVER_TINT, 0.35)! : up, this.upRect().x1, this.upRect().y1);
@@ -282,37 +319,40 @@ export class ScrollRing extends Widget {
 
 /** text edit on an INPUT1 plate (1.5). Typing goes through a hidden <input> owned by the layer */
 export class TextEdit extends Widget {
-  plate: Image; value: string; maxLen: number; color: string; clearOnClick: boolean;
+  plate: Image; maxLen: number; color: string; clearOnClick: boolean;
   onEnter: () => void;
   focused = false;
   /** password field (our addition: lobby passwords): one '+' per character (dv7pts2 has no '*') */
   mask = false;
+  private text: string;
+  /** the text was changed after the field was created: offsets from the full field size (1.5) */
+  private changed = false;
   constructor(plateX: number, plateY: number, ui: { a: MenuAssets }, value: string, maxLen: number, color: string, onEnter: () => void, clearOnClick = false) {
     super(R(plateX + 33, plateY + 21, plateX + 299, plateY + 40));
     this.plate = new Image('INPUT1', plateX, plateY, ui);
-    this.value = value; this.maxLen = maxLen; this.color = color; this.onEnter = onEnter; this.clearOnClick = clearOnClick;
+    this.text = value; this.maxLen = maxLen; this.color = color; this.onEnter = onEnter; this.clearOnClick = clearOnClick;
   }
+  get value(): string { return this.text; }
+  set value(v: string) { this.text = v; this.changed = true; }
   override get interactive(): boolean { return true; }
   override get animated(): boolean { return this.focused; }
-  private blink = true;
+  /** the caret phase: '_' for the second ~200 ms of every 400 ms, else a space (1.5) */
+  private underscore = false;
   override tick(_ui: Ui, now: number): boolean {
-    const b = Math.floor(now / 530) % 2 === 0;
-    if (b === this.blink) return false;
-    this.blink = b;
+    const u = now % 400 >= 201;
+    if (u === this.underscore) return false;
+    this.underscore = u;
     return true;
   }
   override draw(ui: Ui): void {
     this.plate.draw(ui);
     const f = ui.a.font('dv7pts2'), r = this.rect;
-    const shown = this.mask ? '+'.repeat(this.value.length) : this.value;
-    drawText(ui, 'dv7pts2', shown, r, 'C', this.color);
-    if (this.focused && this.blink) {
-      // caret: a simple bar after the text (look unknown, 1.5)
-      const w = f.measure(shown);
-      const x = r.x1 + Math.floor((r.x2 - r.x1 + 1 - w) / 2) + w + 1;
-      const y = r.y1 + Math.floor((r.y2 - r.y1 + 1 - f.height) / 2);
-      ui.ctx.fillStyle = this.color;
-      ui.ctx.fillRect(x, y, 1, f.height);
-    }
+    const shown = this.mask ? '+'.repeat(this.text.length) : this.text;
+    // centred both ways, an empty field measured as "A"; a new field's offsets use the size minus
+    // one, a changed one the full size (os-dvf-tdb.md "Edit fields")
+    const p = placeInEdit(f.size(shown || 'A'), r.x1, r.y1, r.x2, r.y2, !this.changed);
+    // the caret is a character appended to the drawn text, not part of the alignment
+    const caret = this.focused ? (this.underscore ? '_' : ' ') : '';
+    f.draw(ui.ctx, shown + caret, p.x, p.y, this.color, p.clip);
   }
 }

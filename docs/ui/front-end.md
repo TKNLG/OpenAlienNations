@@ -46,8 +46,11 @@ Strings are quoted as `#id "text"` with the id from `DV.tdb` (format in
 | **slider** | `SCHIEBERING-SOUND0` ring on a track | see 1.6 |
 
 Text alignment codes used in the tables: horizontal **L**eft / **C**entre / **R**ight, vertical always
-centred in the rectangle (C: the game supports top/middle/bottom; the front end only uses middle).
-Centring uses the measured string width and the font height.
+centred in the rectangle (C: the game supports top/middle/bottom; the front end only uses middle,
+except the list rows of 1.4). The offsets use the box size x2 - x1 + 1 / y2 - y1 + 1 and the
+measured text (trailing letter spacing included), a centred offset is truncated toward zero, and
+the text is clipped to x1..x2-1, y1..y2-1 (the box's last column and row are not drawn): the
+exact rules are in [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Text layout in the widgets".
 
 ### 1.3 Fonts and colours
 
@@ -62,8 +65,10 @@ The three large fonts have upper-case glyphs only (German edition; the English /
 222 glyphs with lower case). Glyph fallback when a character is missing (C):
 `'` and `` ` `` use `´`; `ä ö ü` use `Ä Ö Ü`; `a`..`z` use `A`..`Z` (no other character has a
 fallback; [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Glyph lookup"). So "Zurück"
-renders as "ZURÜCK" in `dv14pt`. Space width = width of the `E` glyph unless the font overrides it
-(C; `dv7pts2` uses a fixed space of 4 px, I for the other fonts).
+renders as "ZURÜCK" in `dv14pt`. Letter spacing 1 px in `dv14pt`, `dv18pt`, `dv10pt`, **0** in
+`dv7pts2`; a space is as wide as the font's `E` glyph, in `dv7pts2` 4 px (C, `00486cc0`; drawing
+and measuring differ slightly, [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Per-font spacing
+fields").
 
 Colours are given by the game as Windows `COLORREF` values (byte 0 = red). This is confirmed by the
 list-box "selected line" colour `0x00FFFF`, which is the yellow the manual describes for the selected
@@ -83,8 +88,14 @@ town (C + manual). In RGB:
 
 - Line height = font height x 1.2, truncated (`dv7pts2`: 15 px, `dv14pt`: 22 px). Visible lines =
   box height / line height. The briefing text and the chat log use spacing 1.0 (13 px).
-- Each line is a text button covering the box width minus 18 px on the right (room for arrows).
-  Lines use the list's normal / hover colours; the selected line is yellow, marked lines dark red.
+- Each line is a text button covering the box width minus 18 px on the right (room for arrows):
+  line *n* of the shown ones is the box (x1, y1 + n x line height)-(x2 - 18, y1 + (n + 1) x line
+  height - 1), aligned and clipped by the box rule (1.2). A list is **left / top** aligned unless
+  its screen sets otherwise (C, `00421c3c`); the mission list (3.5, `00427762`), the load / save /
+  delete lists (3.10, `004292d6`), the connection list (3.13.2, `0042be42`) and the session list
+  (3.13.3, `0042c56b`) are set to **centre / middle**; the briefing text and the chat log stay
+  left / top (with their 13-px lines the vertical code makes no difference). Lines use the list's
+  normal / hover colours; the selected line is yellow, marked lines dark red.
 - When there are more lines than fit, scroll arrows appear at the right edge: `SIDE_PFEILOBEN`
   (18 x 12) at the top while the list is scrolled down, `SIDE_PFEILUNTEN` (18 x 12) at the bottom
   while more lines follow. Each click scrolls one line. The mouse wheel also scrolls (I).
@@ -95,10 +106,15 @@ town (C + manual). In RGB:
 
 An `INPUT1` plate (337 x 65) is placed as an image; the edit field sits inside it at plate-relative
 `(33,21)-(299,40)`, i.e. absolute `(x+33, y+21)-(x+299, y+40)` for a plate at (x, y). Text is
-`dv7pts2`, centred. The field has a maximum length (given per screen). Enter calls the screen's
-"confirm" action; some fields clear themselves when clicked. The caret look is not known (I: a
-simple bar; the unused `CURSOR` sprite in `mainmenu.gd`, 3 x 10, 2 frames, may have been meant for
-it; it is not a mouse cursor, see [cursors.md](cursors.md)).
+`dv7pts2`, centred and vertically centred (C, `004211b0`): an empty field is measured as "A"; the
+offsets of a newly created field use the field size minus one (x2 - x1, y2 - y1), every change
+of the text recomputes them with the full size, so the text can move by one pixel after the first
+key ([os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Edit fields"). The field has a maximum length
+(given per screen). Enter calls the screen's "confirm" action; some fields clear themselves when
+clicked. **Caret** (C, `00421740`): while the field has the focus an underscore `_` is appended to
+the drawn text, blinking on the wall clock (a space for about 200 ms, `_` for about 200 ms); the
+text is aligned without it, so it does not move. (The unused `CURSOR` sprite in `mainmenu.gd`,
+3 x 10, 2 frames, is not the caret and not a mouse cursor, see [cursors.md](cursors.md).)
 
 ### 1.6 Sliders (C)
 
@@ -123,11 +139,22 @@ closes). The box image is `MESSAGEBOX` (400 x 249) at **(200,190)**. Children ar
 
 `MESSAGEBOX2` (400 x 420) is never referenced by the executable.
 
+The message text is **one line**, not wrapped (C, `00426890` / `00426b10`: a plain label, centre /
+middle): centred in (200,190)-(600,350) by the box rule (1.2) and clipped to x 200..599,
+y 190..349, so a text wider than 400 px would be cut at both ends. Every message the game shows
+fits. *Our build* shows the game's messages the same way; our own longer texts (errors, import
+messages) that do not fit on one line are word-wrapped to 340 px, inside the box's frame (the rule
+of [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Word wrap"), each line centred, the block centred
+vertically (our addition).
+
 ### 1.8 "Are you sure" screens (C)
 
 The end-game and restart questions are full screens, not overlays: background `MAINMENU`, the
 question as a word-wrapped text block at (250,270)-(575,399) in `dv18pt` brown, and two buttons in
 `dv14pt` brown / red: `#204 "Ja"` at (260,420)-(370,470) and `#205 "Nein"` at (410,420)-(550,470).
+The question is a wrapped text (C, `00427094`, `0042714d`; [os-dvf-tdb.md](../formats/os-dvf-tdb.md)
+"Word wrap"): wrapped to 326 px, every line **left-aligned** at x 250, the first line's top at
+y 270, line pitch = font height + 1 (24 px German, 20 px English / French); not centred.
 
 ## 2. Screen flow
 
@@ -264,7 +291,7 @@ in [addon.md](../formats/addon.md) 11.3.
 | element | rect / position | font / colour | notes |
 |---|---|---|---|
 | mission title (record +0x04) | (230,220)-(565,240) | `dv14pt` blue, C | |
-| briefing text (record +0x44) | text area (220,260)-(580,450), scroll arrows just right of it (to x 597) | `dv7pts2` brown, left aligned, word-wrapped, 13 px lines (14 visible) | read-only scrolling text |
+| briefing text (record +0x44) | text area (220,260)-(580,450), scroll arrows just right of it (to x 597) | `dv7pts2` brown, left aligned, word-wrapped, 13 px lines (14 visible) | read-only scrolling text: wrapped to the text area's width, 361 px (C, `004263e0`; the rule of [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Word wrap"), then shown as a list box (1.4) at (220,260)-(597,450) (the text area with x2 + 17), line spacing 1.0, left / top, rows (220, y)-(579, y + 12) |
 | scroll ring | ring `SCHIEBERING-SOUND0` on a vertical track (672,258)-(702,454) | | drags the text; top = first line, bottom = last page |
 | `AMABRIEF` (117 x 140) | (344,20) | | only if Amazons present (record +0xB1C != 0) |
 | `PIMBRIEF` (137 x 122) | (138,70) | | only if Pimmons present (+0xC70) |
@@ -303,7 +330,9 @@ Value texts: size `#294 "Klein"` / `#295 "Mittel"` / `#296 "Groß"`; resources `
 
 **Enhanced Edition rows (our addition, not in the original).** In the Enhanced Edition (3.14) both
 variants (single player and multiplayer) get extra rows after "Lagerstand:", in the same widgets
-(label `dv14pt` brown, left, right edge 470; value button (490..570) `dv14pt` black / red, right):
+(label `dv14pt` brown, left, right edge 470; value button `dv14pt` black / red, right) except that
+their value button spans (400..570), so that every language's values fit (texts are clipped to
+their boxes, [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Clipping"):
 
 | row | label (ours) | values | default |
 |---|---|---|---|
@@ -367,6 +396,11 @@ The settings screens are reachable from the main menu and from the in-game optio
 | `#90 "Alpha-Schatten:"` | (230,350)-(539,380) | (540,350)-(585,380) | Ein / Aus |
 | `#292 "Auflösung:"` | (230,380)-(439,410) | (475,380)-(585,410) | `#290 "800 x 600"` / `#291 "1024 x 768"` |
 | `#318 "Hardwarescrolling:"` | (230,410)-(539,440) | (540,410)-(585,440) | Ein / Aus |
+
+*Our build* shows "Vollbild:" (full screen) in the hardware-acceleration row, "Bedienleiste:" (the
+panel's size) in the resolution row and "HD-Grafik:" (side-panel.md 10) in the hardware-scrolling
+row, all three with their value buttons in (470,y)-(585,y+30) so that the French "Désactiver" fits;
+alpha shadows keep the original row.
 
 `#75 "Zurück"` at (340,470)-(460,490) returns to the settings menu. Hardware acceleration and
 resolution are only toggled if the graphics driver supports the requested mode; the resolution
@@ -600,7 +634,8 @@ Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
 - **Enhanced Edition:** the main menu's version label adds " - Enhanced Edition"; the settings
   menu (3.9, from the main menu and from the in-game options menu) has a fifth button
   "Erweitert" at (230,431)-(565,460), `dv14pt` brown / red, with the comfort options
-  (docs/roadmap.md); menu pictures may be replaced by edition art (side-panel.md 10); the world
+  (docs/roadmap.md; labels in (200,y)-(499,y+27), value buttons right-aligned in (470,y)-(600,y+27),
+  wide enough for every language); menu pictures may be replaced by edition art (side-panel.md 10); the world
   parameters (3.7) have the Enhanced rows (peace time, difficulty, map type, with Gold data seafaring).
 - **Per edition:** saves (3.10: every list shows only the saves of the edition in use; the
   autosave and quicksave slots exist once per edition), campaign progress (5: Classic keeps the

@@ -898,6 +898,7 @@ is unchanged.
   | background | `BRIEFINGSCREEN` | `BRIEFINGSCREENAO` |
   | title | (230,220)-(565,240) | (230,230)-(565,250) |
   | text box | (220,260)-(580,450) | (220,270)-(570,450) |
+  | text wrap width; list box of the lines | 361; (220,260)-(597,450) | 351; (220,270)-(587,450) |
   | scroll ring and track | `SCHIEBERING-SOUND0`, (672,258)-(702,454) | `SCHIEBERINGAO`, (661,231)-(722,454) |
   | Amazon / Sajiki / Pimmon portrait | `AMABRIEF` (344,20), `SABRIEF` (511,55), `PIMBRIEF` (138,70) | `AMABRIEFAO` (335,82), `SABRIEFAO` (520,99), `PIMBRIEFAO` (175,86) |
 

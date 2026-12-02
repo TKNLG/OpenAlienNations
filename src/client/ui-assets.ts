@@ -3,6 +3,7 @@
 
 import { parseGdIndex, decodeGdFrames, pixelHash, type GdEntry } from '../formats/gd.ts';
 import { parseDvf, fontHash, atlasLayout, type Font } from '../formats/dvf.ts';
+import { layoutText, measureText, spacingOf, wrapText, type Spacing } from '../formats/text-layout.ts';
 import { fetchBytes } from './data.ts';
 import { pickPackKey, type HdManifest } from './hd-pack.ts';
 import { edition, onEditionChange, pickEditionArt, type EditionArtManifest } from './edition.ts';
@@ -319,50 +320,40 @@ function toCanvas(px: Uint8Array, w: number, h: number): HTMLCanvasElement {
 
 // ------------------------------------------------------------------ fonts
 
-const CP1252_HIGH: Record<number, number> = { 0x20ac: 0x80, 0x201e: 0x84, 0x2026: 0x85, 0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2013: 0x96, 0x2014: 0x97 };
-const cp1252 = (ch: number) => (ch < 256 ? ch : CP1252_HIGH[ch] ?? 0x3f);
+/** a clip rectangle: only x .. x + w - 1, y .. y + h - 1 is drawn */
+export interface TextClip { x: number; y: number; w: number; h: number; }
 
-/** A .dvf font rendered from a white coverage atlas, tinted per colour on demand */
+/**
+ * A .dvf font rendered from a white coverage atlas, tinted per colour on demand; drawn and
+ * measured by the original's rules (docs/formats/os-dvf-tdb.md, formats/text-layout.ts): glyph
+ * fallback, the font's letter spacing, space width and fixed advance (dv7pts2: spacing 0, space 4;
+ * dv10pta: 8 px per glyph), measured width with the last letter spacing, the original's word wrap.
+ */
 export class BitmapFont {
   readonly font: Font;
   readonly height: number;
+  /** the font's spacing fields (os-dvf-tdb.md "Per-font spacing fields") */
+  readonly sp: Spacing;
   private atlas: HTMLCanvasElement;
   private pos: Map<number, number>; // code -> x in atlas
   private tinted = new Map<string, HTMLCanvasElement>();
-  private upperOnly: boolean;
-  private spaceW: number;
 
-  /** `file` / `fileLength`: the .dvf file, for the HD pack's atlas of this font */
-  constructor(font: Font, file?: string, fileLength?: number) {
+  /** `name`: the font file's name (its spacing fields); `file` / `fileLength`: the .dvf file, for
+   *  the HD pack's atlas of this font */
+  constructor(font: Font, name: string, file?: string, fileLength?: number) {
     this.font = font;
     this.height = font.height;
+    this.sp = spacingOf(name);
     const { atlas, pos } = fontAtlas(font);
     this.atlas = atlas; this.pos = pos;
     if (file && fileLength) requestFontHd(atlas, file, fileLength, font);
-    this.upperOnly = !font.glyphs.has(0x61);
-    this.spaceW = font.glyphs.get(0x20)?.width ?? Math.max(2, Math.round((font.glyphs.get(0x6e)?.width ?? font.glyphs.get(0x4e)?.width ?? font.height / 2) * 0.6));
   }
 
-  private code(ch: string): number {
-    let c = cp1252(ch.codePointAt(0)!);
-    if (this.upperOnly && !this.font.glyphs.has(c)) {
-      const up = cp1252(ch.toUpperCase().codePointAt(0)!);
-      if (this.font.glyphs.has(up)) c = up;
-    }
-    return c;
-  }
+  /** measured width: the original's measure, the last letter spacing included */
+  measure(text: string): number { return measureText(this.font, this.sp, text).w; }
 
-  private advance(code: number): number {
-    if (code === 0x20) return this.spaceW;
-    const g = this.font.glyphs.get(code);
-    return g ? g.width + 1 : this.spaceW;
-  }
-
-  measure(text: string): number {
-    let w = 0;
-    for (const ch of text) w += this.advance(this.code(ch));
-    return Math.max(0, w - 1);
-  }
+  /** measured width and height (height 0 for a text with nothing measurable) */
+  size(text: string): { w: number; h: number } { return measureText(this.font, this.sp, text); }
 
   private tint(color: string): HTMLCanvasElement {
     let t = this.tinted.get(color);
@@ -374,33 +365,23 @@ export class BitmapFont {
     return t;
   }
 
-  /** draw text with its top-left at (x, y); returns the advance width */
-  draw(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color = '#ffffff', shadow?: string): number {
-    if (shadow) this.draw(ctx, text, x + 1, y + 1, shadow);
+  /** draw text with the top-left of its glyph boxes at (x, y) by the drawing rule; `clip`: only
+   *  that rectangle is drawn (os-dvf-tdb.md "Clipping"). Returns the drawn advance (pen movement) */
+  draw(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color = '#ffffff', clip?: TextClip): number {
+    const lay = layoutText(this.font, this.sp, text);
+    if (clip && (clip.w <= 0 || clip.h <= 0)) return lay.advance;
     const src = this.tint(color);
-    let cx = x;
-    for (const ch of text) {
-      const code = this.code(ch);
-      const g = this.font.glyphs.get(code);
-      if (g && code !== 0x20) ctx.drawImage(src, this.pos.get(code)!, 0, g.width, this.height, Math.round(cx), Math.round(y), g.width, this.height);
-      cx += this.advance(code);
-    }
-    return cx - x;
+    const cx = Math.round(x), cy = Math.round(y);
+    if (clip) { ctx.save(); ctx.beginPath(); ctx.rect(clip.x, clip.y, clip.w, clip.h); ctx.clip(); }
+    // the code's last record is the copy the game shows (os-dvf-tdb.md "Loading")
+    for (const { glyph: g, x: gx } of lay.glyphs) ctx.drawImage(src, this.pos.get(g.code)!, 0, g.width, this.height, cx + gx, cy, g.width, this.height);
+    if (clip) ctx.restore();
+    return lay.advance;
   }
 
-  /** greedy word wrap into lines no wider than maxW */
-  wrap(text: string, maxW: number): string[] {
-    const out: string[] = [];
-    for (const para of text.split('\n')) {
-      let line = '';
-      for (const word of para.split(/\s+/).filter(Boolean)) {
-        const t = line ? line + ' ' + word : word;
-        if (line && this.measure(t) > maxW) { out.push(line); line = word; } else line = t;
-      }
-      out.push(line);
-    }
-    return out;
-  }
+  /** the original's word wrap to `width` px (os-dvf-tdb.md "Word wrap"); lines keep their
+   *  trailing space */
+  wrap(text: string, width: number): string[] { return wrapText(this.font, this.sp, text, width); }
 }
 
 export const FONT_FILES = ['8x8', 'dv7pts', 'dv7pts2', 'dv8pt', 'dv8pta', 'dv8ptc', 'dv10pt', 'dv10pta', 'dv14pt', 'dv18pt'] as const;
@@ -413,7 +394,7 @@ const FONT_STAND_IN: Partial<Record<FontName, FontName>> = { '8x8': 'dv8pt', dv7
 export async function loadFonts(): Promise<Map<FontName, BitmapFont>> {
   const out = new Map<FontName, BitmapFont>();
   await Promise.all(FONT_FILES.map(async n => {
-    try { const b = await fetchBytes(`Data/${n}.dvf`); out.set(n, new BitmapFont(parseDvf(b), `${n}.dvf`, b.length)); }
+    try { const b = await fetchBytes(`Data/${n}.dvf`); out.set(n, new BitmapFont(parseDvf(b), n, `${n}.dvf`, b.length)); }
     catch (err) { if (!FONT_STAND_IN[n]) throw err; }
   }));
   for (const n of FONT_FILES) {
