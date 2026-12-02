@@ -1,6 +1,9 @@
 // Stored options and campaign progress (docs/ui/front-end.md 3.9 "All options", 4.1, 5).
 // Kept in localStorage (wrapped in try/catch: storage may be unavailable). The side-panel UI
-// scale lives under its own key 'an.uiScale' (read by the side panel).
+// scale lives under its own key 'an.uiScale' (read by the side panel). The comfort options exist
+// only in the Enhanced Edition (comfortOn); campaign progress is kept per edition (progressKey).
+
+import { edition, type Edition } from '../edition.ts';
 
 const KEY = 'an.settings';
 export const UI_SCALE_KEY = 'an.uiScale';
@@ -21,24 +24,24 @@ export interface Settings {
    *  its world sprite, 'partly' = pack art plus the exact shrunk world sprites, 'off' = originals.
    *  Older settings stored a boolean (true = 'all', false = 'off'). */
   hd: 'all' | 'partly' | 'off';
-  /** enhanced mode: draw a ring under selected objects (the original only tints them blue,
+  /** Enhanced Edition comfort option: draw a ring under selected objects (the original only tints them blue,
    * docs/rendering/objects.md 7.1) */
   selectionRings: boolean;
-  /** enhanced mode: units glide at constant speed with time-based walk frames, instead of the
+  /** Enhanced Edition comfort option: units glide at constant speed with time-based walk frames, instead of the
    * original's step drawing (jumps of more than 3/64 cell, walk frames by distance, a short stand
    * at every cell; docs/rendering/unit-motion.md 2) */
   smoothMovement: boolean;
-  /** enhanced mode: the world-view cursor hints at the right-click order under the mouse (attack,
+  /** Enhanced Edition comfort option: the world-view cursor hints at the right-click order under the mouse (attack,
    * board, harvest, order). The original's cursor only follows the selection (docs/ui/cursors.md 4) */
   cursorHints: boolean;
-  /** enhanced mode, "Advisor: queue lines": the advisor's voice player keeps a real pending queue
+  /** Enhanced Edition comfort option, "Advisor: queue lines": the advisor's voice player keeps a real pending queue
    * (each queued line plays when the previous voice ends) with a client-side 60 s repeat guard,
    * instead of the original's player that gives a queued line one frame and hears a burst as its
    * first line only (docs/ui/side-panel.md 1.1.2; client/advisor-voice.ts AdvisorQueue). Only the
    * playback differs: which lines the simulation says (120 s per-line cooldowns, arming, line 28
    * never, line 80 only at the end of a collapse) is the same in both modes */
   advisorQueue: boolean;
-  /** enhanced mode, "Glattes Gelände": terrain tiles at full 8-bit colour with bilinear/mipmap
+  /** Enhanced Edition comfort option, "Glattes Gelände": terrain tiles at full 8-bit colour with bilinear/mipmap
    * filtering, instead of the original's software renderer look (4-bit texels, nearest texel,
    * 5-6-5 truncation; docs/rendering/terrain-drawing.md "Brightness"). The brightness rule
    * (tile x g / 256, fog folded into the corners) is the same in both modes */
@@ -69,6 +72,15 @@ export function saveSettings(s: Settings): void {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
 }
 
+/** the comfort options of the "Erweitert" menu (docs/roadmap.md "Enhanced Edition") */
+export type ComfortKey = 'selectionRings' | 'smoothMovement' | 'cursorHints' | 'advisorQueue' | 'smoothTerrain';
+
+/**
+ * A comfort option as it applies now: its stored value in the Enhanced Edition, always off in
+ * Classic whatever is stored (the original has none of them). Every reader goes through here.
+ */
+export function comfortOn(key: ComfortKey, s: Settings = loadSettings()): boolean { return edition() === 'enhanced' && s[key] === true; }
+
 export function getUiScale(): number {
   try { const v = Number(localStorage.getItem(UI_SCALE_KEY) ?? 0); return UI_SCALES.includes(v) ? v : 0; } catch { return 0; }
 }
@@ -84,17 +96,21 @@ export function setUiScale(v: number): void {
 /** default progress: campaigns 0 (first mission only), tutorials 4 (all five open) */
 const progressDefault = (campaign: string) => (campaign === 'tutorials' ? 4 : 0);
 
-/** highest mission index the player may choose in this campaign */
-export function getProgress(campaign: string): number {
+/** storage key of a campaign's progress: Classic keeps the old key (existing progress stays
+ *  there), the Enhanced Edition has its own */
+export function progressKey(campaign: string, e: Edition): string { return e === 'classic' ? `an.progress.${campaign}` : `an.enhanced.progress.${campaign}`; }
+
+/** highest mission index the player may choose in this campaign of an edition */
+export function getProgress(campaign: string, e: Edition): number {
   try {
-    const v = localStorage.getItem(`an.progress.${campaign}`);
+    const v = localStorage.getItem(progressKey(campaign, e));
     if (v !== null && Number.isFinite(Number(v))) return Math.max(progressDefault(campaign), Number(v));
   } catch { /* storage unavailable */ }
   return progressDefault(campaign);
 }
 
 /** winning mission i: progress = max(progress, i + 1) */
-export function recordWin(campaign: string, index: number): void {
-  const p = Math.max(getProgress(campaign), index + 1);
-  try { localStorage.setItem(`an.progress.${campaign}`, String(p)); } catch { /* storage unavailable */ }
+export function recordWin(campaign: string, index: number, e: Edition): void {
+  const p = Math.max(getProgress(campaign, e), index + 1);
+  try { localStorage.setItem(progressKey(campaign, e), String(p)); } catch { /* storage unavailable */ }
 }

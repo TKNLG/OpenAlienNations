@@ -28,12 +28,13 @@ export interface FrontEndOptions {
   running?: { campaign: Campaign; index: number };
 }
 
-/** load the menu art and fonts; then show the main menu (or attach to a running game) */
+/** load the menu art and fonts; then show the edition screen, which leads to the main menu
+ *  (docs/ui/front-end.md 3.14), or attach to a running game */
 export async function startFrontEnd(o: FrontEndOptions): Promise<FrontEndApp> {
   const assets = await MenuAssets.load();
   const fe = new FrontEnd(assets);
   app = new FrontEndApp(fe, o.music, o.data, o.game, o.version);
   if (o.running) app.attachRunning(o.running.campaign, o.running.index);
-  else app.mainMenu();
+  else app.editionScreen();
   return app;
 }

@@ -4,7 +4,11 @@
 // state hashes to detect desyncs. Spec: docs/architecture/multiplayer.md.
 
 import type { WsConnection } from './ws.ts';
+import type { Edition } from '../engine/world.ts';
 import { RACES, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode } from '../net/protocol.ts';
+
+/** a session's or a client's edition (docs/roadmap.md "Enhanced Edition"): absent = classic */
+const editionOf = (x: { edition?: unknown } | undefined): Edition => (x?.edition === 'enhanced' ? 'enhanced' : 'classic');
 
 interface Client { id: string; name: string; ws: WsConnection; room: Room | null; slot: number; race: number; }
 
@@ -70,14 +74,18 @@ export class Lobby {
         c.name = String(m.name).slice(0, 24) || 'Spieler';
         if (c.room && !c.room.started) this.update(c.room);
         break;
-      case 'list':
-        this.send(c, { t: 'rooms', rooms: [...this.rooms.values()].filter(r => !r.started).map(r => this.info(r)) });
+      case 'list': {
+        // only the sessions of the client's edition (a client never sees the other edition's)
+        const ed = editionOf(m);
+        this.send(c, { t: 'rooms', rooms: [...this.rooms.values()].filter(r => !r.started && editionOf(r.setup) === ed).map(r => this.info(r)) });
         break;
+      }
       case 'create': {
         this.leave(c);
         const r: Room = {
           id: `r${nextId++}`, name: String(m.name).slice(0, 40) || 'Spiel', host: c,
-          maxPlayers: Math.max(1, Math.min(8, m.maxPlayers | 0)), setup: m.setup,
+          // the edition is always stated, so every peer builds the host's
+          maxPlayers: Math.max(1, Math.min(8, m.maxPlayers | 0)), setup: { ...m.setup, edition: editionOf(m.setup) },
           password: typeof m.password === 'string' ? m.password.slice(0, 64) : '',
           computer: Array.from({ length: RACES }, () => false),
           members: [], started: false, hashes: new Map(),
@@ -88,7 +96,8 @@ export class Lobby {
       }
       case 'join': {
         const r = this.rooms.get(m.room);
-        if (!r || r.started) throw new LobbyError('room', 'Raum nicht verfügbar');
+        // a session of the other edition is not available to this client
+        if (!r || r.started || editionOf(r.setup) !== editionOf(m)) throw new LobbyError('room', 'Raum nicht verfügbar');
         if (r.members.includes(c)) return;
         if (r.password !== '' && (typeof m.password !== 'string' || m.password !== r.password)) throw new LobbyError('password', 'Falsches Passwort');
         if (r.members.length >= r.maxPlayers) throw new LobbyError('full', 'Raum ist voll');

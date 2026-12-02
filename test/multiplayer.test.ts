@@ -227,6 +227,40 @@ test('lobby: one human needs a computer opponent', { skip: typeof WebSocket === 
   await stop(server, [a]);
 });
 
+test('lobby: sessions are listed and joinable only within their edition; the start carries it', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
+  const { server, url } = await startServer();
+  const [a, b, c, d] = await clients(url, ['Anna', 'Bert', 'Carl', 'Dora']);
+  a.send({ t: 'create', name: 'Erweitert', maxPlayers: 2, setup: { ...RANDOM, edition: 'enhanced' } });
+  const enh = (await a.waitFor('room')).room;
+  assert.equal(enh.setup.edition, 'enhanced');
+  b.send({ t: 'create', name: 'Klassisch', maxPlayers: 2, setup: RANDOM });   // no edition: classic
+  const cls = (await b.waitFor('room')).room;
+  assert.equal(cls.setup.edition, 'classic', 'the server states the edition of every session');
+  // each client sees only its own edition's sessions (no edition = classic)
+  c.send({ t: 'list', edition: 'enhanced' });
+  assert.deepEqual((await c.waitFor('rooms')).rooms.map(r => r.id), [enh.id]);
+  c.send({ t: 'list' });
+  assert.deepEqual((await c.waitFor('rooms')).rooms.map(r => r.id), [cls.id]);
+  d.send({ t: 'list', edition: 'classic' });
+  assert.deepEqual((await d.waitFor('rooms')).rooms.map(r => r.id), [cls.id]);
+  // joining the other edition's session is refused
+  c.send({ t: 'join', room: enh.id });
+  assert.equal((await c.waitFor('error')).code, 'room');
+  d.send({ t: 'join', room: enh.id, edition: 'classic' });
+  assert.equal((await d.waitFor('error')).code, 'room');
+  // the same edition joins, and the start message gives every peer the host's edition
+  c.send({ t: 'join', room: enh.id, edition: 'enhanced' });
+  assert.equal((await c.waitFor('room')).room.id, enh.id);
+  a.send({ t: 'race', race: 0 });
+  c.send({ t: 'race', race: 2 });
+  await a.waitWhere('room', m => m.room.players.every(p => p.race >= 0));
+  a.send({ t: 'start' });
+  const sa = await a.waitFor('start'), sc = await c.waitFor('start');
+  assert.equal(sa.setup.edition, 'enhanced');
+  assert.equal(sc.setup.edition, 'enhanced');
+  await stop(server, [a, b, c, d]);
+});
+
 // ---------------------------------------------------------------- free play with computer players
 
 /** what loadMission (client/main.ts) builds for a multiplayer free-play start message; `local` =
@@ -247,7 +281,7 @@ function mpWorld(setup: GameSetup, seats: Seat[], local: number): World {
     : generateWorld(m.seed, m.sizeBits, (sd, b) => generateTerrain(sd, b, CLASS_TILESET.map(n => parseOs(read(`${n}.os`)!).pick)), opt);
   return new World(g.terrain, g.result.objects, rules.rules, {
     races, costs: rules.inventions.map(l => l.map(i => i.cost)), prerequisites: rules.inventions.map(l => l.map(i => i.prerequisites)),
-    goals: m.goals, weapons: rules.weapons, orders: [], lists: g.result.lists,
+    goals: m.goals, weapons: rules.weapons, orders: [], lists: g.result.lists, edition: setup.edition,
   });
 }
 

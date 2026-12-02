@@ -38,8 +38,9 @@ Analysis material (`re/`) and game files are never published. Details in [CLAUDE
 
 ## Fidelity
 
-The default mode reproduces the original exactly, quirks included. Comfort features go behind
-the optional **Erweitert** settings, off by default.
+The Classic edition reproduces the original exactly, quirks included. Fixes,
+rebalancing and comfort features belong to the Enhanced Edition only (its comfort options in the
+**Erweitert** settings are off by default); see [docs/roadmap.md](docs/roadmap.md).
 
 ## Commits
 

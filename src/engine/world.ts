@@ -235,7 +235,17 @@ export interface WorldSetup {
     /** territory block count never reset when a town is cleared (economy.md 11.5 quirk); default true */
     territoryCountQuirk?: boolean;
   };
+  /** the game's edition (docs/roadmap.md "Enhanced Edition"); default classic */
+  edition?: Edition;
 }
+
+/**
+ * The two editions (docs/roadmap.md "Enhanced Edition"): 'classic' reproduces the original 1999
+ * rules exactly, quirks included; 'enhanced' is the fixed and rebalanced edition. Chosen in the
+ * client's first menu, fixed for a world's lifetime, kept in saves and the multiplayer start
+ * message. Simulation rules that differ read `w.edition === 'enhanced'`.
+ */
+export type Edition = 'classic' | 'enhanced';
 
 /** an advisor message for a race (UI only, not part of the simulation state) */
 /** advisor line for one nation's client (side-panel.md 1.1); queue = wait behind a playing voice instead of being dropped */
@@ -268,8 +278,9 @@ export interface ScheduledCommand { tick: number; seq: number; cmd: Command; }
  *  porter lists in join order (`Town.porters`, combat.md 12.1; older saves start from entity order);
  *  25: the economy's no-record flag (`noRecord`, mdb.md "Goals"; absent = a record is loaded);
  *  26: construction orders keep their placement tick (`BuildOrder.placed`, units-and-jobs.md 6.4 "Site
- *  destroyed"; older sites count from tick 0) */
-export const SNAPSHOT_VERSION = 26;
+ *  destroyed"; older sites count from tick 0); 27: the world's edition (`World.edition`,
+ *  docs/roadmap.md "Enhanced Edition"; older saves are classic) */
+export const SNAPSHOT_VERSION = 27;
 /** `convert` command value for UMWANDELN (the original's byte 0xFF) */
 export const CONVERT_NOW = 255;
 export interface WorldSnapshot {
@@ -303,6 +314,8 @@ export interface WorldSnapshot {
   enters?: number;
   /** advisor lines said with a minimum interval: [race, mentor, tick last said] (display only) */
   advisor?: [number, number, number][];
+  /** the world's edition (version 27); absent = classic */
+  edition?: Edition;
 }
 
 export class World {
@@ -362,6 +375,9 @@ export class World {
   private advisorLast = new Map<number, number>();
 
   readonly rules: Map<number, ObjectRule>;
+  /** the edition (WorldSetup.edition, docs/roadmap.md "Enhanced Edition"): fixed for the world's
+   *  lifetime, saved and hashed; enhanced rules test it where they apply */
+  readonly edition: Edition;
   /** add-on mode (docs/game/addon.md 0.1): islands, ships, harbours */
   readonly addon: boolean;
   /** Gold behaviour switches, resolved */
@@ -381,7 +397,8 @@ export class World {
   readonly territory: Territory;
   private planner: Planner | null = null;
 
-  constructor(terrain: Terrain, objects: MapObject[], rules: Map<number, ObjectRule> = new Map(), setup?: WorldSetup) {
+  /** `restoredEdition`: the edition of a world rebuilt from a snapshot (restore passes no setup) */
+  constructor(terrain: Terrain, objects: MapObject[], rules: Map<number, ObjectRule> = new Map(), setup?: WorldSetup, restoredEdition?: Edition) {
     this.rules = rules;
     this.terrain = terrain;
     this.bits = terrain.sizeBits;
@@ -392,6 +409,8 @@ export class World {
     this.pathFlag = new Uint8Array(this.size * this.size);
     this.groundRand = new MsRand(((terrain.randState ?? 1) ^ 0x5eed1e) >>> 0);
     for (let i = 0; i < this.blocked.length; i++) if (terrain.cls[i] === CLASS_WATER) this.blocked[i] = 1;
+    // before every subsystem is built, so none ever sees another edition
+    this.edition = (setup?.edition ?? restoredEdition) === 'enhanced' ? 'enhanced' : 'classic';
     const ao = terrain as Partial<AddonTerrain>;
     this.addon = setup?.addon ?? (ao.addon === true && !!ao.island);
     this.gold = { ...goldDefaults(this.addon), ...(setup?.gold ?? {}) };
@@ -1422,13 +1441,15 @@ export class World {
       enters: this.enters,
       advisor: [...this.advisorLast].sort((a, b) => a[0] - b[0]).map(([k, t]) => [Math.floor(k / 1024), k % 1024, t] as [number, number, number]),
       ...(this.addon ? { addon: true, gold: { ...this.gold }, naval: this.naval.snapshot() } : {}),
+      edition: this.edition,
     };
   }
 
   /** rebuild a world from a snapshot taken on the same mission */
   static restore(terrain: Terrain, snap: WorldSnapshot, rules: Map<number, ObjectRule> = new Map(), weapons: Weapon[] = []): World {
-    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
-    const w = new World(terrain, [], rules);
+    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
+    // before version 27 there was only the classic edition (an unknown value is classic too)
+    const w = new World(terrain, [], rules, undefined, snap.edition === 'enhanced' ? 'enhanced' : 'classic');
     w.weapons = weapons;
     // terrain edits go onto the freshly generated terrain before anything reads it
     for (const [i, h, c, tl, p] of snap.ground ?? []) {
@@ -1540,6 +1561,8 @@ export class World {
       for (let k = 0; k < 4; k++) { h ^= (v >>> (k * 8)) & 0xff; h = Math.imul(h, 0x01000193); }
     };
     mix(this.tick); mix(this.rand.state); mix(this.enters);
+    // the edition: mixed only when enhanced, so classic hashes stay what they were before version 27
+    if (this.edition === 'enhanced') mix(0x45ed1);
     for (const e of this.entities) {
       mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
       mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);

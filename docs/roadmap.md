@@ -9,25 +9,71 @@
 - Docker image for NAS / Unraid hosting (mount the game folder, and the GOG `Bin/music` folder as
   `--music` for a Gold Edition install, whose music was on the CD)
 
-## Later: optional "enhanced" mode (player's choice, the original "vanilla" rules stay the default)
+## Enhanced Edition (player's choice; Classic stays the faithful rebuild)
 
-Enhanced options that exist so far are stored settings, all off by default (`src/client/frontend/
-settings.ts`: `selectionRings`, `smoothMovement`, `cursorHints`, `advisorQueue`, `smoothTerrain`); they change only
-the client's presentation, never the simulation. Players switch them in Einstellungen ->
-"Erweitert" (main menu and in-game options; our addition, `FrontEndApp.enhanced` in
-`src/client/frontend/app.ts`): Auswahlringe, Flüssige Bewegung, Cursor-Hinweise,
-Berater-Warteschlange, Glattes Gelände, each Ein/Aus, with a note that they differ from the original and Aus = the
-original. They are stored in localStorage `an.settings`; the running game re-reads them within a
-second (`main.ts`, `overlay.ts`), so a change applies on resuming the game (the advisor player
-switches at the next line it gets while idle).
+The game has two editions, chosen on the first screen the client shows (edition screen, our
+addition, `ui/front-end.md` 3.14):
+
+- **Classic** (German "Klassisch", French "Classique"): the faithful rebuild. Its rules reproduce
+  the original 1999 game exactly, quirks included; nothing in this section changes it.
+- **Enhanced Edition** ("Erweiterte Edition", "Édition améliorée"): a fixed and rebalanced
+  edition. Its rule changes and its smarter computer player are designed in
+  `game/enhanced-edition.md`; until they are built it plays like Classic apart from the comfort
+  options below.
+
+The names live in one place (`editionName` in `src/client/edition.ts`, texts in `i18n.ts`). The
+HD UI pack is available in both editions (graphics settings, unchanged).
+
+**The switch.**
+- Edition screen at every page load, before the main menu; the main menu's "Spiel verlassen"
+  returns to it and the old quit is its third, smaller button. The last choice is remembered
+  (localStorage `an.edition`) only to mark it. Developer mode (`?c=`, `?dev`) has no edition
+  screen: Classic, or the Enhanced Edition with `?edition=enhanced`.
+- Engine: `WorldSetup.edition` (default `'classic'`), readonly `World.edition`, written in the
+  snapshot (version 27; older snapshots restore as Classic) and mixed into `hash()` only when
+  enhanced, so Classic hashes are unchanged. Enhanced rules test `w.edition === 'enhanced'`
+  where they apply.
+- Saves: `SaveGame.edition` (absent = Classic), kept by export and import. The load, save, delete
+  and export lists show only the saves of the edition in use; a save always loads with its own
+  edition. Autosave and quicksave have one slot per edition (Classic `autosave` / `quicksave` as
+  before, Enhanced `autosave.enhanced` / `quicksave.enhanced`). Importing a save of the other
+  edition stores it and says where it is listed.
+- Campaign progress per edition: Classic keeps `an.progress.<campaign>` (existing progress stays
+  there), the Enhanced Edition uses `an.enhanced.progress.<campaign>`.
+- Multiplayer: the host's edition is part of the setup (`GameSetup.edition`, stated by the server
+  for every session, carried by the start message), so every peer builds a world of that
+  edition; clients list and join only sessions of their own edition
+  (`architecture/multiplayer.md` "Editions"). The protocol has no version number to bump.
+
+**What moved into the Enhanced Edition: the comfort options.** They are stored settings, all off
+by default in the Enhanced Edition too (maintainer decision: they need more work first)
+(`src/client/frontend/settings.ts`: `selectionRings`, `smoothMovement`, `cursorHints`,
+`advisorQueue`, `smoothTerrain`); they change only the client's presentation, never the
+simulation. Players switch them in Einstellungen -> "Erweitert" (main menu and in-game options;
+`FrontEndApp.enhanced` in `src/client/frontend/app.ts`), which exists only in the Enhanced
+Edition: Auswahlringe, Flüssige Bewegung, Cursor-Hinweise, Berater-Warteschlange, Glattes
+Gelände, each Ein/Aus, with a note that they differ from the original and Aus = the original.
+They are stored in localStorage `an.settings`. Every reader asks `comfortOn(key)` (settings.ts),
+which applies the edition: in Classic every comfort option counts as off whatever is stored. The
+running game re-reads them within a second (`main.ts`, `overlay.ts`), so a change applies on
+resuming the game (the advisor player switches at the next line it gets while idle).
+
+**Edition art.** In the Enhanced Edition a menu picture can be replaced by edition art, whatever
+the HD setting; Classic never uses it. An optional `"enhanced"` map in `hd/manifest.json`, key
+`"<archive>|<name>|<frame>"`, value `{ "de": file, "en": file, "fr": file, "*": file }` (the
+language of the player's game data, "*" = any), files under `hd/enhanced/`; format and rules in
+`ui/side-panel.md` 10 "Edition art". Planned: a main-menu picture with a slogan, possibly one
+per language. No art ships yet.
+
+Ideas (Enhanced Edition only):
 
 - Stronger computer opponents: AI tuning (wood shortage of big AI towns, porter gangs, outpost
-  garrisons, smarter armies), maybe difficulty levels
+  garrisons, smarter armies), maybe difficulty levels; designed in `game/enhanced-edition.md` 2
 - Bigger multiplayer: up to 8 players and computer opponents in total (needs more races or
   several towns per race in one game, larger start-position lists, lobby and HUD changes)
-- Quality-of-life options that the original lacks (only behind the mode switch)
+- Quality-of-life options that the original lacks
 - Smooth unit movement: constant-speed interpolation between cells instead of the original's
-  stepwise "hiccup" walk (the vanilla mode reproduces the original cadence). *Exists:* setting
+  stepwise "hiccup" walk (Classic reproduces the original cadence). *Exists:* setting
   `smoothMovement`
 - Selection circles under selected objects as an alternative to the original's blue tint.
   *Exists:* setting `selectionRings`
@@ -43,8 +89,8 @@ switches at the next line it gets while idle).
   voice ends, unqueued lines are still dropped while a voice plays, and a client-side guard keeps
   a line from repeating within 60 s (except lines 1, 10, 13, 79, 80); `AdvisorQueue` in
   `src/client/advisor-voice.ts`. Only playback differs: the simulation's filter (120 s per-line
-  cooldowns, arming, line 28 unreachable, line 80 only at the end of a collapse) is the same in
-  both modes. Vanilla keeps the original's behaviour exactly. *Still ideas:* a length limit
+  cooldowns, arming, line 28 unreachable, line 80 only at the end of a collapse) is the same
+  either way. Classic keeps the original's behaviour exactly. *Still ideas:* a length limit
   (2-3 lines), stale lines expiring after a few seconds, the most important line winning a burst,
   and optionally enabling the lines the original made unreachable (e.g. #28 "unzufrieden")
 

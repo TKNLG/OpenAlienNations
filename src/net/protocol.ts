@@ -1,7 +1,7 @@
 // Messages between browser clients and the server (JSON over WebSocket).
 // Lockstep model: see docs/architecture/simulation.md and docs/architecture/multiplayer.md.
 
-import type { Command } from '../engine/world.ts';
+import type { Command, Edition } from '../engine/world.ts';
 
 /** commands each client issues are executed this many ticks later (hides network latency) */
 export const INPUT_DELAY_TICKS = 3;
@@ -42,6 +42,9 @@ export interface GameSetup {
   /** Gold Edition island free play (InfiniteAO.mdb, docs/formats/addon.md 11.5: the AO flag of
    *  the original's start message) */
   addon?: boolean;
+  /** the host's edition (docs/roadmap.md "Enhanced Edition"); every peer builds its world with
+   *  it. Absent = classic; the server fills it in when a session is created */
+  edition?: Edition;
 }
 
 /** who plays a race in a started game. Humans carry their lockstep slot; computer players run
@@ -53,10 +56,12 @@ export type Seat =
 
 export type ClientMsg =
   | { t: 'hello'; name: string }
-  | { t: 'list' }
-  /** `password`: empty or absent = open session */
+  /** open sessions of the client's edition (absent = classic) */
+  | { t: 'list'; edition?: Edition }
+  /** `password`: empty or absent = open session; the session's edition is `setup.edition` */
   | { t: 'create'; name: string; maxPlayers: number; setup: GameSetup; password?: string }
-  | { t: 'join'; room: string; password?: string }
+  /** `edition`: the client's (absent = classic); a session of the other edition refuses it */
+  | { t: 'join'; room: string; password?: string; edition?: Edition }
   | { t: 'leave' }
   /** claim a race in the lobby (-1 = give it back); refused if another member holds it */
   | { t: 'race'; race: number }

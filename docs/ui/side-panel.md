@@ -203,8 +203,9 @@ unchecked *(uncertain)*.
   wall clock is a defensible choice. It keeps the line choice deterministic and lets it survive a
   save.
 - The voice player is client state. It must not feed back into the simulation.
-- Enhanced mode (setting "Advisor: queue lines", `advisorQueue`, off by default;
-  `client/advisor-voice.ts` `AdvisorQueue`): a real pending queue instead of 1.1.2. Each queued
+- Enhanced Edition comfort option (setting "Advisor: queue lines", `advisorQueue`, off by
+  default, always off in Classic; `client/advisor-voice.ts` `AdvisorQueue`): a real pending
+  queue instead of 1.1.2. Each queued
   line plays when the previous voice ends, unqueued lines are still dropped while a voice plays,
   and a client-side guard drops a line said less than 60 s before (not lines 1, 10, 13, 79, 80).
   The nation's filter (1.1.1) and the triggers (1.1.3) are the same in both modes. In this mode
@@ -1592,6 +1593,26 @@ player's own small drawing.
   smoothing), which also keeps them right for every edition (dressed English and French Amazons).
 - Code: `ui-assets.ts` (`setHdMode`, `hdFor`, `pickPackKey` in `hd-pack.ts`), `hd-icons.ts`,
   `icon-fit.ts` (`FITS`, `boxFit`); tests `test/hd-modes.test.ts`, `test/icon-fit.test.ts`.
+- **Edition art** (Enhanced Edition only, docs/roadmap.md "Enhanced Edition"): pictures drawn
+  instead of the original in the Enhanced Edition, whatever the HD level ("Aus" included);
+  Classic and the edition screen (front-end.md 3.14) never use them. An optional `"enhanced"`
+  map in `hd/manifest.json`, independent of the pack's `items`:
+  `"enhanced": { "mainmenu.gd|MAINMENU|0": { "de": "mainmenu-de.webp", "en": "mainmenu-en.webp",
+  "fr": "mainmenu-fr.webp", "*": "mainmenu.webp" } }`. The key is `<archive>|<entry>|<frame>`
+  (the archive as the pack names it: `mainmenu.gd`, `pimons/interface.gd`; no stored length and
+  no checksum, so it applies to every edition's version of that picture). The value names a
+  file under `hd/enhanced/` per language of the player's game data (`de`, `en`, `fr`, as
+  `i18n.ts` `detectLang` finds it), `*` for any language; the language's own entry wins over
+  `*`; no matching entry = the original (or the pack image) stays. File names are plain
+  relative paths (no `..`, no leading `/`). The image is drawn into the picture's logical
+  rectangle like pack art (scaled once to the shown resolution), so any pixel size works; 4x
+  (3200 x 2400 for an 800 x 600 menu picture) matches the pack. It is linked when the picture is
+  first decoded in the Enhanced Edition (or when the edition switches to it) and dropped from
+  drawing as soon as the edition is Classic again. `MAINMENU` is the background of most menu
+  screens (front-end.md 3), so its edition picture shows behind all of them; tinted hover
+  copies (sprite buttons, race figures) keep the original. Code: `pickEditionArt` in
+  `src/client/edition.ts` (test `test/edition.test.ts`), loading and drawing in `ui-assets.ts`.
+  The pack tools (`tools/hdpack`) do not write this map: keep it when the manifest is rebuilt.
 
 ## 11. Open points
 

@@ -34,7 +34,8 @@ import { Looks, type Pick } from './looks.ts';
 import { Displays, isFish, offsetPixels, type DisplayRng } from './display.ts';
 import { compositeHit, frontToBack, categoryOf, chooseSelection, combineSelection, targetUnderCursor, CLICK_PX, CLICK_GROW, DOUBLE_MS,
   commandableUnits, doubleClickUnit, sameTypeNear, type Hit, type HitLayer, type Selection } from './picking.ts';
-import { loadSettings } from './frontend/settings.ts';
+import { comfortOn } from './frontend/settings.ts';
+import { edition, setEdition, editionOf, type Edition } from './edition.ts';
 import { Hud, type HudHost } from './hud.ts';
 import { parseOd, type ObjectDesc } from '../formats/od.ts';
 import type { ObjectRule } from '../formats/odb.ts';
@@ -227,7 +228,8 @@ class Game implements HudHost {
   /** load mission `index` (position in play order); player = race to control, default the mission's human race */
   /** `humans`: races played by people (multiplayer); default = the mission's own setting */
   /** `override`: an already modified record (free play, docs/ui/front-end.md 6.2) instead of record `index` */
-  async loadMission(c: Campaign, index: number, player?: number, snapshot?: WorldSnapshot, humans?: number[], override?: Mission): Promise<void> {
+  /** `ed`: the world's edition (a save's, the host's in multiplayer); default the edition in use (edition.ts) */
+  async loadMission(c: Campaign, index: number, player?: number, snapshot?: WorldSnapshot, humans?: number[], override?: Mission, ed?: Edition): Promise<void> {
     this.lockstep = null;
     status(t('Lade Mission …'));
     const m = override ?? (await this.data.missions(c))[index];
@@ -268,8 +270,8 @@ class Game implements HudHost {
     const objs = populated ? populated.objects : file ? file.objects : await this.data.map(m);
     const races = m.races.map(r => (humans ? { ...r, computer: r.present && !humans.includes(r.race) } : r));
     const extras = populated ? { lists: populated.lists, camera: [0, 0] as [number, number], orders: [] } : file ? file.extras : await this.data.mapExtras(m);
-    const world = snapshot ? World.restore(terrain, snapshot, this.data.rules, this.data.weapons)
-      : new World(terrain, objs, this.data.rules, { races, costs: this.data.researchCosts,
+    const world = snapshot ? World.restore(terrain, ed ? { ...snapshot, edition: ed } : snapshot, this.data.rules, this.data.weapons)
+      : new World(terrain, objs, this.data.rules, { races, costs: this.data.researchCosts, edition: ed ?? edition(),
           prerequisites: this.data.inventions.map(l => l.map(i => i.prerequisites)), goals: m.goals, weapons: this.data.weapons, orders: extras?.orders ?? [], lists: extras?.lists,
           // a lockstep game is a network game: goals ignored, the last nation alive wins (mdb.md "Goals")
           network: !!humans });
@@ -670,7 +672,7 @@ class Game implements HudHost {
     gl.clearColor(0.05, 0.05, 0.08, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.terrain && w) {
-      if (t - this.smoothGround.at > 1000) this.smoothGround = { at: t, on: loadSettings().smoothTerrain };
+      if (t - this.smoothGround.at > 1000) this.smoothGround = { at: t, on: comfortOn('smoothTerrain') };
       this.terrainR.smooth = this.smoothGround.on;
       this.terrainR.draw(this.cam, t);
       // territory border stones: ground decals after the terrain, before every object (rendering/territory.md 3)
@@ -722,13 +724,13 @@ class Game implements HudHost {
   }
 
   /**
-   * Enhanced option (settings cursorHints, off by default): what a right-click on the object
+   * Comfort option (settings cursorHints, Enhanced Edition only, off by default): what a right-click on the object
    * under the mouse would do (attack, board, harvest, order) overrides the rule's cursor; a plain
    * move keeps it. The original has no such cursors (cursors.md 7.1).
    */
   private updateHints(w: World, now: number): void {
     if (now - this.hints.at > 1000) {
-      const on = loadSettings().cursorHints;
+      const on = comfortOn('cursorHints');
       if (this.hints.on && !on) this.applyCursor();
       this.hints = { at: now, on };
     }
@@ -1049,15 +1051,15 @@ class Game implements HudHost {
     return [{ page: c.page, r: c.r, x: x + x0, y: y + y0, depth }];
   }
 
-  /** enhanced option: smooth movement (settings smoothMovement); off = the original's step drawing */
+  /** comfort option (Enhanced Edition, comfortOn): smooth movement; off = the original's step drawing */
   private smoothOn(now: number): boolean {
-    if (now - this.smooth.at > 1000) this.smooth = { at: now, on: loadSettings().smoothMovement };
+    if (now - this.smooth.at > 1000) this.smooth = { at: now, on: comfortOn('smoothMovement') };
     return this.smooth.on;
   }
 
-  /** selection rings: off in the original (it tints, objects.md 7.1); option for the enhanced mode */
+  /** selection rings: off in the original (it tints, objects.md 7.1); comfort option of the Enhanced Edition */
   private ringsOn(now: number): boolean {
-    if (now - this.rings.at > 1000) this.rings = { at: now, on: loadSettings().selectionRings };
+    if (now - this.rings.at > 1000) this.rings = { at: now, on: comfortOn('selectionRings') };
     return this.rings.on;
   }
 
@@ -1078,13 +1080,15 @@ class Game implements HudHost {
       player: this.player,
       snapshot: { ...this.world.snapshot(), fog: this.vision ? { explored: this.vision.saveExplored(), seen: [...this.vision.seen] } : undefined } as WorldSnapshot,
       missionData: (this.current.campaign === FREEPLAY_CAMPAIGN.id || this.current.campaign === FREEPLAY_AO.id) ? this.mission ?? undefined : undefined,
+      edition: this.world.edition,
     };
   }
 
   async loadSave(save: SaveGame): Promise<void> {
     const c = ALL_CAMPAIGNS.find(x => x.id === save.mission.campaign) ?? [FREEPLAY_CAMPAIGN, FREEPLAY_AO].find(x => x.id === save.mission.campaign);
     if (!c) throw new Error(t('Unbekannte Kampagne im Spielstand'));
-    await this.loadMission(c, save.mission.index, save.player, save.snapshot, undefined, save.missionData);
+    // the save's edition (older saves: classic), whatever the edition in use
+    await this.loadMission(c, save.mission.index, save.player, save.snapshot, undefined, save.missionData, editionOf(save));
     status(t('Spielstand „{0}“ geladen', save.name));
   }
 
@@ -1135,14 +1139,14 @@ class Game implements HudHost {
       const base = (await this.data.missions(FREEPLAY_CAMPAIGN))[0];
       const fp = applyFreePlay(base, { size: 1, resources: setup.resources ?? 2, development: setup.development ?? 2, stock: setup.stock ?? 2, players }, setup.seed ?? 1);
       const m = { ...fp, sizeBits: setup.sizeBits ?? fp.sizeBits, goals: [] };
-      await this.loadMission(FREEPLAY_CAMPAIGN, races[you], races[you], undefined, races.slice(0, players), m);
+      await this.loadMission(FREEPLAY_CAMPAIGN, races[you], races[you], undefined, races.slice(0, players), m, editionOf(setup));
     } else {
       // slot 0 plays the mission's human race, further slots the other present races
       const m = (await this.data.missions(c))[setup.mission ?? 0];
       races = [m.humanRace, ...m.races.filter(r => r.present && r.race !== m.humanRace).map(r => r.race)]
         .filter(r => r >= 0);
       for (const r of [0, 1, 2]) if (!races.includes(r)) races.push(r);
-      await this.loadMission(c, setup.mission ?? 0, races[you], undefined, races.slice(0, players));
+      await this.loadMission(c, setup.mission ?? 0, races[you], undefined, races.slice(0, players), undefined, editionOf(setup));
     }
     this.world!.netHost = races[0];   // slot 0 hosts: its speed command counts, no cheats (economy.md 1.2)
     this.lockstep = new Lockstep(this.world!, you, players, msg => net.send(msg), races);
@@ -1152,12 +1156,13 @@ class Game implements HudHost {
 
   /** start a lockstep game from a finished free-play record: the front end's lobby
    *  (frontend/multiplayer.ts) builds `m` from the start message, identical on every client;
-   *  `slotRaces` = race of each human slot, the record's other present races are computer players */
-  async startLockstep(c: Campaign, m: Mission, slotRaces: number[], you: number, net: { on: NetClient['on']; send: NetClient['send'] }): Promise<void> {
+   *  `slotRaces` = race of each human slot, the record's other present races are computer players;
+   *  `ed` = the host's edition from the start message */
+  async startLockstep(c: Campaign, m: Mission, slotRaces: number[], you: number, net: { on: NetClient['on']; send: NetClient['send'] }, ed: Edition = 'classic'): Promise<void> {
     const early: ServerMsg[] = [];
     this.netOff?.();
     this.netOff = net.on(msg => { if (this.lockstep) this.lockstep.receive(msg); else early.push(msg); });
-    await this.loadMission(c, 0, slotRaces[you], undefined, slotRaces, m);
+    await this.loadMission(c, 0, slotRaces[you], undefined, slotRaces, m, ed);
     this.world!.netHost = slotRaces[0];
     this.lockstep = new Lockstep(this.world!, you, slotRaces.length, msg => net.send(msg), slotRaces);
     for (const msg of early) this.lockstep.receive(msg);
@@ -1238,8 +1243,10 @@ async function main(): Promise<void> {
     win.anMenu = await startFrontEnd({ music, data, game, version: info.version ?? '' });
     return;
   }
-  // developer / tool mode (?c=..&m=.. or ?dev): load a mission directly, dev bar with ?dev
+  // developer / tool mode (?c=..&m=.. or ?dev): load a mission directly, dev bar with ?dev; no
+  // edition screen: Classic, or the Enhanced Edition with ?edition=enhanced
   if (params.has('dev')) $('bar').hidden = false;
+  if (params.get('edition') === 'enhanced') setEdition('enhanced');
   await data.load(status);
   const game = new Game($('view'), data);
   game.onMenu = openGameMenu;
@@ -1282,7 +1289,7 @@ function setupSaves(game: Game): void {
   const fmt = (t: number) => new Date(t).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' });
   const refresh = async () => {
     list.innerHTML = '';
-    const all = await saves.list();
+    const all = (await saves.list()).filter(i => editionOf(i) === edition());
     if (!all.length) list.innerHTML = `<div class="dim">${t('Noch keine Spielstände.')}</div>`;
     for (const info of all) {
       const row = document.createElement('div'); row.className = 'row';
@@ -1356,7 +1363,7 @@ function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectE
       for (const r of rooms) {
         const b = document.createElement('button');
         b.textContent = `${r.name} (${r.players.length}/${r.maxPlayers}) – ${r.host}`;
-        b.onclick = () => net.send({ t: 'join', room: r.id });
+        b.onclick = () => net.send({ t: 'join', room: r.id, edition: edition() });
         list.append(b);
       }
     }
@@ -1364,7 +1371,7 @@ function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectE
   net.on(m => {
     if (m.t === 'rooms') render(m.rooms);
     else if (m.t === 'room') { inRoom = m.room; you = m.you; render(null); }
-    else if (m.t === 'left') { inRoom = null; render(null); net.send({ t: 'list' }); }
+    else if (m.t === 'left') { inRoom = null; render(null); net.send({ t: 'list', edition: edition() }); }
     else if (m.t === 'error') status(t(m.message)); // the lobby's German texts are i18n keys
     else if (m.t === 'start') {
       panel.hidden = true;
@@ -1378,14 +1385,14 @@ function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectE
   };
   $('mp').onclick = async () => {
     panel.hidden = !panel.hidden;
-    if (!panel.hidden) { await connect(); net.send({ t: 'list' }); }
+    if (!panel.hidden) { await connect(); net.send({ t: 'list', edition: edition() }); }
   };
-  $('refresh').onclick = () => net.send({ t: 'list' });
+  $('refresh').onclick = () => net.send({ t: 'list', edition: edition() });
   $('create').onclick = async () => {
     await connect();
     net.send({
       t: 'create', name: t('{0}s Spiel', nameIn.value.trim() || t('Spieler')), maxPlayers: 4,
-      setup: { mode: 'mission', campaign: campSel.value, mission: Number(missSel.value) },
+      setup: { mode: 'mission', campaign: campSel.value, mission: Number(missSel.value), edition: edition() },
     });
   };
 }

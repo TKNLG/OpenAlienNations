@@ -58,13 +58,17 @@ Wähle den Ordner, der `Data` und `Bin` enthält; mit `--setup` wählst du neu. 
 Mehr in [docs/server.md](docs/server.md#multiplayer-hosting) (englisch).
 </details>
 
+## Klassisch und Erweiterte Edition
+
+Der erste Bildschirm fragt nach der Edition. **Klassisch** ist der originalgetreue Nachbau des Spiels, mit allen Eigenheiten. Die **Erweiterte Edition** ist die Fassung, die Fehlerbehebungen, Neuabstimmung und einen klügeren Computergegner bekommen soll; diese Arbeit steht noch aus, deshalb unterscheidet sie sich vorerst nur durch die optionalen Komfortfunktionen unten. Spielstände, Kampagnenfortschritt und Mehrspieler-Sitzungen werden für jede Edition getrennt geführt, und **Spiel verlassen** im Hauptmenü führt zu diesem Bildschirm zurück.
+
 ## Spielstände
 
 Spielstände werden **in deinem Browser** gespeichert, getrennt für jeden Browser und jede Adresse. Zum Sichern oder Mitnehmen: **Exportieren** / **Importieren** im Menü **Spiel laden**.
 
 ## Einstellungen im Spiel
 
-Einstellungen → Grafik → **HD-Grafik** schaltet die HD-Oberfläche um (Alle / Teilweise / Aus); Einstellungen → **Erweitert** enthält optionale Komfortfunktionen, die es im Original nicht gibt, alle standardmäßig aus.
+Einstellungen → Grafik → **HD-Grafik** schaltet die HD-Oberfläche um (Alle / Teilweise / Aus), in beiden Editionen; in der Erweiterten Edition enthält Einstellungen → **Erweitert** optionale Komfortfunktionen, die es im Original nicht gibt, alle standardmäßig aus.
 
 ## Probleme?
 

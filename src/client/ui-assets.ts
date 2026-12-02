@@ -5,6 +5,8 @@ import { parseGdIndex, decodeGdFrames, pixelHash, type GdEntry } from '../format
 import { parseDvf, type Font } from '../formats/dvf.ts';
 import { fetchBytes } from './data.ts';
 import { pickPackKey, type HdManifest } from './hd-pack.ts';
+import { edition, onEditionChange, pickEditionArt, type EditionArtManifest } from './edition.ts';
+import { lang } from './i18n.ts';
 
 export const RACE_UI_DIR = ['AMAZONS', 'PIMONS', 'SAJIKI'];
 
@@ -119,6 +121,40 @@ function loadHd(c: HTMLCanvasElement, archive: string, name: string, frame: numb
   }).catch(() => { /* no pack: the original art stays */ });
 }
 
+// ------------------------------------------------------------------ edition art
+//
+// Enhanced Edition only (docs/ui/side-panel.md 10 "Edition art"): a picture listed in the "enhanced"
+// map of hd/manifest.json is drawn with its edition image (hd/enhanced/<file>, chosen by the
+// language of the player's game data) instead of the original, whatever the HD level, scaled to
+// the picture's logical size like pack art. Classic never uses it. Loaded when a frame is decoded
+// in the Enhanced Edition, or when the edition switches to it.
+
+const editionArt = new WeakMap<object, HdImage>();
+let editionArtOn = edition() === 'enhanced';
+onEditionChange(e => {
+  editionArtOn = e === 'enhanced';
+  if (editionArtOn) for (const ui of allUi) ui.loadEditionArt();
+  for (const f of hdListeners) f();   // repaint with or without it
+});
+
+/** fetch the edition image of a frame, if the manifest lists one, scaled once to `target` */
+function loadEditionArt(c: HTMLCanvasElement, archive: string, name: string, frame: number, target: number): void {
+  if (editionArt.has(c)) return;
+  void manifest().then(async m => {
+    const file = pickEditionArt(m as unknown as EditionArtManifest | null, archive, name, frame, lang());
+    if (!file) return;
+    const r = await fetch(`/hd/enhanced/${file}`);
+    if (!r.ok) return;
+    const blob = await r.blob();
+    const w = Math.round(c.width * target), h = Math.round(c.height * target);
+    let bmp: ImageBitmap;
+    try { bmp = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); }
+    catch { bmp = await createImageBitmap(blob); }
+    editionArt.set(c, bmp);
+    changed(c);
+  }).catch(() => { /* no pack or no such file: the original art stays */ });
+}
+
 /**
  * Link the pack's image of a sprite of a world archive ("dv.gd", "addon.gd": the side-panel
  * portraits) to its canvas, scaled once to `target` pixels per pixel. `hash`: the player's
@@ -136,7 +172,9 @@ export function requestPackHd(c: HTMLCanvasElement, archive: string, name: strin
     const orig = proto.drawImage;
     proto.drawImage = function (this: CanvasRenderingContext2D, img: unknown, ...rest: unknown[]) {
       const a = rest as number[];
-      const hd = hdOn && img && typeof img === 'object' ? hdFor(img) : undefined;
+      const o = img && typeof img === 'object' ? img : undefined;
+      // edition art first (Enhanced Edition, any HD level), then the HD level's image
+      const hd = o ? (editionArtOn ? editionArt.get(o) : undefined) ?? (hdOn ? hdFor(o) : undefined) : undefined;
       if (!hd) return orig.call(this, img, ...rest);
       const src = img as { width: number; height: number };
       const k = hd.width / src.width, kh = hd.height / src.height;
@@ -205,6 +243,13 @@ export class UiImages {
 
   loadMissingHd(): void { for (const [name, frames] of this.cache) this.requestHd(name, frames); }
 
+  private requestEditionArt(name: string, frames: HTMLCanvasElement[]): void {
+    frames.forEach((c, f) => loadEditionArt(c, this.hdKey, name, f, this.hdTarget));
+  }
+
+  /** edition art for every frame decoded so far (the edition switched to Enhanced) */
+  loadEditionArt(): void { for (const [name, frames] of this.cache) this.requestEditionArt(name, frames); }
+
   /** decoded frame as a canvas (straight alpha), cached */
   get(name: string, frame = 0): HTMLCanvasElement | undefined {
     let frames = this.cache.get(name);
@@ -216,6 +261,7 @@ export class UiImages {
       this.cache.set(name, frames);
       this.hashes.set(name, rgba.map(px => pixelHash(px)));
       if (hdOn) this.requestHd(name, frames);
+      if (editionArtOn) this.requestEditionArt(name, frames);
     }
     return frames[Math.min(frame, frames.length - 1)];
   }

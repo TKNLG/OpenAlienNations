@@ -79,7 +79,8 @@ addresses they were derived from, so any claim can be re-checked.
 - `architecture/`: simulation/lockstep, multiplayer, AI integration with the list of remaining
   deviations (`integration-ai.md` §7, §7a–c), add-on integration, runtime recorder,
   `fidelity-audit.md` (the 2026-11 audit work list).
-- `roadmap.md` (vanilla now / enhanced later), `release.md`.
+- `roadmap.md` (Classic and the Enhanced Edition, ideas), `game/enhanced-edition.md` (Enhanced
+  Edition design), `release.md`.
 - Player docs linked from the README: `install.md` (game folder, add-on, music, config file),
   `options.md`, `server.md` (Docker, NAS, multiplayer hosting), `faq.md`; developer entry:
   `CONTRIBUTING.md` in the repo root.
@@ -124,7 +125,8 @@ from a read-only folder, hosts lobbies, relays lockstep commands over WebSocket)
 | free play / random maps | world populator: nature clusters, point lists, start positions (docs/formats/world-populate.md); founding towns with the city founder |
 | Gold Edition add-on (islands, ships) | add-on data, island maps and generator, AO campaigns and menus; harbours, shipyards, fishing, transport and war ships in the engine (docs/game/addon.md) and their side-panel pages (passengers, trade routes, ship info) |
 | HD UI pack | menus and side panels upscaled 4x (Real-ESRGAN animevideov3, icons xBR x4 + unsharp), shipped in `hd/`, setting "HD-Grafik" Alle / Teilweise / Aus, pack images checked against the player's pictures by pixel checksum (`ui/side-panel.md` 10; tools/hdpack) |
-| enhanced options | optional comfort options that differ from the original, all off by default (= vanilla): selection rings, smooth movement, cursor hints, advisor queue; Einstellungen -> "Erweitert" (docs/roadmap.md) |
+| editions | Classic (the faithful rebuild) and the Enhanced Edition, chosen on the edition screen (front-end.md 3.14); `World.edition` saved, hashed and sent to multiplayer peers; saves, campaign progress and sessions per edition (docs/roadmap.md) |
+| enhanced options | Enhanced Edition only: optional comfort options that differ from the original, all off by default (= the original): selection rings, smooth movement, cursor hints, advisor queue, smooth terrain; Einstellungen -> "Erweitert" (docs/roadmap.md) |
 | building foundations, worn paths | buildings level and pave their ground permanently; busy routes become paths that speed units up (docs/game/units-and-jobs.md 6.6, 4.5) |
 
 ## 5. Open items
@@ -155,8 +157,8 @@ from a read-only folder, hosts lobbies, relays lockstep commands over WebSocket)
    hunting-ground job, as ours does (`ai-diplomacy-trade.md` 1.8). Still open, not AI: town-mode
    inhabitants command 0x43; mentor #16 condition. Remaining AI deviations in
    `integration-ai.md` §7.
-7. Enhanced-mode ideas in `roadmap.md` (smarter advisor queue, 8 players, HD game sprites,
-   stronger AI, sticky police target if wanted).
+7. Enhanced Edition ideas in `roadmap.md` and `game/enhanced-edition.md` (smarter advisor
+   queue, 8 players, HD game sprites, stronger AI, sticky police target if wanted).
 8. Releases: optional exact Node 24 pin in the workflow; unsigned .exe (SmartScreen, Node icon).
 
 ## 6. Things tried and disproved (don't redo)

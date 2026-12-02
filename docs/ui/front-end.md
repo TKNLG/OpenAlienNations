@@ -131,6 +131,8 @@ question as a word-wrapped text block at (250,270)-(575,399) in `dv18pt` brown, 
 
 ```
 start ─► intro video (640x480) ─► MAIN MENU
+         (rebuild: ─► EDITION SCREEN (3.14, ours) ─ Klassisch / Erweiterte Edition ─► MAIN MENU;
+                       its Spiel verlassen ─► quit program)
 MAIN MENU
  ├─ Einspielermodus ─► SINGLE-PLAYER MODE
  │    ├─ Einführung ───────► MISSION LIST (tutorials) ─► BRIEFING ─OK─► LOADING ─► game
@@ -142,7 +144,7 @@ MAIN MENU
  │                                                                      └─ Weltparameter ─► WORLD PARAMETERS (MP)
  ├─ Spiel laden ─► LOAD LIST ─slot─► LOADING ─► game
  ├─ Einstellungen ─► SETTINGS ─► GRAPHICS / SOUND / CONTROLS / DELETE SAVEGAME
- └─ Spiel verlassen ─► quit program
+ └─ Spiel verlassen ─► quit program (rebuild: EDITION SCREEN, 3.14)
 
 game ─ESC or disk icon─► OPTIONS MENU (game paused)
  ├─ Auftrag lesen ─► BRIEFING (read-only: OK and Zurück return to OPTIONS MENU)
@@ -190,7 +192,7 @@ Background `MAINMENU`, no title (the logo is part of the art).
 | `#66 "Mehrspielermodus"` | (230,295)-(565,334) | same | multiplayer name screen (3.13.1) |
 | `#67 "Spiel laden"` | (230,350)-(565,389) | same | load list (3.10), "Zurück" there returns here |
 | `#68 "Einstellungen"` | (230,390)-(565,429) | same | settings menu (3.9) |
-| `#247 "Spiel verlassen"` | (230,450)-(565,490) | same | quit the program |
+| `#247 "Spiel verlassen"` | (230,450)-(565,490) | same | quit the program (rebuild: back to the edition screen, 3.14) |
 | version label | (600,580)-(790,595) | `dv7pts2`, white, right / bottom | text = `Version` from section `[Info]` of the game's ini, default `"v2.??"`. The rebuild shows its own version |
 
 Opening the main menu also leaves any multiplayer session.
@@ -526,6 +528,41 @@ session. Clicking a free race: mode 4, `Infinite.mdb` record = race index, apply
 | `#115 "Spiel starten"` | (400,500)-(580,520) | same | host only, appears when all players have joined. Sends "start" with world size bits and seed; everybody goes to the loading screen |
 
 In-game chat prompts `#201`, `#244`..`#246` (F1..F4) belong to the in-game UI.
+
+### 3.14 Edition screen (our addition, not in the original)
+
+The rebuild has two editions (docs/roadmap.md "Enhanced Edition"): **Klassisch** (Classic, the
+faithful rebuild) and the **Erweiterte Edition** (Enhanced Edition). This screen chooses one. It
+is shown at every page load once the menu art has loaded, before the main menu, and the main
+menu's `#247 "Spiel verlassen"` returns to it (so the edition can only change between games).
+Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
+
+| element | rect | font, colour, align | action |
+|---|---|---|---|
+| title "Wähle die Edition" (ours) | (230,262)-(565,291) | `dv18pt`, blue, C | - |
+| "Klassisch" (ours) | (230,305)-(565,344) | `dv18pt`, brown / red, C | Classic, then the main menu (3.2) |
+| "Erweiterte Edition" (ours) | (230,360)-(565,399) | same | Enhanced Edition, then the main menu |
+| mark "zuletzt gewählt" (ours) | (230,341)-(565,354) under Klassisch, or (230,396)-(565,409) under Erweiterte Edition | `dv7pts2`, brown, C | - (only when a choice is remembered) |
+| `#247 "Spiel verlassen"` | (300,450)-(500,490) | `dv14pt`, brown / red, C | quit: the original main menu's action (a browser tab can only try to close itself, else a message says so) |
+| version label | (500,580)-(790,595) | `dv7pts2`, white, right / bottom | as in 3.2 |
+
+- The menu music starts here (it starts with the main menu in the original, 7).
+- The last choice is stored (browser storage `an.edition`) only to show the mark; the player
+  always chooses. While this screen is open no edition is chosen: it behaves as Classic (no
+  edition art, side-panel.md 10).
+- The edition names come from one place (`editionName` in `src/client/edition.ts`, English
+  "Classic" / "Enhanced Edition", French "Classique" / "Édition améliorée").
+- **Classic:** every screen looks and behaves as specified on this page.
+- **Enhanced Edition:** the main menu's version label adds " - Erweiterte Edition"; the settings
+  menu (3.9, from the main menu and from the in-game options menu) has a fifth button
+  "Erweitert" at (230,431)-(565,460), `dv14pt` brown / red, with the comfort options
+  (docs/roadmap.md); menu pictures may be replaced by edition art (side-panel.md 10).
+- **Per edition:** saves (3.10: every list shows only the saves of the edition in use; the
+  autosave and quicksave slots exist once per edition), campaign progress (5: Classic keeps the
+  existing storage, the Enhanced Edition has its own) and multiplayer sessions (3.13.3: a client
+  lists and joins only sessions of its edition; the host's edition is part of the start message).
+- Developer mode (`?c=`, `?dev`) has no edition screen: Classic, or the Enhanced Edition with
+  `?edition=enhanced`.
 
 ## 4. Stored settings and progress
 

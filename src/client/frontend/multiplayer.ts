@@ -6,7 +6,9 @@
 // The server keeps the race each member has claimed and the host's choice for the races nobody
 // claims (computer player or nobody); the start message carries one seat per race, from which
 // every client builds the identical free-play record (freeplay.ts mpMission). Our extensions
-// beyond the original: computer players, starting before the session is full, passwords.
+// beyond the original: computer players, starting before the session is full, passwords, and
+// sessions per edition (a client lists and joins only sessions of the edition in use; the host's
+// edition travels in the setup, so every peer builds a world of that edition).
 
 import type { GameSetup, RoomInfo, Seat, ServerMsg } from '../../net/protocol.ts';
 import { RACES } from '../../net/protocol.ts';
@@ -18,6 +20,7 @@ import { C, Label, ListBox, R, SpriteButton, TextEdit, type ListLine, type Widge
 import { mpDefaults, mpMission, randomSeed, slotRaces, SIZE_BITS, FREEPLAY_CAMPAIGN, type FreePlayParams } from './freeplay.ts';
 import { errText, type FrontEndApp, type GameHost } from './app.ts';
 import { t } from '../i18n.ts';
+import { edition, editionOf } from '../edition.ts';
 
 type View = 'name' | 'sessions' | 'join-password' | 'new' | 'new-password' | 'race' | 'chat' | null;
 
@@ -53,6 +56,8 @@ export class Multiplayer {
     this.params = mpDefaults();
     this.sessionName = this.s(107);
     this.password = '';
+    this.rooms = [];   // the edition may have changed since the last list
+
     this.nameScreen();
   }
 
@@ -71,8 +76,11 @@ export class Multiplayer {
   private setView(v: View): void {
     this.view = v;
     clearInterval(this.refresh);
-    if (v === 'sessions') this.refresh = window.setInterval(() => this.net?.send({ t: 'list' }), 7000); // 3.13.3
+    if (v === 'sessions') this.refresh = window.setInterval(() => this.list(), 7000); // 3.13.3
   }
+
+  /** ask for the open sessions of the edition in use */
+  private list(): void { this.net?.send({ t: 'list', edition: edition() }); }
 
   /** my claimed race in the room, -1 = none */
   private get myRace(): number { return this.room?.players.find(p => p.slot === this.you)?.race ?? -1; }
@@ -111,7 +119,7 @@ export class Multiplayer {
 
   private sessions(): void {
     this.setView('sessions');
-    this.net?.send({ t: 'list' });
+    this.list();
     this.drawSessions();
   }
 
@@ -125,7 +133,7 @@ export class Multiplayer {
       app.title(this.s(100)),
       list,
       app.button(R(250, 420, 340, 470), this.s(74), () => this.newSession()),
-      app.button(R(410, 420, 600, 470), this.s(101), () => this.net?.send({ t: 'list' })),
+      app.button(R(410, 420, 600, 470), this.s(101), () => this.list()),
       app.back(R(340, 450, 460, 500), back),
     ], back);
   }
@@ -134,14 +142,14 @@ export class Multiplayer {
     const r = this.rooms[i];
     if (!r) return;
     if (r.locked) this.joinPassword(r);
-    else this.net?.send({ t: 'join', room: r.id });
+    else this.net?.send({ t: 'join', room: r.id, edition: edition() });
   }
 
   /** password of a protected session: the name-screen layout (3.13.1) with a masked edit */
   private joinPassword(r: RoomInfo): void {
     this.setView('join-password');
     const app = this.app;
-    const go = () => this.net?.send({ t: 'join', room: r.id, password: edit.value });
+    const go = () => this.net?.send({ t: 'join', room: r.id, password: edit.value, edition: edition() });
     const edit: TextEdit = new TextEdit(227, 350, app.fe, '', 20, C.black, go);
     edit.mask = true;
     const back = () => this.sessions();
@@ -196,12 +204,12 @@ export class Multiplayer {
 
   /** create the session; the host draws the terrain seed here (3.13.4) and sends all four
    *  world parameters and the add-on flag (the original sent size, seed and the AO flag, 8,
-   *  addon.md 11.5) */
+   *  addon.md 11.5), and the edition in use (ours) */
   private create(): void {
     const p = this.params;
     this.net?.send({
       t: 'create', name: this.sessionName || this.s(107), maxPlayers: p.players, password: this.password,
-      setup: { mode: 'random', seed: randomSeed(), sizeBits: SIZE_BITS[p.size], resources: p.resources, development: p.development, stock: p.stock, addon: !!p.addon },
+      setup: { mode: 'random', seed: randomSeed(), sizeBits: SIZE_BITS[p.size], resources: p.resources, development: p.development, stock: p.stock, addon: !!p.addon, edition: edition() },
     });
   }
 
@@ -298,7 +306,8 @@ export class Multiplayer {
   private onMessage(m: ServerMsg): void {
     switch (m.t) {
       case 'rooms':
-        this.rooms = m.rooms;
+        // the server lists only our edition's sessions; an older server may send them all
+        this.rooms = m.rooms.filter(r => editionOf(r.setup) === edition());
         if (this.view === 'sessions') this.drawSessions();
         break;
       case 'room': {
@@ -371,7 +380,7 @@ export class Multiplayer {
     const run = async (g: GameHost) => {
       if (random) {
         const base = (this.bases.get(c.id) ?? await app.missions(c))[0];
-        await g.startLockstep(c, mpMission(base, setup, seats), slotRaces(seats), you, relay);
+        await g.startLockstep(c, mpMission(base, setup, seats), slotRaces(seats), you, relay, editionOf(setup));
       } else {
         // a campaign-mission room (developer lobby in main.ts): the old path
         stopEarly();

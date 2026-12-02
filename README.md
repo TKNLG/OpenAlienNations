@@ -58,13 +58,17 @@ Point it at the folder that contains `Data` and `Bin`; start with `--setup` to c
 More in [docs/server.md](docs/server.md#multiplayer-hosting).
 </details>
 
+## Classic and Enhanced Edition
+
+The first screen asks for the edition. **Classic** is the faithful rebuild of the original game, quirks included. The **Enhanced Edition** is the version that will get fixes, rebalancing and a smarter computer player; that work is still to come, so for now it differs only by the optional comforts below. Saves, campaign progress and multiplayer sessions are kept separately for each edition, and **Exit game** in the main menu leads back to this screen. German edition: **Klassisch** / **Erweiterte Edition**, **Spiel verlassen**.
+
 ## Saves
 
 Saved games are stored **in your browser**, separately for each browser and address. To back them up or move them, use **Export** / **Import** in the **Load game** menu (German edition: **Exportieren** / **Importieren** in **Spiel laden**).
 
 ## In-game settings
 
-Settings → Graphics → **HD graphics** switches the HD interface (All / Partly / Off); Settings → **Enhanced** has optional comforts that are not in the original, all off by default.
+Settings → Graphics → **HD graphics** switches the HD interface (All / Partly / Off) in both editions; in the Enhanced Edition, Settings → **Enhanced** has optional comforts that are not in the original, all off by default.
 
 ## Problems?
 

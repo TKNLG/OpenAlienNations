@@ -77,6 +77,19 @@ from the host's seed (addon.md 9.5; a cycle of failing seeds continues from a de
 seed, integration-addon.md 7), so all clients agree without the host sending a final seed.
 The race screen uses `RASSENWAHLAO` and the loading screen `LOADING_B`.
 
+## Editions
+
+Sessions belong to an edition (docs/roadmap.md "Enhanced Edition"). The host's edition is
+`setup.edition`; on `create` the server always states it (absent = `'classic'`), so the room
+info and the `start` message carry it and every client builds its world with it
+(`Game.startLockstep` / `startMultiplayer` pass it to `loadMission`, `WorldSetup.edition`), not
+with its own. `list` carries the client's edition and the server answers only with sessions of
+that edition; `join` carries it too, and a session of the other edition is refused like a
+missing one (`error`, code `room`). Absent fields mean Classic, so an older client sees only
+Classic sessions; the developer lobby (`main.ts`) sends the edition in use (Classic unless
+`?edition=enhanced`). The client also filters the list itself. The protocol has no version
+number.
+
 ## Why this model
 
 - Traffic is tiny: a few bytes per player per tick, so it works over any home network or the

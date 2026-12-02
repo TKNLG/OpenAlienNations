@@ -1,10 +1,11 @@
-// Front-end screen flow: main menu, single player, race selection, mission list, briefing, world
-// parameters, loading, settings, load/save/delete lists, in-game options menu and mission end.
-// Spec: docs/ui/front-end.md sections 2, 3, 5, 6, 7 (section numbers in the comments below).
+// Front-end screen flow: edition screen (our addition), main menu, single player, race selection,
+// mission list, briefing, world parameters, loading, settings, load/save/delete lists, in-game
+// options menu and mission end. Spec: docs/ui/front-end.md sections 2, 3, 5, 6, 7 (section numbers
+// in the comments below).
 
 import { CAMPAIGNS, CAMPAIGNS_AO, FREEPLAY_AO, type Campaign, type GameData } from '../data.ts';
 import type { Mission } from '../../formats/mission.ts';
-import type { WorldSnapshot } from '../../engine/world.ts';
+import type { Edition, WorldSnapshot } from '../../engine/world.ts';
 import type { GameSetup } from '../../net/protocol.ts';
 import type { NetClient } from '../net.ts';
 import type { Music } from '../audio.ts';
@@ -18,14 +19,16 @@ import { applyFreePlay, randomSeed, spDefaults, FREEPLAY_CAMPAIGN, type FreePlay
 import { Multiplayer } from './multiplayer.ts';
 import { setHdMode } from '../ui-assets.ts';
 import { t, type TextError } from '../i18n.ts';
+import { edition, setEdition, editionName, editionOf, rememberedEdition, rememberEdition, specialSaveId } from '../edition.ts';
 
 /** what the front end needs from the running game (implemented by the Game class in main.ts) */
 export interface GameHost {
-  loadMission(c: Campaign, index: number, player?: number, snapshot?: WorldSnapshot, humans?: number[], override?: Mission): Promise<void>;
+  /** `ed`: the world's edition; default the edition in use (edition.ts) */
+  loadMission(c: Campaign, index: number, player?: number, snapshot?: WorldSnapshot, humans?: number[], override?: Mission, ed?: Edition): Promise<void>;
   startMultiplayer(setup: GameSetup, players: number, you: number, net: NetClient, slotRaces?: number[]): Promise<void>;
   /** lockstep game from a free-play record every client built identically (multiplayer.ts);
-   *  `slotRaces` = race of each human slot */
-  startLockstep(c: Campaign, m: Mission, slotRaces: number[], you: number, net: { on: NetClient['on']; send: NetClient['send'] }): Promise<void>;
+   *  `slotRaces` = race of each human slot, `ed` = the host's edition */
+  startLockstep(c: Campaign, m: Mission, slotRaces: number[], you: number, net: { on: NetClient['on']; send: NetClient['send'] }, ed?: Edition): Promise<void>;
   makeSave(name: string): SaveGame | null;
   loadSave(save: SaveGame): Promise<void>;
   /** stop the running game (world dropped, lockstep detached) */
@@ -126,26 +129,64 @@ export class FrontEndApp {
   }
   private changed(): void { saveSettings(this.settings); this.applySettings(); }
 
-  // ---------------------------------------------------------------- 3.2 main menu
-
-  mainMenu(): void {
+  /** stop whatever runs and play the menu music: the main menu and the edition screen */
+  private toMenus(): void {
     this.mp.leave();
     this.session = null;
     this.inGame = false;
     this.devMode = false;
     this.music.playMenu();
+  }
+
+  /** version label at the bottom right (3.2); the Enhanced Edition adds its name */
+  private versionLabel(withEdition: boolean): Label {
+    const text = `OpenAlienNations ${this.version}${withEdition && edition() === 'enhanced' ? ` - ${editionName('enhanced')}` : ''}`;
+    return new Label(R(500, 580, 790, 595), text, 'dv7pts2', C.white, 'R', false, 'B');
+  }
+
+  // ---------------------------------------------------------------- 3.14 edition screen (our addition)
+
+  /**
+   * The first screen at every page load, before the main menu (not in the original): Classic or
+   * the Enhanced Edition (docs/roadmap.md). The last choice is only marked ("zuletzt gewählt");
+   * the player always chooses. The main menu's "Spiel verlassen" returns here; the old quit
+   * moved to this screen's smaller third button.
+   */
+  editionScreen(): void {
+    this.toMenus();
+    // no edition chosen yet: Classic, as at page load (so this screen never shows edition art)
+    setEdition('classic');
+    const pick = (e: Edition) => { setEdition(e); rememberEdition(e); this.mainMenu(); };
+    const big = (r: Rect, e: Edition) => this.button(r, editionName(e), () => pick(e), 'dv18pt');
+    const w: Widget[] = [
+      this.title(t('Wähle die Edition'), R(230, 262, 565, 291)),
+      big(R(230, 305, 565, 344), 'classic'),
+      big(R(230, 360, 565, 399), 'enhanced'),
+      this.button(R(300, 450, 500, 490), this.s(247), () => this.quit()),
+      this.versionLabel(false),
+    ];
+    const last = rememberedEdition();
+    if (last) w.push(this.label(last === 'classic' ? R(230, 341, 565, 354) : R(230, 396, 565, 409), t('zuletzt gewählt'), 'C', 'dv7pts2'));
+    this.show(w);
+  }
+
+  // ---------------------------------------------------------------- 3.2 main menu
+
+  mainMenu(): void {
+    this.toMenus();
     const big = (r: Rect, id: number, f: () => void) => this.button(r, this.s(id), f, 'dv18pt');
     this.show([
       big(R(230, 255, 565, 294), 65, () => this.singlePlayer()),
       big(R(230, 295, 565, 334), 66, () => this.mp.start()),
       big(R(230, 350, 565, 389), 67, () => void this.loadList('main')),
       big(R(230, 390, 565, 429), 68, () => this.settingsMenu('main')),
-      big(R(230, 450, 565, 490), 247, () => this.quit()),
-      new Label(R(600, 580, 790, 595), `OpenAlienNations ${this.version}`, 'dv7pts2', C.white, 'R', false, 'B'),
+      // "Spiel verlassen" returns to the edition screen (3.14), which has the quit button now
+      big(R(230, 450, 565, 490), 247, () => this.editionScreen()),
+      this.versionLabel(true),
     ]);
   }
 
-  /** "Spiel verlassen": a browser tab cannot quit; try to close it, else say so */
+  /** "Spiel verlassen" of the edition screen: a browser tab cannot quit; try to close it, else say so */
   private quit(): void {
     window.close();
     setTimeout(() => this.fe.message(t('Du kannst das Browserfenster jetzt schließen.')), 200);
@@ -203,7 +244,7 @@ export class FrontEndApp {
   async missionList(c: Campaign): Promise<void> {
     let ms: Mission[];
     try { ms = await this.missions(c); } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); return; }
-    const last = Math.min(getProgress(c.id), ms.length - 1);
+    const last = Math.min(getProgress(c.id, edition()), ms.length - 1);
     const list = new ListBox(R(220, 330, 580, 450), { onPick: i => void this.briefing(c, i) }).layout(this.a);
     list.setLines(ms.slice(0, last + 1).map((m, i) => ({ text: m.title, value: i })));
     const back = c.id === 'tutorials' ? () => this.singlePlayer() : () => this.raceSelect(isAo(c) ? 'campaign-ao' : 'campaign');
@@ -381,7 +422,7 @@ export class FrontEndApp {
     if (!s || (s.kind !== 'campaign' && s.kind !== 'tutorial')) { this.mainMenu(); return; }
     this.music.playMenu();
     if (!won) { await this.briefing(s.campaign, s.index); return; }
-    recordWin(s.campaign.id, s.index);
+    recordWin(s.campaign.id, s.index, edition());
     const count = (await this.missions(s.campaign)).length;
     if (s.index + 1 < count) { await this.briefing(s.campaign, s.index + 1); return; }
     // campaign complete: the original plays the race's outro video (AVI, not playable here)
@@ -485,11 +526,11 @@ export class FrontEndApp {
     if (++this.playSeconds >= this.settings.autosave * 600) { this.playSeconds = 0; this.writeSpecial('autosave').catch(err => console.error('Autosave fehlgeschlagen', err)); }
   }
 
-  /** slot 000 (autosave) / 001 (quicksave) as fixed ids */
+  /** slot 000 (autosave) / 001 (quicksave) as fixed ids, one pair per edition */
   private async writeSpecial(kind: 'autosave' | 'quicksave'): Promise<boolean> {
     const save = this.host?.makeSave(this.s(kind === 'autosave' ? 313 : 314));
     if (!save) return false;
-    save.id = kind;
+    save.id = specialSaveId(kind, editionOf(save));
     // the game's own record (free play: the final, re-rolled seed) wins over the session's start record
     if (this.session?.mission) save.missionData ??= this.session.mission;
     await saves.put(save);
@@ -505,16 +546,17 @@ export class FrontEndApp {
 
   settingsMenu(from: From): void {
     const back = () => (from === 'main' ? this.mainMenu() : this.optionsMenu());
-    this.show([
+    const w: Widget[] = [
       this.title(this.s(68)),
       this.button(R(230, 310, 565, 340), this.s(78), () => this.graphics(from)),
       this.button(R(230, 341, 565, 370), this.s(79), () => this.sound(from)),
       this.button(R(230, 371, 565, 400), this.s(287), () => this.controls(from)),
       this.button(R(230, 401, 565, 430), this.s(323), () => void this.deleteList(from)),
-      // our addition: the optional "enhanced" comfort options (docs/roadmap.md)
-      this.button(R(230, 431, 565, 460), t('Erweitert'), () => this.enhanced(from)),
-      this.back(R(340, 470, 460, 490), back),
-    ], back);
+    ];
+    // our addition, Enhanced Edition only: the optional comfort options (docs/roadmap.md)
+    if (edition() === 'enhanced') w.push(this.button(R(230, 431, 565, 460), t('Erweitert'), () => this.enhanced(from)));
+    w.push(this.back(R(340, 470, 460, 490), back));
+    this.show(w, back);
   }
 
   /** graphics: the original's renderer switches do not apply in a browser; we offer full screen,
@@ -579,9 +621,10 @@ export class FrontEndApp {
     ], back);
   }
 
-  /** "Erweitert" (our addition, not in the original): the enhanced-mode comfort options, all off
-   *  by default (= the original). They change only the presentation, never the simulation; the
-   *  running game re-reads them within a second (main.ts, overlay.ts), so they apply at once */
+  /** "Erweitert" (our addition, not in the original; Enhanced Edition only): the comfort options,
+   *  all off by default (= the original). They change only the presentation, never the
+   *  simulation; the running game re-reads them within a second (settings.ts comfortOn, read by
+   *  main.ts and overlay.ts), so they apply at once */
   private enhanced(from: From): void {
     const st = this.settings, again = () => this.enhanced(from), back = () => this.settingsMenu(from);
     const onOff = (v: boolean) => this.s(v ? 80 : 81);
@@ -607,15 +650,17 @@ export class FrontEndApp {
 
   // ---------------------------------------------------------------- 3.10 load, save and delete lists
 
-  /** all saves: autosave, quicksave, then the player's saves (newest first) */
+  /** the saves of the edition in use (older saves are Classic): autosave, quicksave, then the
+   *  player's saves (newest first). Load, save, delete and export lists all show only these */
   private async saveInfos(): Promise<SaveInfo[]> {
-    const all = await saves.list();
-    const rank = (i: SaveInfo) => (i.id === 'autosave' ? 0 : i.id === 'quicksave' ? 1 : 2);
+    const ed = edition();
+    const all = (await saves.list()).filter(i => editionOf(i) === ed);
+    const rank = (i: SaveInfo) => saveRank(i.id);
     return all.sort((a, b) => rank(a) - rank(b) || b.savedAt - a.savedAt);
   }
 
   private saveLine(i: SaveInfo): string {
-    if (i.id === 'autosave' || i.id === 'quicksave') return i.name;
+    if (saveRank(i.id) < 2) return i.name;
     const d = new Date(i.savedAt);
     const two = (n: number) => String(n).padStart(2, '0');
     return `${i.name}  ${two(d.getDate())}.${two(d.getMonth() + 1)}. ${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -650,7 +695,12 @@ export class FrontEndApp {
     inp.onchange = async () => {
       const f = inp.files?.[0];
       if (!f) return;
-      try { await saves.importFile(f); await this.loadList(from); } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); }
+      try {
+        const save = await saves.importFile(f);
+        await this.loadList(from);
+        // a save of the other edition is kept but listed only there
+        if (editionOf(save) !== edition()) this.fe.message(t('Der Spielstand gehört zur Edition „{0}“ und erscheint nur dort.', editionName(editionOf(save))));
+      } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); }
     };
     inp.click();
   }
@@ -681,7 +731,7 @@ export class FrontEndApp {
 
   private async saveList(): Promise<void> {
     let infos: SaveInfo[];
-    try { infos = (await this.saveInfos()).filter(i => i.id !== 'autosave' && i.id !== 'quicksave'); } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); return; }
+    try { infos = (await this.saveInfos()).filter(i => saveRank(i.id) === 2); } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); return; }
     const list = this.listBox(v => this.saveName(v < 0 ? null : infos[v]));
     list.setLines([{ text: this.s(77), value: -1 }, ...infos.map((i, k) => ({ text: this.saveLine(i), value: k }))]);
     const back = () => this.optionsMenu();
@@ -726,6 +776,11 @@ export class FrontEndApp {
 }
 
 // ---------------------------------------------------------------- helpers
+
+/** list rank of a save id: 0 autosave, 1 quicksave (of either edition), 2 a player's save */
+const saveRank = (id: string) =>
+  id === specialSaveId('autosave', 'classic') || id === specialSaveId('autosave', 'enhanced') ? 0
+  : id === specialSaveId('quicksave', 'classic') || id === specialSaveId('quicksave', 'enhanced') ? 1 : 2;
 
 /** an error's message for the player; engine errors carrying a text key are translated */
 export const errText = (err: unknown) => {

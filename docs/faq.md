@@ -50,6 +50,16 @@ To keep a backup or move saves to another browser or computer: in the **Load gam
 **Export** to download a save as an `.ansave` file and **Import** to load one back (German
 edition: **Spiel laden**, **Exportieren**, **Importieren**).
 
+## Classic or Enhanced Edition?
+
+The first screen asks for the edition, every time the page loads. **Classic** is the faithful
+rebuild: the original game's rules exactly, quirks included. The **Enhanced Edition** is meant to
+fix and rebalance the game and to get a smarter computer player; that work is still to come, so
+for now it plays like Classic apart from the optional comfort settings. Each edition has its own
+saves, campaign progress and multiplayer sessions (you only see your edition's), and **Exit
+game** in the main menu leads back to the edition screen. German edition: **Klassisch** /
+**Erweiterte Edition**, **Spiel verlassen**.
+
 ## Which language are the menus in?
 
 The menus use the game's own texts from your copy, so they are in the language of your edition
@@ -63,9 +73,10 @@ settings) follow the same language.
   **Partly** (only the building pictures that match the originals exactly; the others stay
   original) and **Off** (the original art). German edition: Einstellungen → Grafik → HD-Grafik
   (Alle / Teilweise / Aus).
-- **Enhanced options:** Settings → **Enhanced** (German edition: **Erweitert**) has optional
-  comfort features that differ from the original (selection rings, smoother movement, cursor
-  hints, advisor queue). All are off by default; off means exactly the original behaviour.
+- **Enhanced options:** in the Enhanced Edition, Settings → **Enhanced** (German edition:
+  **Erweitert**) has optional comfort features that differ from the original (selection rings,
+  smoother movement, cursor hints, advisor queue, smooth terrain). All are off by default; off
+  means exactly the original behaviour. Classic has no such settings.
 
 ## Do my friends need their own copy?
 

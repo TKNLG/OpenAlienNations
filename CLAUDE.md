@@ -12,10 +12,11 @@ trademarks and the HD pack): a from-scratch, clean-room rebuild of *Alien Nation
 Node server that reads the player's own game files. Deterministic lockstep simulation (singleplayer, multiplayer, computer
 players), IndexedDB saves, HD UI pack, packaged as a Windows .exe / Linux binary / Docker image.
 
-**Goal:** the default ("vanilla") mode reproduces the original exactly, quirks included. Comfort
-features exist only as opt-in "enhanced" options (Einstellungen → Erweitert; roadmap in
-`docs/roadmap.md`), off by default. Never "improve" vanilla behaviour; if the original is odd,
-copy it and note it.
+**Goal:** the **Classic** edition reproduces the original exactly, quirks included. Fixes,
+rebalancing, the smarter computer player and comfort features belong only to the **Enhanced
+Edition** (chosen on the client's first screen; `World.edition`; design in
+`docs/game/enhanced-edition.md`, switch in `docs/roadmap.md`). Never "improve" Classic
+behaviour; if the original is odd, copy it and note it.
 
 ## Ground rules (project decisions, non-negotiable)
 
@@ -74,8 +75,9 @@ copy it and note it.
 
 ## How to work (works well, keep it)
 
-- **Fidelity first:** vanilla = the original exactly. Quirks stay. Comfort only behind enhanced
-  options, off by default.
+- **Fidelity first:** Classic = the original exactly. Quirks stay. Fixes, rebalancing and comfort
+  only in the Enhanced Edition (every enhanced rule tests `World.edition`; Classic tests stay
+  unchanged).
 - Issues usually arrive in batches from play-testing. Group them, and run **parallel background
   agents**, each with a two-phase brief (RE spec → implement from docs), the exact toolchain
   lines above, the files other agents are touching ("re-read shared files before each edit",
@@ -84,7 +86,7 @@ copy it and note it.
   a decision really needs the maintainer.
 - When a remembered behaviour and the code disagree, re-derive from the exe at instruction level
   (decompiler output has misled us several times; confirm branches in the `objdump` listing),
-  report honestly what the original does, and offer an enhanced option if the remembered
+  report honestly what the original does, and offer it for the Enhanced Edition if the remembered
   behaviour is wanted. Memory is usually right about *what it felt like*, the code about *the
   rules*; differences often had a third cause (e.g. the crop-conversion bug causing early
   criminals).

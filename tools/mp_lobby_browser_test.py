@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Two headless browsers go through the original-style multiplayer menus (docs/ui/front-end.md
-3.13): Anna creates a password-protected session (add-on toggle optional), Bert fails with a wrong
-password and joins with the right one, both pick a race, the host sets the third race to
-"Computer" and starts; both play for a while; state hashes must agree.
-Usage: mp_lobby_browser_test.py <base-url> <out-prefix> [seconds] [addon]"""
+3.13): both choose the edition on the edition screen (3.14; Classic, or the Enhanced Edition with
+"enhanced"), Anna creates a password-protected session (add-on toggle optional), Bert fails with a
+wrong password and joins with the right one, both pick a race, the host sets the third race to
+"Computer" and starts; both play for a while; state hashes must agree. German game data.
+Usage: mp_lobby_browser_test.py <base-url> <out-prefix> [seconds] [addon] [enhanced]"""
 import sys
 from playwright.sync_api import sync_playwright
 
 base, out = sys.argv[1:3]
 SECONDS = int(sys.argv[3]) if len(sys.argv) > 3 else 60
-ADDON = len(sys.argv) > 4 and sys.argv[4] == 'addon'
+ADDON = 'addon' in sys.argv[4:]
+EDITION = 'Erweiterte Edition' if 'enhanced' in sys.argv[4:] else 'Klassisch'
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
 # client coordinates of a front-end widget (topmost interactive widget at that point)
@@ -64,6 +66,7 @@ with sync_playwright() as p:
         pg.goto(f'{base}/')
         pg.wait_for_function('window.anMenu && window.anMenu.fe.current', timeout=120000)
         pg.wait_for_timeout(500)
+        click(pg, 'text', EDITION)
         click(pg, 'text', 'Mehrspielermodus')
         pg.keyboard.type(name); pg.keyboard.press('Enter'); pg.wait_for_timeout(800)
         pages.append(pg)
@@ -123,7 +126,7 @@ with sync_playwright() as p:
             if (!own.length) return 'player ' + g.player + ' has no units';
             const u = own[0];
             const n = g.debugOrderAll(Math.floor(u.x/256) + 6 - i*12, Math.floor(u.y/256) + 3);
-            return 'player ' + g.player + ' (slot ' + g.lockstep.slot + ') ordered ' + n + ' units; objects per race ' + races + '; addon ' + w.addon + '; size ' + w.size; }''', i))
+            return 'player ' + g.player + ' (slot ' + g.lockstep.slot + ') ordered ' + n + ' units; objects per race ' + races + '; addon ' + w.addon + '; edition ' + w.edition + '; size ' + w.size; }''', i))
     # hashes at common ticks: each page records its hash every 40 ticks
     for pg in pages:
         pg.evaluate('''() => { const g = window.anGame; window.__hashes = {}; const step = g.lockstep.step.bind(g.lockstep);

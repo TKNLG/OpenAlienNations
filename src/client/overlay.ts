@@ -4,13 +4,14 @@
 // Advisor lines come from World.events (mentor ids, already filtered by the nation's per-line
 // intervals in the simulation). The voice player (advisor-voice.ts, side-panel.md 1.1.2) decides
 // what is heard: each line that plays is shown for 5 s with its voice (Data/SOUND/mentor/NNN.wav);
-// lines arriving while a voice plays are lost after one frame at most. The enhanced setting
-// "Advisor: queue lines" (advisorQueue) swaps in AdvisorQueue: queued lines play one after another.
+// lines arriving while a voice plays are lost after one frame at most. The comfort option
+// "Advisor: queue lines" (advisorQueue, Enhanced Edition only) swaps in AdvisorQueue: queued lines
+// play one after another.
 
 import type { World } from '../engine/world.ts';
 import type { BitmapFont, FontName } from './ui-assets.ts';
 import { Hud } from './hud.ts';
-import { loadSettings } from './frontend/settings.ts';
+import { loadSettings, comfortOn } from './frontend/settings.ts';
 import { t } from './i18n.ts';
 import { AdvisorVoice, AdvisorQueue, type AdvisorPlayer, type AdvisorQueueIo } from './advisor-voice.ts';
 
@@ -25,7 +26,7 @@ export class Overlay {
   private lines: { text: string; until: number }[] = [];
   private advisorIo: AdvisorQueueIo<HTMLAudioElement>;
   private advisor: AdvisorPlayer;
-  /** the advisor player in use is the enhanced queue (settings advisorQueue) */
+  /** the advisor player in use is the enhanced queue (settings advisorQueue, via comfortOn) */
   private queueMode = false;
   private lastKey = '';
   /** client-side advisor lines of this frame (the info page's line 12), spoken after the sim's */
@@ -75,8 +76,9 @@ export class Overlay {
       const st = loadSettings();
       this.volume = st.soundOn ? st.speech / 100 : 0;   // speech slider (front-end.md: sound category 2)
       // switch the player only while it is idle, so two voices never overlap
-      if (st.advisorQueue !== this.queueMode && !this.advisor.busy && !this.advisor.queued) {
-        this.queueMode = st.advisorQueue;
+      const queue = comfortOn('advisorQueue', st);   // off in Classic whatever is stored
+      if (queue !== this.queueMode && !this.advisor.busy && !this.advisor.queued) {
+        this.queueMode = queue;
         this.advisor = this.queueMode ? new AdvisorQueue(this.advisorIo) : new AdvisorVoice(this.advisorIo);
       }
     }

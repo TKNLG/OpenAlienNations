@@ -19,6 +19,7 @@ import { Logistics } from './logistics.ts';
 
 import { AiJob, Grp, U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from './ai-defs.ts';
 import { NJ } from './naval.ts';
+import { AiPlus, type PlusState } from './ai-plus/index.ts';
 
 /** the engine's found-town job (units-and-jobs.md 3.1 kind 0x0E) */
 const LJ_FOUND = 0x0e;
@@ -96,6 +97,8 @@ export interface AiSnapshot {
   prerequisites: number[][][];
   players: (AiPlayer | null)[];
   towns: (AiTown | null)[];
+  /** the Enhanced Edition's computer-player state (ai-plus/index.ts); absent in Classic worlds */
+  plus?: PlusState;
 }
 
 export class Ai {
@@ -105,7 +108,13 @@ export class Ai {
   /** indexed by town id */
   towns: (AiTown | null)[] = [];
 
-  constructor(w: World) { this.w = w; }
+  /** the Enhanced Edition's computer player (docs/game/enhanced-edition.md 2); unused in Classic */
+  readonly plus: AiPlus;
+
+  constructor(w: World) { this.w = w; this.plus = new AiPlus(this); }
+
+  /** an Enhanced Edition world: the enhanced routines get each AI job first (ai-plus/index.ts) */
+  enhanced(): boolean { return this.w.edition === 'enhanced'; }
 
   // ---------------------------------------------------------------- setup
 
@@ -245,6 +254,7 @@ export class Ai {
   labActive(t: Town): void {
     const ps = this.players[t.race];
     if (!ps) return;
+    if (this.enhanced() && this.plus.labActive(ps, t.id)) return;
     ps.cursor = 0;
     const i = this.pickResearch(ps);
     if (i >= 0) this.invent(ps, t, i);
@@ -259,6 +269,7 @@ export class Ai {
     const ps = this.players[t.race];
     const p = this.w.economy.players[t.race];
     if (!ps || !p) return;
+    if (this.enhanced() && this.plus.researchDone(ps, t.id)) return;
     const pick = this.pickResearch(ps);
     for (const ty of [U.Stonemason, U.Woodcutter]) {
       const i = this.w.rules.get(((t.race << 16) | ty) >>> 0)?.invention ?? -1;
@@ -270,6 +281,10 @@ export class Ai {
   // ---------------------------------------------------------------- jobs
 
   runJob(job: Job): number {
+    if (this.enhanced()) {
+      const r = this.plus.runJob(job);
+      if (r !== undefined) return r;
+    }
     switch (job.kind) {
       case AiJob.Think: return this.runThink(job);
       case AiJob.Planner: return runPlanner(this, job);
@@ -434,7 +449,15 @@ export class Ai {
     const prof = PROFILES[ps.profile];
     // order of work (0.1): diplomacy, then the strategy routine per town, then attack or join,
     // then founding
-    this.diplomacy(ps, prof);
+    const plus = this.enhanced() ? this.plus : null;
+    if (!plus?.diplomacyThink(ps)) this.diplomacy(ps, prof);
+    if (!plus?.militaryThink(ps)) this.classicMilitaryThink(ps, towns, prof);
+    if (!plus?.expansionThink(ps)) this.considerFounding(ps, towns, prof);
+    return 150;
+  }
+
+  /** the strategy routine's military part of the think (2.3, 2.4): scouts, troop wants, candidates, attack or join */
+  private classicMilitaryThink(ps: AiPlayer, towns: Town[], prof: Profile): void {
     const candidates: Entity[] = [];
     const pr = ps.profile;
     for (const t of towns) {
@@ -456,8 +479,6 @@ export class Ai {
       if (ps.army && this.live(ps.army)) this.joinArmy(ps, candidates);
       else { ps.army = 0; this.considerAttack(ps, candidates, prof); }
     }
-    this.considerFounding(ps, towns, prof);
-    return 150;
   }
 
   /** scout want C[24] and explorers (2.3 step 1) */
@@ -1000,7 +1021,9 @@ export class Ai {
   // ---------------------------------------------------------------- state
 
   snapshot(): AiSnapshot {
-    return JSON.parse(JSON.stringify({ v: 1, prerequisites: this.prerequisites, players: this.players, towns: this.towns })) as AiSnapshot;
+    const s = JSON.parse(JSON.stringify({ v: 1, prerequisites: this.prerequisites, players: this.players, towns: this.towns })) as AiSnapshot;
+    if (this.plus.active()) s.plus = this.plus.snapshot();
+    return s;
   }
 
   /**
@@ -1014,6 +1037,7 @@ export class Ai {
    * race's cursor is 0 afterwards. Nothing is picked here; the next completion scans from 0.
    */
   restore(s: AiSnapshot | undefined, v = 20): void {
+    this.plus.restore(s?.plus);
     if (!s) { this.players = [null, null, null]; this.towns = []; return; }
     const c = JSON.parse(JSON.stringify(s)) as AiSnapshot;
     const pending: [number, number][] = [];
@@ -1065,6 +1089,8 @@ export class Ai {
     }
     // the reservation groups live on the entities, which World.hash() does not mix
     for (const e of this.w.entities) if (e.group) { mix(e.id); mix(e.group); }
+    // the Enhanced Edition's state (none in Classic worlds, so their hashes are unchanged)
+    if (this.plus.active()) { mix(-9); this.plus.digest(mix); }
   }
 }
 

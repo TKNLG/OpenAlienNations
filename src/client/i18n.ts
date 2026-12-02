@@ -57,6 +57,13 @@ const TEXTS: Record<string, [string, string]> = {
   'Kampagne abgeschlossen!': ['Campaign completed!', 'Campagne terminée !'],
   'kein laufendes Spiel': ['no game running', 'aucune partie en cours'],
 
+  // edition screen and the edition names (edition.ts editionName, frontend/app.ts)
+  'Klassisch': ['Classic', 'Classique'],
+  'Erweiterte Edition': ['Enhanced Edition', 'Édition améliorée'],
+  'Wähle die Edition': ['Choose the edition', "Choisis l'édition"],
+  'zuletzt gewählt': ['last chosen', 'dernier choix'],
+  'Der Spielstand gehört zur Edition „{0}“ und erscheint nur dort.': ['This save belongs to the edition “{0}” and is listed only there.', "Cette partie appartient à l'édition « {0} » et n'apparaît que là."],
+
   // settings (frontend/app.ts): labels next to the original's own
   'Erweitert': ['Enhanced', 'Avancé'],
   'Vollbild:': ['Full screen:', 'Plein écran :'],

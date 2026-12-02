@@ -1,7 +1,7 @@
 // Savegames in the browser: IndexedDB (large, async, binary-friendly) with export/import as
 // gzip-compressed files so players can keep backups outside the browser.
 
-import type { WorldSnapshot } from '../engine/world.ts';
+import type { Edition, WorldSnapshot } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
 import { t } from './i18n.ts';
 
@@ -15,9 +15,12 @@ export interface SaveGame {
   snapshot: WorldSnapshot;
   /** free play: the mission record with the world-parameter overrides and the seed used */
   missionData?: Mission;
+  /** the game's edition (docs/roadmap.md "Enhanced Edition"); absent (older saves) = classic.
+   *  The load list shows only the saves of the edition in use */
+  edition?: Edition;
 }
 
-export interface SaveInfo { id: string; name: string; savedAt: number; mission: { campaign: string; index: number }; }
+export interface SaveInfo { id: string; name: string; savedAt: number; mission: { campaign: string; index: number }; edition?: Edition; }
 
 const DB = 'an-rebuild', STORE = 'saves', FILE_MAGIC = 'an-rebuild-save';
 
@@ -81,7 +84,7 @@ export async function requestPersistence(): Promise<boolean> {
 export const saves = {
   async list(): Promise<SaveInfo[]> {
     const all = await run<SaveGame[]>('readonly', s => s.getAll() as IDBRequest<SaveGame[]>);
-    return all.map(({ id, name, savedAt, mission }) => ({ id, name, savedAt, mission }))
+    return all.map(({ id, name, savedAt, mission, edition }) => ({ id, name, savedAt, mission, edition }))
       .sort((a, b) => b.savedAt - a.savedAt);
   },
   async put(save: SaveGame): Promise<void> { await run('readwrite', s => s.put(save)); },
@@ -100,7 +103,7 @@ export const saves = {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   },
 
-  /** read a .ansave file and store it; returns the stored save */
+  /** read a .ansave file and store it (its edition kept); returns the stored save */
   async importFile(file: File): Promise<SaveGame> {
     const text = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
     const data = JSON.parse(text) as { magic?: string; save?: SaveGame };
