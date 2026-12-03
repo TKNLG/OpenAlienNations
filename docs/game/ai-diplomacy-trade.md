@@ -383,6 +383,32 @@ just inside the border, on the side facing the forest / stone region (warehouses
 +-50 direction (outposts, towers). The rand() draws for the sign are made before the menu-state
 and "already queued" tests (`0046b490` cases 0x34, 0x35, 0x3C).
 
+**Watchtowers: where they stand and why they pair** (consequences of the rules above; the
+anchor branches of case 0x3C re-read December 2026 in the listing, `0x46bc8c..0x46bcef`: count
+even, draw even (+50, +50), draw odd (-50, -50); count odd, draw even (+50, -50), draw odd
+(-50, +50), x = town +0x28, y = town +0x2c; the numbers below were measured in our Classic build,
+not in the original):
+
+- A town wants P / 20 towers (1.4), and a tower is requested only while no tower of the town is
+  a construction site (1.4, last paragraph). So two towers are **never requested together**; the
+  count read for the anchor is the number of completed towers.
+- There are only **four anchors**, 50 cells out on the diagonals. Snapping moves each one to the
+  nearest border block in that direction, and the radius-10 walk takes the first site of the
+  rings around it. So every tower stands **just inside the border** (one to four cells), and
+  never near the town hall.
+- From the third tower on, the sign draw picks an anchor that already holds a tower with chance
+  1/2 (the third: the first tower's diagonal; the fourth: the second's). Five towers on four
+  anchors always share one: a town of 100 people has at least one pair. Unless the territory
+  changed in between (an outpost), the snapped point is the same and the walk takes a free cell
+  **right next to the earlier tower**: two towers side by side on the border.
+- Our Classic build, three computer players, seeds 1 and 2, 120,000 ticks: 72 towers, median 21
+  cells from the town hall (none within 8), median 2 cells from the territory edge; 28 of them
+  stand within 6 cells of another tower of the nation, and only 6 of 72 were placed within 2,000
+  ticks of the town's previous tower (none within 500).
+
+This is original behaviour and Classic keeps it. The Enhanced Edition spreads its towers along
+the border instead (`enhanced-edition.md` 2.6 "Watchtowers").
+
 Placement step (`0046c1a0`, once per run):
 
 1. Only if the queue is not empty and sites <= builders (+ queued builders).

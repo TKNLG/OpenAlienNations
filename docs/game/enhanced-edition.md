@@ -720,7 +720,8 @@ builders).
   an even, spread-out grid, maintainer's play test. Benchmark afterwards, Normal, 5 seeds: three
   computer players 206 buildings / 3.4 towns per nation (before 216 / 3.8), idle human 258 / 4.5
   (261 / 4.7), stalled nations 1 / 15 and 1 / 10, demolitions for room 2 per run in total.)* The
-  room count (`houseRoom`) and the mine and shore searches keep a fixed 2-cell minimum side. The
+  room count (`houseRoom`) and the mine and shore searches keep a fixed 2-cell minimum side.
+  Watchtowers have their own search ("Watchtowers" below). The
   candidate nearest to the reference point wins (wrapped max + min/2), ties by
   cell index; a candidate above the mountain height counts only after every level one (not for
   outposts). A territory without such a site is searched once more without the spacing. Mines:
@@ -790,6 +791,110 @@ builders).
   473942186, tore down four buildings in its last 10,000 ticks). Of 8 demolitions logged in five
   single-seed runs, 7 were followed by an outpost of that town within 100..3,100 ticks; the 8th
   town's nation was destroyed 4,000 ticks later.
+- **Watchtowers (our addition, December 2026).** Play-testers reported towers "next to each
+  other and not near the border, sometimes right next to the town hall, usually in pairs". The
+  cause: a tower took the site finder's default, the free cell nearest the town centre, so each
+  new tower went to the next free cell near the hall and the earlier towers. Requests were not
+  the cause: the targets are the original's (P / 20 per town) and a type is requested only while
+  none of it is a site, so two towers are never wanted at once. The original puts its towers
+  just inside the border on four diagonal anchors (ADT 1.5 "Watchtowers"). The Enhanced towers
+  now stand at the border, spread out, and face what the nation does not see yet:
+  - *Radii.* R = the tower record's radius (+0xB0; 30 in all three races). The nation's **sight
+    sources** are its town halls, outposts and watchtowers, construction sites included, each
+    with its record's radius (25, 15 small / 25 large, 30).
+  - *Border points.* For each of the 16 directions of 2.7 (the integer table at radius 30, east
+    first, then turning toward +y), the border point is the first cell not owned by the town,
+    stepping from the town centre to centre + direction x k / 30 (truncated toward zero) for
+    k = 1..90. A direction is left out when there is no such cell, when that cell belongs to
+    another town of the same nation (an inner border, seen by that town), or when it lies closer
+    than R to an own watchtower.
+  - *Value.* The points of a 4-cell grid around the border point closer than R to it (offsets
+    -28..28 in steps of 4; distance wrapped max + min/2 throughout), each not water and outside
+    the radius of every sight source (at least that far from it): 1 point, 2 when a town of
+    another nation owns it. A direction
+    of value 0 is left out (the tower would see nothing new). The simulation keeps no vision per
+    nation (fog of war is display state, 2.13 item 10), so "not seen yet" means outside the radii
+    of the nation's own buildings; reading other nations' territory is part of item 10's
+    information.
+  - *Site.* The directions by value, highest first (ties in table order). In each, the square
+    rings h = 0..10 around the border point (the order of the mine search) are walked twice, with
+    the site finder's padding and then with the player's rule alone; the first cell that the town
+    owns, that passes the site finder's test, and that lies at least R from every own watchtower,
+    at least R / 2 from every own outpost and town hall, and at least its radius + 2 from every
+    outpost of another nation (sites included throughout; a garrison shoots at enemy buildings
+    and construction sites within its outpost's radius, `combat.md` 9.3, 9.5; any relation, since
+    a peace can turn back to war) is the site. So a tower stands
+    within about 10 cells of the border, at least 15 from a town hall, never within 30 of another
+    tower of the nation, and out of reach of foreign outposts. No such cell in any direction: no
+    site. *(The last rule came from the measurement below: without it, a Sajiki town facing a
+    Pimmons border lost five tower sites in 800 ticks, each placed 6 cells from two Pimmons small
+    outposts and shot down within 35 ticks.)*
+  - *Targets.* The original's P / 20, but a tower is wanted only while such a site exists: when
+    the town is below its target, has no tower site, and the build menu offers the tower (state 1
+    or 3), the planner checks for a site with the player's rule alone and **no random draw**; with
+    none, the target is the current count and a queued tower request is dropped. So a tower that
+    does not fit is never a failed search (no miss, no failure in a row, no outpost or new town
+    for want of sites, no stall). The site search itself draws the site finder's two padding
+    numbers, as for every other building.
+  - *State.* None: the border points, values and sites are worked out from the world at each
+    check and placement, so saves and the snapshot version do not change. In an older save,
+    towers already standing near a town hall stay and count for the spacing: such a town gets a
+    new tower only 30 cells away from them, usually once outposts have widened its territory.
+  - *Measured* (free play, Normal, seeds 473942186 and 1..4, 120,000 ticks; a scratch harness
+    that logs every computer tower when its site appears; distances wrapped max + min/2, "inside"
+    = square rings to the first cell the town does not own), before and after:
+
+    | | idle human: before | after | three computer players: before | after |
+    |---|---|---|---|---|
+    | towers placed | 233 | 162 | 286 | 201 |
+    | distance to the town hall, median (within 8 cells) | 10 (87) | 23 (0) | 10 (120) | 23 (0) |
+    | cells inside the territory edge, median | 11 | 2 | 11 | 2 |
+    | another tower of the nation within 6 / 15 cells | 74 / 158 | 0 / 0 | 98 / 200 | 0 / 0 |
+    | nearest other tower of the nation, median | 11 | 36 | 9 | 37 |
+    | placed within 500 / 2,000 ticks of the town's previous tower | 0 / 11 | 0 / 4 | 0 / 10 | 0 / 4 |
+    | towers per living computer town at the end, mean | 4.4 | 3.4 | 4.7 | 3.2 |
+    | tower sites / completed towers destroyed | 1 / 6 | 1 / 10 | 2 / 23 | 2 / 22 |
+    | within 60 degrees of the direction to the nearest foreign town (of the towers with one within 120 cells) | 77 of 198 | 58 of 137 | 92 of 278 | 82 of 187 |
+
+    Water counts nothing in a direction's value, so the map types with large water (R2) were
+    checked too (three computer players, seeds 1..3): inland sea 170 -> 115 towers, first towers
+    of a town 36 -> 37 (every town still gets one), median 8 -> 23 cells from the hall and
+    12 -> 2 inside the edge; coasts (after only) 109 towers, 32 first towers, median 2 inside the
+    edge, none within 15 cells of another tower.
+
+    Facing other nations is a weak preference: most of a direction's value is land nobody of the
+    nation sees, foreign territory doubles only the points within R of the border point, and the
+    distance to foreign outposts keeps towers off the closest borders.
+
+    Our Classic build for comparison (three computer players, seeds 1 and 2): 72 towers, median
+    21 cells from the hall, 2 inside the edge, 28 within 6 cells of another tower (ADT 1.5). The
+    original's target table asks for P / 20 towers per town; the spacing now lets two to four
+    stand around a lone town hall (the three towns of Pimmons mission 4, filled one tower after
+    another: 2, 4 and 3) and more as outposts widen the territory, so the computer players place
+    about 30 % fewer towers, and the rest are not wanted.
+
+    `tools/ai-bench.ts` (Enhanced, Normal, 120,000 ticks, mean per computer nation, before ->
+    after):
+
+    | | towns | buildings | people | area | outposts | fighters | stalled nations | dead nations |
+    |---|---|---|---|---|---|---|---|---|
+    | idle human, seeds 473942186, 1..4 | 4.4 -> 4.8 | 273 -> 274 | 472 -> 507 | 17,001 -> 17,846 | 25.5 -> 27.8 | 146 -> 170 | 1 / 10 -> 0 / 10 | 0 -> 0 |
+    | three computer players, seeds 473942186, 1..4 | 3.9 -> 3.1 | 229 -> 209 | 413 -> 380 | 14,004 -> 12,611 | 23.3 -> 22.6 | 137 -> 130 | 1 / 15 -> 1 / 15 | 2 -> 2 |
+    | three computer players, seeds 5..9 | 4.1 -> 3.5 | 251 -> 222 | 425 -> 396 | 14,990 -> 13,708 | 30.0 -> 25.5 | 129 -> 145 | 2 / 15 -> 1 / 15 | 1 -> 2 |
+    | three computer players, seeds 10..14 | 3.3 -> 3.8 | 212 -> 228 | 367 -> 413 | 11,798 -> 12,734 | 19.8 -> 20.2 | 112 -> 117 | 4 / 15 -> 1 / 15 | 2 -> 3 |
+    | three computer players, peace for the whole run (`--peace 120000`), seeds 473942186, 1..4 | 4.4 -> 4.6 | 249 -> 255 | 450 -> 447 | 14,389 -> 14,924 | 26.6 -> 33.3 | 176 -> 181 | 0 / 15 -> 0 / 15 | 0 -> 0 |
+
+    With three computer players at war, two seed sets came out lower and one higher; over the 15
+    seeds 3.8 -> 3.5 towns, 231 -> 220 buildings, 402 -> 396 people, 13,597 -> 13,018 area, stalled
+    nations 7 -> 3 and destroyed nations 5 -> 7 of 45. Those games are decided by wars: per
+    nation, the same seed went from 234 to 409 people (seed 5, Sajiki) or from 529 to 21 (seed 9,
+    Pimmons). The spread of a five-seed mean is about as large as the differences: the first build
+    of this rule, without the distance to foreign outposts (which changes few placements), gave
+    3.6 towns and 405 people on the first five seeds where the final one gives 3.1 and 380. With
+    peace for the whole run the three computer players grow alike. (The benchmark's room check
+    calls the site finder, whose padding draws random numbers, so its games differ from the
+    scratch harness's on the same seed; the harness ends the first five seeds with 56 and 55
+    living computer towns.)
 - **Training, as built.** The original's rules (ADT 1.6) with the builders above and a **porter
   floor** (our addition, measured): every trainee is a porter and only porters haul, and the
   defence floor of 2.9 asked for up to 8 hunters in towns of 30 people, which left 2 porters

@@ -13,14 +13,17 @@
 // avoids mountains while level ground is left. Mines need no territory: the nearest usable
 // mountain within 40 cells of the town centre (in the add-on on the town's island); nor do the
 // add-on harbour and shipyard: the nearest shore site on the town's island within 64 cells.
+// Watchtowers stand at the border, spread out, facing what the nation does not see yet (2.6
+// "Watchtowers", `towerSite`).
 
 import type { Ai } from '../ai.ts';
 import type { Town } from '../economy.ts';
 import type { Entity } from '../world.ts';
 import type { ObjectRule } from '../../formats/odb.ts';
-import { B, ring } from '../ai-defs.ts';
+import { B, ring, KIND_BUILDING } from '../ai-defs.ts';
 import { HARBOUR, SHIPYARD } from '../naval.ts';
 import { discOffsets } from '../territory.ts';
+import { CLASS_WATER } from '../../world/terrain.ts';
 
 /** mines are searched up to this many rings around the town centre */
 export const MINE_RINGS = 40;
@@ -28,6 +31,15 @@ export const MINE_RINGS = 40;
 const SHORE_RINGS = 64;
 /** score added to a candidate on a mountain (non-mine, non-outpost): used only when nothing level is left */
 const MOUNTAIN_PENALTY = 100000;
+/** watchtowers (2.6): the 16 directions of 2.7 (integers at radius 30, east first, turning toward +y) */
+const TOWER_DIRS: readonly (readonly [number, number])[] = [[30, 0], [28, 11], [21, 21], [11, 28], [0, 30], [-11, 28], [-21, 21], [-28, 11],
+  [-30, 0], [-28, -11], [-21, -21], [-11, -28], [0, -30], [11, -28], [21, -21], [28, -11]];
+/** watchtowers: border points up to this many steps out; rings up to this half-size around a border point; the value grid's step and reach */
+const TOWER_STEPS = 90, TOWER_RINGS = 10, TOWER_GRID = 4, TOWER_GRID_REACH = 28;
+/** the building types the watchtower rule looks at (town hall, outposts, watchtower) */
+const SIGHT_TYPES: readonly number[] = [B.TownHall, B.SmallOutpost, B.LargeOutpost, B.Watchtower];
+/** a tower keeps this many cells beyond the radius of another nation's outpost (whose garrison shoots within it) */
+const FOE_MARGIN = 2;
 
 /** the record of a building type of the town's race */
 export function ruleOf(ai: Ai, t: Town, type: number): ObjectRule | undefined {
@@ -188,6 +200,11 @@ export function findSite(ai: Ai, t: Town, type: number, goal: [number, number] |
     }
     return null;
   }
+  if (type === B.Watchtower) {
+    // at the border, spread out (2.6 "Watchtowers"); the padding draws as below
+    const pad: [number, number] = [1 + (ai.rand() % 3), 1 + (ai.rand() % 3)];
+    return towerSite(ai, t, pad);
+  }
   const cells = territoryCells(ai, t);
   if (!cells.length) return null;
   const [rx, ry] = goal ?? [t.x, t.y];
@@ -212,6 +229,99 @@ export function findSite(ai: Ai, t: Town, type: number, goal: [number, number] |
       const c = cells[i];
       if (siteOk(ai, t, r, c & m, c >> w.bits, margin)) return [c & m, c >> w.bits];
     }
+  }
+  return null;
+}
+
+/**
+ * A building the watchtower rule looks at (2.6 "Watchtowers"): cell, record radius, building type,
+ * 1 for the nation's own (a sight source) else 0, and how far a tower keeps away from it (own
+ * watchtower R, own town hall or outpost R / 2, another nation's outpost its radius + 2, else 0).
+ */
+type Sight = [number, number, number, number, number, number];
+
+/** every town hall, outpost and watchtower (construction sites included), with its record's radius, for a tower of `race` with sight radius R */
+function towerSources(ai: Ai, race: number, R: number): Sight[] {
+  const w = ai.w, out: Sight[] = [];
+  for (const e of w.entities) {
+    if (e.kind !== KIND_BUILDING || !e.alive) continue;
+    const ty = e.oid & 0xffff;
+    if (!SIGHT_TYPES.includes(ty)) continue;
+    const [x, y] = ai.cell(e);
+    const radius = w.rules.get(e.oid)?.radius ?? 0, own = (e.oid >>> 16) === race;
+    const keep = own ? (ty === B.Watchtower ? R : Math.trunc(R / 2)) : ty === B.SmallOutpost || ty === B.LargeOutpost ? radius + FOE_MARGIN : 0;
+    out.push([x, y, radius, ty, own ? 1 : 0, keep]);
+  }
+  return out;
+}
+
+/**
+ * A watchtower site for town t (2.6 "Watchtowers"), or null. R = the tower's record radius. For
+ * each of the 16 directions the border point is the first cell, stepping out from the town centre,
+ * that the town does not own; a direction is left out when there is none within 90 steps, when
+ * that cell is another town's of the nation (an inner border), or when it is closer than R to an
+ * own watchtower. Its value: the points of a 4-cell grid closer than R to the border point that are
+ * not water and outside the radius of every sight source of the nation, 2 for a point another
+ * nation's town owns, else 1; value 0 is left out. By value (ties in table order), the rings of
+ * half-size 0..10 around the border point give the first cell of the town that passes the site
+ * test and lies at least R from every own watchtower, R / 2 from every own outpost and town hall,
+ * and its radius + 2 from every outpost of another nation (sites included). `pad`: the site finder's padding for a first walk, then the player's rule
+ * alone. null: the planner's check whether a site exists (the player's rule alone, nothing drawn
+ * here); it stops at the first site it meets, in table order, which may not be the one a placement
+ * takes, but there is one exactly when a placement finds one (a padded site also passes alone).
+ */
+export function towerSite(ai: Ai, t: Town, pad: [number, number] | null): [number, number] | null {
+  const w = ai.w, ter = w.territory, r = ruleOf(ai, t, B.Watchtower);
+  if (!r) return null;
+  const m = w.size - 1;
+  const R = r.radius || 30;
+  const all = towerSources(ai, t.race, R);
+  const ownTown = (o: number) => o >= 0 && w.economy.towns[o]?.race === t.race;
+  // the walk around a border point: the first cell of the town, spaced from the nation's towers,
+  // outposts and halls and out of reach of other nations' outposts (`near`: those that can matter
+  // there), that passes the site test
+  const walk = (bx: number, by: number, near: Sight[], margin: false | [number, number]): [number, number] | null => {
+    for (let h = 0; h <= TOWER_RINGS; h++) for (const [px, py] of ring(bx, by, h)) {
+      const x = px & m, y = py & m;
+      if (ter.ownerAt(x, y) !== t.id || w.occupied(x, y)) continue;
+      if (!near.every(s => ai.dist(x, y, s[0], s[1]) >= s[5])) continue;
+      if (siteOk(ai, t, r, x, y, margin)) return [x, y];
+    }
+    return null;
+  };
+  const dirs: [number, number, number, number, Sight[]][] = [];
+  for (let k = 0; k < TOWER_DIRS.length; k++) {
+    const [dx, dy] = TOWER_DIRS[k];
+    let bx = -1, by = -1;
+    for (let n = 1; n <= TOWER_STEPS; n++) {
+      const x = (t.x + Math.trunc((dx * n) / 30)) & m, y = (t.y + Math.trunc((dy * n) / 30)) & m;
+      if (ter.ownerAt(x, y) !== t.id) { bx = x; by = y; break; }
+    }
+    if (bx < 0 || ownTown(ter.ownerAt(bx, by))) continue;
+    // only buildings this close to the border point can touch its value grid (closer than R to it)
+    // or its rings (half-size 10, at most 15 away); the distance obeys the triangle inequality
+    // within one cell, so the filter changes no result
+    const near = all.filter(s => ai.dist(bx, by, s[0], s[1]) < R + Math.max(R, s[2], s[5]) + 2 * TOWER_RINGS + 2);
+    if (near.some(s => s[4] && s[3] === B.Watchtower && ai.dist(bx, by, s[0], s[1]) < R)) continue;
+    let v = 0;
+    for (let oy = -TOWER_GRID_REACH; oy <= TOWER_GRID_REACH && !(pad === null && v > 0); oy += TOWER_GRID) {
+      for (let ox = -TOWER_GRID_REACH; ox <= TOWER_GRID_REACH; ox += TOWER_GRID) {
+        const x = (bx + ox) & m, y = (by + oy) & m;
+        if (ai.dist(x, y, bx, by) >= R || w.terrain.cls[(y << w.bits) | x] === CLASS_WATER) continue;
+        if (near.some(s => s[4] && ai.dist(x, y, s[0], s[1]) < s[2])) continue;
+        const o = ter.ownerAt(x, y);
+        v += o >= 0 && !ownTown(o) ? 2 : 1;
+      }
+    }
+    if (v <= 0) continue;
+    // the check: any direction with a site will do
+    if (pad === null) { const site = walk(bx, by, near, false); if (site) return site; continue; }
+    dirs.push([v, k, bx, by, near]);
+  }
+  dirs.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const [, , bx, by, near] of dirs) {
+    const site = (pad && walk(bx, by, near, pad)) || walk(bx, by, near, false);
+    if (site) return site;
   }
   return null;
 }

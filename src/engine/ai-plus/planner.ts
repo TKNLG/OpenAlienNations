@@ -20,7 +20,7 @@ import {
 import { Grp, U, B, KIND_UNIT, KIND_BUILDING } from '../ai-defs.ts';
 import { ecoOf, FAR, IRON } from './economy.ts';
 import { outpostWanted } from './expansion.ts';
-import { findSite, ruleOf, houseRoom, siteWithout, territoryCells } from './sites.ts';
+import { findSite, ruleOf, houseRoom, siteWithout, territoryCells, towerSite } from './sites.ts';
 import { HARBOUR, SHIPYARD } from '../naval.ts';
 import { humanNeeds, humanFood, humanTargets, farmSite, NEED_TYPES } from './needs.ts';
 
@@ -146,6 +146,13 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   if (!tg) return;
   if (w.tick - p.roomAt >= ROOM_EVERY || p.room < 0) { p.room = houseRoom(ai, t, ROOM_WANT); p.roomAt = w.tick; }
   if (c.done[B.School] === 0) tg[B.School] = Math.max(tg[B.School], 1);
+  // a watchtower only while a site at the border exists (2.6 "Watchtowers"; the check draws nothing):
+  // one that does not fit is never a failed search
+  const wt = B.Watchtower, wst = lg.menuState(t, wt);
+  if (c.all[wt] < tg[wt] + s.C[wt] && c.all[wt] === c.done[wt] && (wst === 1 || wst === 3) && !towerSite(ai, t, null)) {
+    tg[wt] = c.all[wt] - s.C[wt];
+    s.build = s.build.filter(q => q[0] !== wt);
+  }
   const e = ecoOf(plus, t.id);
   if (e.wantWh) tg[B.Warehouse] = Math.max(tg[B.Warehouse], c.all[B.Warehouse] + 1);
   // iron comes only from mines and merchants (2.5 "Iron"): a town of MINE_POP people without a mine
