@@ -22,6 +22,7 @@ import { ecoOf, FAR } from './economy.ts';
 import { planOf, ROOM_WANT } from './planner.ts';
 import { ruleOf } from './sites.ts';
 import { levelOf } from './military.ts';
+import { humanNeeds, dueResearch } from './needs.ts';
 
 /** a needed resource up to this far from the stores (and outside the territory) asks for an outpost
  *  toward it; one outpost reaches 10..20 cells, so farther resources are reached by a chain of them */
@@ -153,7 +154,9 @@ export function pickResearch(plus: AiPlus, t: Town): number {
   // add-on: the shipyard, the harbour, the fishing boat and the transport ship after hunting (an
   // island town grows only by sea)
   const naval = w.addon ? [inv(SHIPYARD), inv(HARBOUR), inv(ShipType.Fishing), inv(ShipType.Transport)] : [];
-  const order = [inv(U.Stonemason), inv(U.Woodcutter), inv(U.Hunter), ...naval, ...(big ? outposts : []), inv(B.Warehouse), inv(B.Barracks),
+  // the human rules (2.13 step 2): the farm's and the need buildings' inventions once they are due
+  const due = humanNeeds(ai) ? dueResearch(ai, t, inv) : [];
+  const order = [inv(U.Stonemason), inv(U.Woodcutter), inv(U.Hunter), ...due, ...naval, ...(big ? outposts : []), inv(B.Warehouse), inv(B.Barracks),
     ...outposts, inv(B.Mine), inv(B.Armoury)];
   for (const i of order) { const r = resolve(i, 0); if (r >= 0) return r; }
   for (let i = 0; i < n; i++) if (ok(i)) return i;

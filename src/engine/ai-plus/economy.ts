@@ -26,6 +26,7 @@ import { ShipType, HARBOUR, SHIPYARD, NJ } from '../naval.ts';
 import { planOf, DEFAULT_RESERVE } from './planner.ts';
 import { researchRescan } from './expansion.ts';
 import { ruleOf } from './sites.ts';
+import { humanFood, cropRing, foodGangs, foodMarket } from './needs.ts';
 
 export const WOOD = 1, STONE = 2, IRON = 3, FOOD = 4, WEAPONS = 5;
 const GOODS = 9;
@@ -90,13 +91,19 @@ export function economyRun(plus: AiPlus, job: Job): number | undefined {
   if (phase === 0) {
     producers(plus, t, s, e);
     gather(plus, t, s, e);
+    // the human rules (2.13 step 2): the crop conversion ring for food
+    if (humanFood(ai)) cropRing(plus, t);
     sliders(ai, t);
     researchRescan(plus, t, e);
     garrisons(ai, t);
   } else if (phase === 1) {
     ledger(plus, t, e);
     gangs(plus, t, s, e);
-  } else markets(ai, t, s);
+  } else {
+    markets(ai, t, s);
+    // the human rules (2.13 step 2): no food sold below the town's food goal
+    if (humanFood(ai)) foodMarket(ai, t);
+  }
   job.data[0] = (phase + 1) % 3;
   return 50;
 }
@@ -421,12 +428,18 @@ function gangs(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
     return Math.max(base, Math.min(Math.trunc(P / GANG_SHARE), base + Math.trunc(unmet / DEMAND_PER_GATHERER)));
   };
   const wood = size(fw, WOOD), stone = size(fs, STONE);
-  const hunters = Math.min(3, Math.trunc(P / 10));
+  let hunters = Math.min(3, Math.trunc(P / 10)), bush = -1;
+  // the human rules (2.13 step 2): more hunters and bush porters while the town is short of food
+  if (humanFood(ai)) {
+    const pools = candidates(ai, t, storeCells(ai, t), e.bad);
+    const near = (k: number) => pools[k].filter(c => c.d <= FOOD_RANGE).length;
+    ({ hunters, bush } = foodGangs(t, hunters, gangIds(ai, t, s, U.Hunter).length, gangIds(ai, t, s, U.Porter).length, { animals: near(POOL_ANIMAL), bushes: near(POOL_BUSH) }));
+  }
   s.A[U.Woodcutter] = wood; s.A[U.Stonemason] = stone; s.A[U.Hunter] = hunters;
   resize(ai, t, s, U.Woodcutter, wood);
   resize(ai, t, s, U.Stonemason, stone);
   const h = resize(ai, t, s, U.Hunter, hunters);
-  resize(ai, t, s, U.Porter, h.length ? 0 : Math.min(2, Math.trunc(P / 5)));
+  resize(ai, t, s, U.Porter, bush >= 0 ? bush : h.length ? 0 : Math.min(2, Math.trunc(P / 5)));
   if (ai.w.addon) {
     s.A[ShipType.Fishing] = 1;
     s.A[ShipType.Light] = P > 20 ? 1 : 0;

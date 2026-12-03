@@ -38,7 +38,9 @@
 //                          criminal divisor 9 / 18 (births, criminals and decay follow happiness);
 //                          food = no +2 food gift; imports = computer buyers pay for imports from
 //                          other races; hauling = every free porter hauls (not only the porter gang)
-//                          and idle porters go on leisure visits
+//                          and idle porters go on leisure visits. With happiness on, the Enhanced
+//                          computer player also looks after food and need buildings (2.13 "Step 2,
+//                          round 1", ai-plus/needs.ts)
 //     --json               also print one machine-readable line per nation and report (prefix
 //                          `JSON `), one per computer town at the end of a run and one per run
 // Needs columns (read-only, also with every switch off): h = the towns' happiness as the world
@@ -52,7 +54,10 @@
 // hits; need buildings completed / staffed (active) per kind; merchant imports from other races
 // (goods, of them luxuries, gold paid and gold not paid by the buyer); the motivation that would
 // lift every town to 80 (sum of max(0, 80 - hf) x income / 100 per round) against the income;
-// porters in the porter gang (group 50) and outside it.
+// porters in the porter gang (group 50) and outside it. By town size (under 45, 45..74, 75 and
+// more people; the foreign luxuries open from 45 and 75): the 50-tick town samples from tick
+// 20,000 on, their mean h and hf, the shares below 80 / 50 and below one round's food, and the
+// share with each need open (summary line; `bands` in the JSON needs counters).
 import { readFileSync } from 'node:fs';
 import { parseMdb, type Mission } from '../src/formats/mission.ts';
 import { parseOs } from '../src/formats/os.ts';
@@ -278,13 +283,21 @@ const NEED_NAMES = ['tav', 'news', 'pol', 'tem', 'cul'];
 const CRIMINAL = 12, PORTER = 9, FOOD = 4;
 /** bit of a town's open set: the need building kinds 0..4, then the luxuries 6..8 as bits 5..7 */
 const openMask = (t: Town) => t.open.reduce((m, o) => m | (o >= 1000 ? 1 << (5 + o - 1006) : NEED_TYPES.indexOf(o) >= 0 ? 1 << NEED_TYPES.indexOf(o) : 0), 0);
+/** town size bands of the needs columns: under 45, 45..74, 75 and more people (the foreign luxuries open from 45 and 75) */
+const BANDS = [45, 75];
+/** the size-band samples start at this tick (the early game is left out, as in section 4) */
+const BAND_FROM = 20000;
+/** one size band: 50-tick town samples, sums of h and hf, samples with h below 80 / 50, with food below one round, then per open-set bit (openMask) the samples with it open */
+const BAND_FIELDS = 6 + 8;
 /** per nation: counters since the run started (wrapped world methods, a measuring tool) and 50-tick samples */
 interface NeedCount {
   tries: number; fails: number; births: number; crimBorn: number; decayHp: number; decayHits: number;
   imports: number; luxImports: number; paid: number; unpaid: number;
   samples: number; foodShort: number; h80: number; h50: number; hf80: number; hf50: number;
+  /** per size band (BANDS) from tick BAND_FROM on: BAND_FIELDS numbers */
+  bands: number[][];
 }
-const newNeedCount = (): NeedCount => ({ tries: 0, fails: 0, births: 0, crimBorn: 0, decayHp: 0, decayHits: 0, imports: 0, luxImports: 0, paid: 0, unpaid: 0, samples: 0, foodShort: 0, h80: 0, h50: 0, hf80: 0, hf50: 0 });
+const newNeedCount = (): NeedCount => ({ tries: 0, fails: 0, births: 0, crimBorn: 0, decayHp: 0, decayHits: 0, imports: 0, luxImports: 0, paid: 0, unpaid: 0, samples: 0, foodShort: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, bands: [0, 1, 2].map(() => new Array<number>(BAND_FIELDS).fill(0)) });
 const needs = new Map<number, NeedCount>();
 const needOf = (race: number) => { let n = needs.get(race); if (!n) needs.set(race, n = newNeedCount()); return n; };
 /** per computer town: when it appeared, first tick below 80 / 50 (stored happiness h and the human formula hf), with its population and open set then */
@@ -367,6 +380,11 @@ function trackNeeds(w: World): void {
     if (h < 80) { n.h80++; tw.below80++; } if (h < 50) n.h50++;
     if (hf < 80) n.hf80++; if (hf < 50) n.hf50++;
     tw.maxPop = Math.max(tw.maxPop, t.population);
+    if (w.tick >= BAND_FROM) {
+      const b = n.bands[t.population < BANDS[0] ? 0 : t.population < BANDS[1] ? 1 : 2], m = openMask(t);
+      b[0]++; b[1] += h; b[2] += hf; if (h < 80) b[3]++; if (h < 50) b[4]++; if (short) b[5]++;
+      for (let k = 0; k < 8; k++) if (m & (1 << k)) b[6 + k]++;
+    }
     const at = () => [w.tick, t.population, openMask(t), w.tick - tw.born];
     if (h < 80 && !tw.h80.length) tw.h80 = at();
     if (h < 50 && !tw.h50.length) tw.h50 = at();
@@ -499,6 +517,17 @@ for (const [edition, list] of finals) {
   if (nf.length) {
     const m = (f: (n: NeedSample) => number) => (nf.reduce((a, x) => a + f(x.n), 0) / nf.length).toFixed(1);
     console.log(`  ${''.padEnd(9)} needs (${nf.length} nations with towns): h ${m(n => n.h)} hf ${m(n => n.hf)}; towns h<80 ${m(n => n.h80)} h<50 ${m(n => n.h50)} hf<80 ${m(n => n.hf80)} hf<50 ${m(n => n.hf50)}; open ${NEED_NAMES.map((nm, k) => `${nm} ${m(n => n.open[k])}`).join(' ')} own lux ${(nf.reduce((a, x) => a + x.n.open[5 + x.race], 0) / nf.length).toFixed(1)} foreign lux ${(nf.reduce((a, x) => a + x.n.open[5] + x.n.open[6] + x.n.open[7] - x.n.open[5 + x.race], 0) / nf.length).toFixed(1)}; food% ${m(n => n.food)} short ${m(n => n.foodShort)}; births ${m(n => n.c.births)} failed ${m(n => n.c.fails)} of ${m(n => n.c.tries)}; criminals born ${m(n => n.c.crimBorn)} alive ${m(n => n.crim)}; decay ${m(n => n.c.decayHp)} hp; need bld built ${m(n => n.built.reduce((a, b) => a + b, 0))} staffed ${m(n => n.staffed.reduce((a, b) => a + b, 0))}; imports ${m(n => n.c.imports)} (paid ${m(n => n.c.paid)}, unpaid ${m(n => n.c.unpaid)})`);
+  }
+  if (nf.length) {
+    // the size bands, all nations' 50-tick town samples from BAND_FROM on together
+    const band = (k: number) => {
+      const b = new Array<number>(BAND_FIELDS).fill(0);
+      for (const x of nf) x.n.c.bands[k].forEach((v, i) => { b[i] += v; });
+      const pc = (v: number) => (b[0] ? Math.round((v * 100) / b[0]) : 0);
+      const lux = [0, 1, 2].map(g => `lux${6 + g} ${pc(b[11 + g])}%`).join(' ');
+      return `${['under 45', '45..74', '75+'][k]}: ${b[0]} samples h ${b[0] ? (b[1] / b[0]).toFixed(0) : '-'} hf ${b[0] ? (b[2] / b[0]).toFixed(0) : '-'} <80 ${pc(b[3])}% <50 ${pc(b[4])}% food short ${pc(b[5])}%; open ${NEED_NAMES.map((nm, i) => `${nm} ${pc(b[6 + i])}%`).join(' ')} ${lux}`;
+    };
+    console.log(`  ${''.padEnd(9)} by town size (town samples from tick ${BAND_FROM}):\n${[0, 1, 2].map(k => `  ${''.padEnd(11)}${band(k)}`).join('\n')}`);
   }
   if (dw) console.log(`  ${''.padEnd(9)} diplomacy per run: accepted offers ${(dw.offers / seeds.length).toFixed(1)}, contact or closure ${(dw.contact / seeds.length).toFixed(1)}, war again by impacts ${(dw.hits / seeds.length).toFixed(1)}, shortest gap between two changes of a pair ${dw.gap}, relation changes per 30,000-tick window ${dw.windows.map(c => (c / seeds.length).toFixed(1)).join(' / ')}`);
 }

@@ -1,0 +1,333 @@
+// The Enhanced computer player under the human rules (docs/game/enhanced-edition.md 2.13, "Step 2,
+// round 1"): food and need buildings. Everything here acts only while the measuring switch for
+// happiness is on (`HumanRule.Happiness`, set only by the benchmark tool); with it off no routine
+// of this module is called, so worlds without the switch play exactly as before.
+//
+// The town is fed and its building needs are closed with the actions a player has (2.3): the crop
+// conversion ring and "convert now" (economy.md 7), the market settings for food, gatherer orders
+// for hunters and bush porters, farms, the need buildings and their operators, and the research
+// order. The module keeps no state of its own: every decision is made from the town as it stands.
+
+import type { Town } from '../economy.ts';
+import type { Entity } from '../world.ts';
+import type { Ai } from '../ai.ts';
+import type { Census } from '../ai-town.ts';
+import type { AiPlus } from './index.ts';
+import { HumanRule } from '../economy.ts';
+import { U, B, KIND_BUILDING, KIND_NATURE } from '../ai-defs.ts';
+import { MF } from '../trade.ts';
+import { ruleOf, siteOk, territoryCells } from './sites.ts';
+
+const FOOD = 4, CROP = 0;
+
+/** the need buildings (economy.md 5.3; the same type ids for every race): tavern-like, news, police, temple, culture */
+export const NEED_TYPES: readonly number[] = [58, 51, 54, 59, 57];
+/** a need building is wanted this many people before its threshold (at least NEED_LEAD_MIN) ... */
+const NEED_LEAD_MIN = 3;
+/** ... or threshold / NEED_LEAD_DIV people before it, whichever is more */
+const NEED_LEAD_DIV = 6;
+/** queue priority of a need building whose need is open, and of one wanted ahead of its threshold (BUILD_PRIO: house 5, farm 9) */
+const NEED_PRIO_OPEN = 8, NEED_PRIO_SOON = 12;
+/** queue priority of a farm while the town is short of food */
+const FARM_PRIO_SHORT = 6;
+/** farms for food: at most one per this many people (and at least the original's target) */
+const FARM_PEOPLE = 8;
+/** farms for food only from this population on */
+const FARM_MIN_POP = 12;
+/** an active farm with fewer crops than this on its planting disc is still starting up */
+const FARM_RAMP = 2;
+/** farms on the way (placed but not staffed, or starting up) at most: then no further farm is wanted */
+const FARM_PARALLEL = 3;
+/** crops kept in stock per active luxury works (two runs, 2 crops each) while the food goal is reached */
+const LUX_CROPS = 4;
+/** crops beyond the luxury's are converted even when the food goal is reached */
+const CROP_SPARE = 6;
+/** hunters at most population / HUNT_SHARE (at least the original's three) */
+const HUNT_SHARE = 8;
+/** food per round one extra hunter is counted to bring */
+const HUNT_FOOD = 1.5;
+/** bush porters at most (alongside the hunters, while food is short) */
+const BUSH_MAX = 2;
+/** a need building's invention (and the farm's) is researched first once a town of the nation is this many people from its threshold */
+const RESEARCH_LEAD = 8;
+/** the budget (`affordable`): the nation's surplus after the upkeep stays at this share of its income (percent) ... */
+const BUDGET_SHARE = 40;
+/** ... unless the nation holds this much gold */
+const BUDGET_RICH = 2000;
+/** the farm's invention counts as due from this population (FARM_MIN_POP - lead) */
+const FARM_RESEARCH_POP = FARM_MIN_POP;
+
+/** the measuring switch of the human happiness rule is on (2.13): the routines of this module run */
+export function humanNeeds(ai: Ai): boolean { return ai.w.economy.humanRule(HumanRule.Happiness); }
+/** the food part of round 1 (the ring, the market, the food gatherers, farms and their sites): on with the switch */
+export function humanFood(ai: Ai): boolean { return humanNeeds(ai); }
+/** the need-building part of round 1 (the need buildings, their inventions, priests for temples): on with the switch */
+export function humanNeedBuildings(ai: Ai): boolean { return humanNeeds(ai); }
+
+// ---------------------------------------------------------------- food
+
+/**
+ * The food goal of a town (economy.md 5.5): food% is 100 while the stock covers one round's
+ * consumption, population / 5, and the round's consumption leaves in one step, so the stock aims at
+ * two rounds plus 2 (at most the capacity less 6: the gatherers stop 5 below it). `round`: one
+ * round's consumption (the divisor of food%), `goal`: the stock aimed at.
+ */
+export function foodGoal(t: Town): { round: number; goal: number; short: boolean; low: boolean } {
+  const round = Math.max(1, Math.trunc(t.population / 5));
+  const goal = Math.max(round, Math.min(2 * round + 2, t.capacity - 6));
+  const food = t.stock[FOOD];
+  // short: below the goal and the last rounds brought less than the town eats; low: below one round
+  return { round, goal, short: food < goal && t.foodRate < (t.population * 0.2 * 11) / 10, low: food < round };
+}
+
+/** the town's active luxury works (they take 2 crops a run, units-and-jobs.md 8.2) */
+function activeLuxury(ai: Ai, t: Town): number {
+  let n = 0;
+  for (const e of ai.w.entities) if (e.kind === KIND_BUILDING && e.alive && e.active && e.town === t.id && (e.oid & 0xffff) === B.Luxury && (e.oid >>> 16) === t.race) n++;
+  return n;
+}
+
+/**
+ * The crop conversion ring (economy.md 7, a standing setting of the town; every 150 ticks): all
+ * crops become food (ring 100) while the stock is below the food goal or crops pile up beyond what
+ * the luxury works need; at the goal the crops are kept for the luxury works (ring 0); between one
+ * round and the goal with too few crops for the luxury, half. Below one round's food the crop
+ * stock is converted now ("convert now" with the ring at 100), and so is a crop stock at the
+ * capacity (more would be lost). The command is given only when the value changes (setting the
+ * ring restarts its accumulator).
+ */
+export function cropRing(plus: AiPlus, t: Town): void {
+  const ai = plus.ai, eco = ai.w.economy;
+  const f = foodGoal(t);
+  const crops = t.stock[CROP], food = t.stock[FOOD];
+  const keep = LUX_CROPS * activeLuxury(ai, t);
+  let ring: number;
+  if (food >= f.goal) ring = crops > keep + CROP_SPARE ? 100 : 0;
+  else if (!f.low && crops < keep) ring = 50;
+  else ring = 100;
+  if ((f.low || crops >= t.capacity - 3) && crops > 0 && food < t.capacity - 4) {
+    if (t.cropPct !== 100) eco.setCropRing(t, 100);
+    eco.convertNow(t);
+  }
+  if (t.cropPct !== ring) eco.setCropRing(t, ring);
+}
+
+/** a nature object of the gatherers' pools (the economy's `candidates`) for the food gangs: animals and bushes within `range` of a store */
+export interface FoodPools { animals: number; bushes: number }
+
+/**
+ * Food gatherers (every 150 ticks, the gang sizes): the original's hunters (min(3, population / 10))
+ * and, while the town is short of food (foodGoal), more of them: one per HUNT_FOOD food per round
+ * the town lacks against what it eats (+20 %), at most population / HUNT_SHARE (at least three) and
+ * at most the animals within reach; bush porters (at most two, one per 10 people, at most the
+ * bushes within reach) alongside the hunters while short. A gang that is not short keeps its size
+ * (re-training costs a unit) until the food store is full; then the original's sizes.
+ */
+export function foodGangs(t: Town, hunters0: number, have: number, haveBush: number, pools: FoodPools): { hunters: number; bush: number } {
+  const P = t.population, f = foodGoal(t);
+  const full = t.stock[FOOD] >= t.capacity - 6;
+  const cap = Math.min(pools.animals, Math.max(3, Math.trunc(P / HUNT_SHARE)));
+  const bushCap = Math.min(BUSH_MAX, Math.trunc(P / 10), pools.bushes);
+  if (full) return { hunters: hunters0, bush: hunters0 > 0 ? 0 : Math.min(2, Math.trunc(P / 5)) };
+  let hunters = Math.max(hunters0, Math.min(have, cap));
+  let bush = Math.min(haveBush, bushCap);
+  if (f.short) {
+    const lack = Math.max(0, (P * 0.2 * 12) / 10 - t.foodRate);
+    hunters = Math.max(hunters, Math.min(cap, hunters0 + Math.ceil(lack / HUNT_FOOD)));
+    bush = Math.max(bush, bushCap);
+  }
+  if (hunters0 === 0 && hunters === 0) bush = Math.max(bush, Math.min(2, Math.trunc(P / 5)));
+  return { hunters, bush };
+}
+
+/**
+ * Food in the market settings (after the original's routine, phase 2): no food is sold below the
+ * food goal plus 5, and food is bought up to the goal plus 10 (at most three quarters of the
+ * capacity) while the stock is below the goal; between the two, food is neither bought nor sold.
+ */
+export function foodMarket(ai: Ai, t: Town): void {
+  const trade = ai.w.trade;
+  if (!trade.hasActiveMarket(t)) return;
+  const f = foodGoal(t), food = t.stock[FOOD];
+  if (food < f.goal) {
+    trade.set(t.id, FOOD, MF.Buy, 1); trade.set(t.id, FOOD, MF.Sell, 0);
+    trade.set(t.id, FOOD, MF.MaxStock, Math.min(Math.trunc((t.capacity * 75) / 100), f.goal + 10));
+  } else if (food <= f.goal + 5) {
+    trade.set(t.id, FOOD, MF.Buy, 0); trade.set(t.id, FOOD, MF.Sell, 0);
+  } else {
+    trade.set(t.id, FOOD, MF.Buy, 0);
+    trade.set(t.id, FOOD, MF.MinStock, Math.max(f.goal + 5, Math.trunc((t.capacity * 25) / 100)));
+  }
+}
+
+/**
+ * A site for a farm: among the territory cells that pass the site finder's test (`siteOk` with a
+ * free margin of one cell), the one with the most cells its farmer can plant on, nearest to the
+ * town centre among equals. The farmer plants on a cell drawn 0..2 cells after or 2..4 before the
+ * farm's anchor on each axis, or a neighbour of it (units-and-jobs.md 7.6): the square of 9 x 9
+ * cells from 5 before to 3 after the anchor, less the footprint and the paved ring around it, each
+ * cell free of units, buildings, nature objects, water, paths, slopes and mountains
+ * (`plantSiteFree`). In a built-up town most of that square is taken, and half of the farmers'
+ * attempts found no cell (measured: 49..52 %). Null when no cell passes.
+ */
+export function farmSite(ai: Ai, t: Town): [number, number] | null {
+  const w = ai.w, r = ruleOf(ai, t, B.Farm), lg = w.logistics, m = w.size - 1;
+  if (!r) return null;
+  const sx = Math.max(1, r.sizeX), sy = Math.max(1, r.sizeY);
+  let best: [number, number] | null = null, bs = -1, bd = Infinity;
+  for (const c of territoryCells(ai, t)) {
+    const x = c & m, y = c >> w.bits;
+    if (w.occupied(x, y) || !siteOk(ai, t, r, x, y, [1, 1])) continue;
+    let s = 0;
+    for (let dy = -5; dy <= 3; dy++) for (let dx = -5; dx <= 3; dx++) {
+      if (dx >= -sx && dx <= 1 && dy >= -sy && dy <= 1) continue;
+      if (lg.plantSiteFree(x + dx, y + dy)) s++;
+    }
+    const d = ai.dist(x, y, t.x, t.y);
+    if (s > bs || (s === bs && d < bd)) { best = [x, y]; bs = s; bd = d; }
+  }
+  return best;
+}
+
+/** crops on the planting disc of a farm (dx² + dy² < 36, units-and-jobs.md 7.6) */
+function cropsOnDisc(ai: Ai, farm: Entity, base: number): number {
+  const w = ai.w, [fx, fy] = ai.cell(farm);
+  let n = 0;
+  for (const e of w.entities) {
+    if (e.kind !== KIND_NATURE) continue;
+    const ty = e.oid & 0xffff;
+    if (ty < base || ty > base + 3) continue;
+    const [x, y] = ai.cell(e), dx = ai.wrap(x - fx), dy = ai.wrap(y - fy);
+    if (dx * dx + dy * dy < 36) n++;
+  }
+  return n;
+}
+
+/**
+ * Farms for food (the planner's targets): one more farm while the town is short of food
+ * (foodGoal), has at least FARM_MIN_POP people and few crops in stock (piled-up crops are the
+ * ring's business), and fewer than FARM_PARALLEL farms are on the way (placed but not staffed, or
+ * staffed with fewer than FARM_RAMP crops on the planting disc: still starting up); at most one farm
+ * per FARM_PEOPLE people, and never fewer than the original's target.
+ */
+export function farmTarget(ai: Ai, t: Town, c: Census, classic: number): number {
+  const P = t.population, f = foodGoal(t);
+  const cap = Math.max(classic, Math.ceil(P / FARM_PEOPLE));
+  let want = classic;
+  if (P >= FARM_MIN_POP && f.short && t.stock[CROP] < LUX_CROPS && c.all[B.Farm] < cap) {
+    // farms on the way: placed but not staffed, or staffed and still starting up
+    let starting = c.all[B.Farm] - c.active[B.Farm];
+    const base = ruleOf(ai, t, U.Farmer)?.product ?? -1;
+    if (base >= 0 && starting < FARM_PARALLEL) for (const e of ai.w.entities) {
+      if (e.kind === KIND_BUILDING && e.alive && e.active && e.town === t.id && (e.oid & 0xffff) === B.Farm && (e.oid >>> 16) === t.race && cropsOnDisc(ai, e, base) < FARM_RAMP && ++starting >= FARM_PARALLEL) break;
+    }
+    if (starting < FARM_PARALLEL) want = Math.max(want, c.all[B.Farm] + 1);
+  }
+  return Math.min(Math.max(want, classic), Math.max(cap, c.all[B.Farm]));
+}
+
+// ---------------------------------------------------------------- the budget
+
+/**
+ * The upkeep a nation can take on (economy.md 4.5: every active building costs its odb +0xD4 per
+ * round; a need building 20..50, a farm 15): the income of all its towns less their upkeep, less
+ * the upkeep of the need buildings and farms it has placed but not yet staffed, less what this
+ * planner run has already taken on (`planned`) and the new building's, must stay at BUDGET_SHARE %
+ * of the income or more; or the nation holds BUDGET_RICH gold. Money is the nation's (4.1), so
+ * a new town whose outposts cost more than its own tax still gets its tavern. Without a budget the
+ * upkeep ate the whole surplus of the early game: money at 0, research stopped (it needs money
+ * above the round's research spending, 4.4) and every building decaying (4.8).
+ */
+export function affordable(ai: Ai, t: Town, upkeep: number, planned: number): boolean {
+  const w = ai.w, eco = w.economy, p = eco.players[t.race];
+  if (!p || p.money >= BUDGET_RICH) return true;
+  let income = 0, overheads = 0, pending = 0;
+  const own = new Set<number>();
+  for (const id of p.towns) { const o = eco.towns[id]; if (o && o.alive) { income += o.income; overheads += o.overheads; own.add(o.id); } }
+  for (const e of w.entities) {
+    if (e.kind !== KIND_BUILDING || !e.alive || e.active || !own.has(e.town) || (e.oid >>> 16) !== t.race) continue;
+    const ty = e.oid & 0xffff;
+    if (ty === B.Farm || NEED_TYPES.includes(ty)) pending += w.rules.get(e.oid)?.money ?? 0;
+  }
+  return (income - overheads - pending - planned - upkeep) * 100 >= income * BUDGET_SHARE;
+}
+
+/** upkeep of a building type of the town's race */
+const upkeepOf = (ai: Ai, t: Town, type: number) => ruleOf(ai, t, type)?.money ?? 0;
+
+// ---------------------------------------------------------------- need buildings
+
+/** a need building is wanted this many people before the threshold */
+export function needLead(threshold: number): number { return Math.max(NEED_LEAD_MIN, Math.trunc(threshold / NEED_LEAD_DIV)); }
+
+/**
+ * The need buildings (the planner's targets, economy.md 5.3): in the order of the town's need list
+ * (by threshold), one more building of a type once the population is within `needLead` of the
+ * threshold its staffed buildings have reached (the need entry's threshold: base x 2.2 per staffed
+ * one, truncated each step), while every building of the type the town has is staffed (one at a
+ * time: an unstaffed or unfinished one does not raise the threshold) and the town can take on its
+ * upkeep (`affordable`, with what the farms and the earlier types took). Returns the queue
+ * priority of each wanted type: NEED_PRIO_OPEN while its need is open (population at or above the
+ * threshold), else NEED_PRIO_SOON; and the upkeep taken on.
+ */
+export function needTargets(ai: Ai, t: Town, c: Census, tg: number[], planned: number): { prio: Map<number, number>; planned: number } {
+  const prio = new Map<number, number>();
+  const P = t.population;
+  for (const n of t.needs) {
+    const ty = n.type;
+    if (!NEED_TYPES.includes(ty) || ty >= tg.length) continue;
+    if (c.all[ty] !== c.active[ty]) continue;
+    if (P < n.threshold - needLead(n.threshold)) continue;
+    const u = upkeepOf(ai, t, ty);
+    if (!affordable(ai, t, u, planned)) continue;
+    planned += u;
+    tg[ty] = Math.max(tg[ty], c.all[ty] + 1);
+    prio.set(ty, P >= n.threshold ? NEED_PRIO_OPEN : NEED_PRIO_SOON);
+  }
+  return { prio, planned };
+}
+
+/**
+ * The planner's human-rule wants on top of the original's targets (only in its normal branch: more
+ * than four completed buildings and no porter shortage, ai-diplomacy-trade.md 1.4): farms for food
+ * first, then the need buildings, both within the budget (`affordable`); and the luxury works held
+ * at the original's count for its own farm target (the original builds one luxury works per farm;
+ * the farms added for food would otherwise bring luxury works that compete for the same crops).
+ * Returns the queue priorities of the types it wants with a priority of their own.
+ */
+export function humanTargets(ai: Ai, t: Town, c: Census, tg: number[]): Map<number, number> {
+  if (c.completed <= 4 || c.porters * 10 < t.population) return new Map();
+  let planned = 0, farmPrio = 0;
+  if (humanFood(ai)) {
+    // the original's farm target (P > 40: 2, P >= 26: 1); its luxury target is the town's farm count
+    const classicFarms = tg[B.Farm];
+    tg[B.Luxury] = Math.min(tg[B.Luxury], classicFarms);
+    const farms = farmTarget(ai, t, c, classicFarms);
+    if (farms > classicFarms && farms > c.all[B.Farm] && affordable(ai, t, upkeepOf(ai, t, B.Farm), planned)) {
+      tg[B.Farm] = farms;
+      planned += upkeepOf(ai, t, B.Farm);
+      farmPrio = FARM_PRIO_SHORT;
+    }
+  }
+  const prio = humanNeedBuildings(ai) ? needTargets(ai, t, c, tg, planned).prio : new Map<number, number>();
+  if (farmPrio) prio.set(B.Farm, farmPrio);
+  return prio;
+}
+
+// ---------------------------------------------------------------- research
+
+/**
+ * Inventions due first (the research order, after hunting): the farm's once a town of the nation
+ * has FARM_RESEARCH_POP - RESEARCH_LEAD people, then each need building's in the order of its base
+ * threshold (tavern 15, news 25, police 31, temple 35, culture 45) once a town of the nation is
+ * within RESEARCH_LEAD people of that threshold.
+ */
+export function dueResearch(ai: Ai, t: Town, inv: (type: number) => number): number[] {
+  const eco = ai.w.economy;
+  let top = 0;
+  for (const o of eco.towns) if (o && o.alive && o.race === t.race) top = Math.max(top, o.population);
+  const list: [number, number][] = humanFood(ai) ? [[FARM_RESEARCH_POP, inv(B.Farm)]] : [];
+  if (humanNeedBuildings(ai)) for (const ty of NEED_TYPES) { const r = ruleOf(ai, t, ty); if (r && r.needPop > 0) list.push([r.needPop, r.invention]); }
+  list.sort((a, b) => a[0] - b[0]);
+  return list.filter(([th, i]) => i >= 0 && top >= th - RESEARCH_LEAD).map(([, i]) => i);
+}

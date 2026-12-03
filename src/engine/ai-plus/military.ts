@@ -28,6 +28,7 @@ import { AiJob, Grp, U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from '../ai-d
 import { NJ } from '../naval.ts';
 import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
+import { humanNeedBuildings } from './needs.ts';
 
 // ---------------------------------------------------------------- state
 
@@ -1107,6 +1108,10 @@ function defenceGroup(ai: Ai, ps: AiPlayer, m: MilNation, mt: MilTown, t: Town, 
     if (e.group === Grp.None && ty === U.Hunter && freeHunters > 0 && ai.free(e)) { freeHunters--; continue; }
     if (e.group === Grp.None && ty === U.Archer && freeArchers > 0 && ai.free(e)) { freeArchers--; continue; }
     if (e.group === Grp.None && ty === U.Priest && freePriests > 0 && ai.free(e)) { freePriests--; continue; }
+    // the human rules (2.13 step 2): a priest of the field army that is on no mission is sent back
+    // to a temple without its operator (otherwise the temple's worker request waits for good: a
+    // priest in group 53 is not free, and the training counts him as the temple's operator)
+    if (e.group === Grp.Army && ty === U.Priest && freePriests > 0 && humanNeedBuildings(ai) && ai.free(e, Grp.Army)) { e.group = Grp.None; freePriests--; continue; }
     cands.push(e);
   }
   const rank = (e: Entity) => (e.group === Grp.Defence ? 0 : e.group === Grp.None ? 1 : 2);

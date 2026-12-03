@@ -22,6 +22,7 @@ import { ecoOf, FAR, IRON } from './economy.ts';
 import { outpostWanted } from './expansion.ts';
 import { findSite, ruleOf, houseRoom, siteWithout, territoryCells } from './sites.ts';
 import { HARBOUR, SHIPYARD } from '../naval.ts';
+import { humanNeeds, humanFood, humanTargets, farmSite, NEED_TYPES } from './needs.ts';
 
 /** the reserve while nothing is wanted (2.5: at least 6 wood and 6 stone) */
 export const DEFAULT_RESERVE = [0, 6, 6, 0, 0, 0, 0, 0, 0];
@@ -152,6 +153,9 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   const mineSt = lg.menuState(t, B.Mine);
   const ironMine = c.all[B.Mine] === 0 && t.population >= MINE_POP && t.stock[IRON] < IRON_LOW && (mineSt === 1 || mineSt === 3);
   if (ironMine) tg[B.Mine] = Math.max(tg[B.Mine], 1);
+  // the human rules (2.13 step 2): need buildings ahead of their thresholds and farms for food,
+  // each with a queue priority of its own
+  const own = humanNeeds(ai) ? humanTargets(ai, t, c, tg) : null;
   // the outpost expansion wants, else the warehouse storage wants: the key building
   let expand = -1;
   if (outpostWanted(plus, t, p, c)) {
@@ -177,7 +181,7 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   const room = expand >= 0 && wanted.includes(expand) ? expand : e.wantWh ? B.Warehouse : -1;
   // an outpost's priority follows the room left (outpostPrio)
   const prio = outpostPrio(p.room);
-  const prioOf = (ty: number) => (ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : BUILD_PRIO[ty] ?? 16);
+  const prioOf = (ty: number) => (ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : own?.get(ty) ?? BUILD_PRIO[ty] ?? 16);
   const byPrio = [...wanted].sort((a, b) => prioOf(a) - prioOf(b));
   // the building that expansion or storage waits for (an outpost for want of sites, of room or of a
   // short good, else a wanted warehouse; else the first mine of a town short of iron) is reserved
@@ -185,12 +189,15 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   const key = room >= 0 && wanted.includes(room) && (room === B.Warehouse || p.goal[2] !== 3) ? room
     : ironMine && wanted.includes(B.Mine) && !resting(p, B.Mine, w.tick) ? B.Mine : -1;
   demand(ai, t, p, c, byPrio, key);
+  // the human rules (2.13 step 2): the iron of a wanted temple is reserved and wanted from the mine
+  // (an armoury runs only above the iron reserve, 2.5), and no large house takes it (below)
+  if (own) keepNeedIron(ai, t, p, wanted, own);
   if (expand >= 0 && wanted.includes(expand)) makeRoom(plus, t, p, c, expand);
   // while the ground of a torn-down building waits for the outpost it was cleared for, only that
   // outpost (and a missing school) is queued, so nothing else takes the place first
   const clearing = expand >= 0 && wanted.includes(expand) && w.tick - p.razed < RAZE_EVERY;
   for (const ty of wanted) {
-    if (!clearing || ty === expand || ty === B.School) queue(ai, t, s, c, ty, ty === key, ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : undefined);
+    if (!clearing || ty === expand || ty === B.School) queue(ai, t, s, c, ty, ty === key, ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : own?.get(ty));
   }
   if (clearing) s.build = s.build.filter(r => r[0] === expand || r[0] === B.School);
 }
@@ -312,6 +319,21 @@ function demand(ai: Ai, t: Town, p: PlanTown, c: Census, byPrio: number[], key: 
 }
 
 /**
+ * The human rules (2.13 step 2): a wanted need building's iron (the temple's 1, `dv.odb`) is kept in
+ * the reserve and counted in the demand (the mine runs for it, 2.5 "Iron"), like the first wanted
+ * building's.
+ */
+export function keepNeedIron(ai: Ai, t: Town, p: PlanTown, wanted: number[], own: Map<number, number>): void {
+  for (const ty of own.keys()) {
+    if (!NEED_TYPES.includes(ty) || !wanted.includes(ty)) continue;
+    const iron = ruleOf(ai, t, ty)?.cost[IRON] ?? 0;
+    if (!iron) continue;
+    p.reserve[IRON] = Math.max(p.reserve[IRON] ?? 0, iron);
+    p.need[IRON] = Math.max(p.need[IRON] ?? 0, iron);
+  }
+}
+
+/**
  * Queue a build request: one per type, sorted by priority (newest first among equals) as the
  * original (1.5), with its house substitution (a large house with chance 2/3 above 20 people). The
  * build menu must allow the type with the goods in stock (menu state 1), as the original, except
@@ -336,7 +358,9 @@ function queue(ai: Ai, t: Town, s: AiTown, c: Census, type: number, key = false,
   const early = st === 3 && ((type === B.School && c.done[B.School] === 0) || (key && c.sites === 0));
   if (st !== 1 && !early) return;
   let ty = type;
-  if (type === B.House && lg.menuState(t, B.LargeHouse) === 1 && t.population > 20 && ai.rand() % 3 !== 0) ty = B.LargeHouse;
+  // the human rules (2.13 step 2): no large house with the iron a wanted temple waits for
+  const keep = humanNeeds(ai) ? planOf(ai.plus, t.id).reserve[IRON] ?? 0 : 0;
+  if (type === B.House && lg.menuState(t, B.LargeHouse) === 1 && t.population > 20 && (!keep || t.stock[IRON] - (ruleOf(ai, t, B.LargeHouse)?.cost[IRON] ?? 0) >= keep) && ai.rand() % 3 !== 0) ty = B.LargeHouse;
   const pr = prio ?? BUILD_PRIO[ty] ?? 16;
   const i = s.build.findIndex(r => r[1] >= pr);
   const req = [ty, pr, 0, t.x, t.y];
@@ -364,7 +388,8 @@ function placeOne(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): boo
     const k = e.far[0] >= e.far[1] ? 0 : 1;
     if (e.far[k] > FAR) goal = [e.farAt[2 * k], e.farAt[2 * k + 1]];
   } else if ((type === B.SmallOutpost || type === B.LargeOutpost) && p.goal[0] >= 0) goal = [p.goal[0], p.goal[1]];
-  const site = findSite(ai, t, type, goal);
+  // the human rules (2.13 step 2): a farm where its farmer finds the most land to plant on
+  const site = type === B.Farm && humanFood(ai) ? farmSite(ai, t) ?? findSite(ai, t, type, goal) : findSite(ai, t, type, goal);
   if (!site) {
     p.miss++;
     const back: number[] = [];
@@ -410,10 +435,14 @@ function trainingNeeds(ai: Ai, t: Town, s: AiTown, c: Census): void {
   for (const k of Object.keys(t.pending)) if (Number(k) !== U.Porter) trainees += t.pending[Number(k)] ?? 0;
   const avail = c.porters - trainees;
   const tier1 = avail >= Math.max(2, Math.ceil(P * TIER1_PORTERS)), tier2 = avail >= Math.max(4, Math.ceil(P * TIER2_PORTERS));
+  // the human rules (2.13 step 2): operators only for completed buildings (an operator trained for a
+  // site waits outside it as a porter lost to hauling; with the need buildings and farms placed
+  // ahead, small towns trained their haulers away and the sites waited for goods in stock)
+  const ops = humanNeeds(ai) ? operatorsOfCompleted(ai, t) : c.opBld;
   for (const ty of unitTypes(ai, t.race)) {
     // the buildings' operators, the builders, the ships the naval planner claims and the founder
     // (expansion) always; then A and B; then C
-    let goal = c.opBld[ty] + (naval?.claim[ty] ?? 0) + (ty === U.Builder ? builders : 0) + (ty === U.Founder ? s.C[ty] : 0);
+    let goal = ops[ty] + (naval?.claim[ty] ?? 0) + (ty === U.Builder ? builders : 0) + (ty === U.Founder ? s.C[ty] : 0);
     if (tier1) goal += s.A[ty] + s.B[ty];
     if (tier2 && ty !== U.Founder) goal += s.C[ty];
     const want = goal - pending(t, ty) - c.units[ty];
@@ -422,6 +451,17 @@ function trainingNeeds(ai: Ai, t: Town, s: AiTown, c: Census): void {
     const i = s.train.findIndex(r => r[1] >= prio);
     if (i < 0) s.train.push([ty, prio]); else s.train.splice(i, 0, [ty, prio]);
   }
+}
+
+/** per unit type: the town's completed buildings whose operator it is (the census's `opBld` counts sites too) */
+export function operatorsOfCompleted(ai: Ai, t: Town): number[] {
+  const W = ai.w.typeWidth, out = new Array<number>(W).fill(0);
+  for (const e of ai.w.entities) {
+    if (e.kind !== KIND_BUILDING || e.town !== t.id || !e.alive || !e.complete || (e.oid >>> 16) !== t.race) continue;
+    const op = ai.w.rules.get(e.oid)?.operator ?? -1;
+    if (op >= 0 && op < W) out[op]++;
+  }
+  return out;
 }
 
 /**

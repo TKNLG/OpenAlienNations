@@ -289,7 +289,8 @@ whose food fits are converted, the rest stay crops and are converted later from 
 (Classic keeps the original rule). The raw-material page shows "1x [crop] =4x [food]"
 (`hud-pages.ts`); no other text of the game computes food from crops (the advisor lines only
 report shortages). The computer players never set the ring (no AI routine converts crops), so the
-change acts through the human player's towns. Tests: `test/enhanced-rules.test.ts`.
+change acts through the human player's towns (under the measuring switch for happiness the
+computer player sets the ring too, 2.13 "Step 2, round 1"). Tests: `test/enhanced-rules.test.ts`.
 
 ### R4 Selections of more than 12 units
 
@@ -604,6 +605,9 @@ garrisons; 1 ledger and gang sizes; 2 the Classic market routine), each every 15
 - **Porters, as built.** In the planner's phase 1 (`porterGang`): n = max(the original's size,
   min(30, open transport requests / 3, porters - max(2, porters / 4))); joining and leaving as
   the original (n / 4 + 1 free porters stay outside).
+- **Under the happiness switch** (2.13 "Step 2, round 1", Enhanced computer towns only, the
+  benchmark's switch): the crop ring and "convert now" for food, no food sold below the food goal,
+  more hunters and bush porters while food is short.
 
 ### 2.6 Building planner
 
@@ -728,6 +732,9 @@ builders).
   hauling for 40 people. A and B count only while the porters not promised to queued orders are
   at least 20 % of the population, C (offence, scouts, priests) from 30 %; the buildings'
   operators, builders, the naval planner's ships and the founder always.
+- **Under the happiness switch** (2.13 "Step 2, round 1"): need buildings ahead of their
+  thresholds and farms for food, both within a budget, with priorities of their own; farm sites by
+  planting land; operators only for completed buildings; a wanted temple's iron kept.
 
 ### 2.7 Expansion
 
@@ -807,7 +814,8 @@ another living town of the race (not the original's "started" marks, which older
 orphans). The original's cursor is not used (and not changed). A laboratory that becomes active
 keeps a running project (the original replaces it and orphans it); a completion picks anew; the
 economy re-scans every 500 ticks a town whose first laboratory is active and that has no open
-project. Research spending: the original's sliders unchanged.
+project. Research spending: the original's sliders unchanged. Under the happiness switch (2.13
+"Step 2, round 1") the farm's and the need buildings' inventions follow hunting once they are due.
 
 ### 2.9 Military
 
@@ -1211,8 +1219,8 @@ Searched and not found (as ADT 1.15 for the original): no extra money, goods (be
 units, training price or speed, research speed, combat values or vision for computer players.
 Open questions that the specs do not settle: none for the computer/human rules above (row 10
 reads the harvest order as a click on a drawn object, `fog-of-war.md` 6, so a player cannot harvest
-what he cannot see). One question about the computer player itself came up in the measurement:
-the order of the open-need set, which decides the planner's "most urgent need" (section 4, "Human
+what he cannot see). The question about the computer player itself that came up in the
+measurement, the order behind the planner's "most urgent need", is settled (section 4, "Human
 rules, step 1", at its end).
 
 **The switches.** `WorldSetup.humanRules` / `World.humanRules`: bits of `HumanRule`
@@ -1221,7 +1229,7 @@ each off by default, each giving every Enhanced computer town one rule of a huma
 
 | switch | bit | what changes for an Enhanced computer town | code |
 |---|---|---|---|
-| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula` |
+| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines; and (step 2 round 1, below) the computer player looks after food and need buildings | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula`; `ai-plus/needs.ts` |
 | food | 2 | no +2 food gift (ADT 1.8; the wood and stone gifts stay) | `ai-plus/economy.ts` `gather` |
 | imports | 4 | a computer buyer pays the seller's price for an import from another race, and its money limits the amount, as for a human (ADT 4.4) | `Trade.exchange` |
 | hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7) | `Logistics.haulGroup`, `Economy.foundTown` |
@@ -1281,6 +1289,90 @@ haul group and leisure job, no food gift for towns that find nothing edible).
 Order of work: round 1 food and need buildings (step 1: together they lift happiness to about
 82), with a diagnosis of the own luxury and of the porter pile-up; then the own luxury and
 hauling, police, motivation, foreign trade (after the rule decision), repairs, fog.
+
+**Step 2, round 1: food and need buildings (December 2026, our build, `src/engine/ai-plus/needs.ts`).**
+Everything below acts only while the happiness switch is on (`humanNeeds`, split into `humanFood`
+and `humanNeedBuildings` so that each part can be measured alone); with it off none of these
+routines is called and no rand() is drawn, so every other world plays exactly as before (checked,
+section 4 "Human rules, step 2, round 1"). The computer player uses only a player's actions (2.3)
+and keeps no state of its own: every decision is made from the town as it stands, so the snapshot
+is unchanged. The food part is the ring, the market, the food gatherers, farms, farm sites and the
+farm's invention; the need-building part the need buildings, their inventions and the priests; the
+rule for operators and the guard of the large house below act with either part. Measured results,
+variants and the own-luxury diagnosis: section 4.
+
+*Food.* The goal (`foodGoal`) is the stock of `economy.md` 5.5 with a margin: food% is 100 while
+the store holds one round's consumption (population / 5), and a round's consumption leaves in one
+step, so the town aims at two rounds plus 2 (at most the capacity less 6, where the gatherers
+stop). "Short": below that, and the last two rounds brought less than 110 % of what the town eats.
+
+- **The crop ring and "convert now"** (`economy.md` 7; 4 food per crop in the Enhanced Edition,
+  R3), every 150 ticks (`cropRing`): ring 100 while food is below the goal; at the goal the crops
+  are kept for the luxury works (ring 0; 4 crops per active works, two runs) unless more than 6
+  beyond that pile up (ring 100); between one round and the goal with too few crops for the luxury
+  works, 50. Below one round's food, and with the crop store at its capacity, the crop stock is
+  converted at once. The ring is set only when its value changes (setting it restarts its
+  accumulator). Before, no computer routine set the ring: the farms' crops only fed the luxury
+  works and piled up (74..114 crops in the stores of the three start towns at 60,000 ticks of one
+  seed, while their food stood at 0..4).
+- **The market** (after the original's routine, `foodMarket`): no food is sold below the goal plus
+  5 (the original sells above 20 down to a quarter of the capacity), and below the goal food is
+  bought up to the goal plus 10.
+- **Hunters and bush porters** (the gang sizes, `foodGangs`): the original's hunters (min(3,
+  population / 10)), and while short one more per 1.5 food a round the town lacks against 120 % of
+  what it eats, at most population / 8 (at least 3) and at most the animals within reach (40 cells
+  of a store, 2.5); while short also two bush porters (one per 10 people, at most the bushes within
+  reach) alongside the hunters (the original: only without hunters). A gang that is no longer short
+  keeps its size until the food store is full (a member who leaves goes back to school). The gang's
+  hunters stay in group 51 (not raiders).
+- **Farms** (the planner's targets, `farmTarget`): one more farm while the town is short, has at
+  least 12 people and few crops in stock (piled-up crops are the ring's business), and fewer than
+  three farms are on the way (placed but not staffed, or staffed with fewer than 2 crops on the
+  planting disc: still starting up); at most one farm per 8 people, never fewer than the original's
+  target; queue priority 6 while short (houses 5). The luxury works stay at the original's count
+  for its own farm target (it builds one works per farm; the farms for food would bring works
+  competing for the same crops). A farm brings about 0.7..0.9 crops a round (2.8..3.4 food), so a
+  town of 100 (20 food a round) needs five or six of them beside its hunters.
+- **Farm sites** (`farmSite`): the territory cell with the most cells the farmer can plant on
+  (`units-and-jobs.md` 7.6: a cell 0..2 after or 2..4 before the farm on each axis, or a neighbour
+  of it; free of units, buildings, nature objects, water, paths, slopes and mountains), nearest to
+  the centre among equals. On the site finder's nearest site half of the farmers' planting attempts
+  found no cell (48..51 %, one seed), on the new sites 23 %, and a farm brought 0.86 crops a round
+  instead of 0.68..0.76; what limits it then is the pickup (4.8 ripe crops waiting per farm, the
+  disc full in 27 % of the samples: hauling, a later round).
+
+*Need buildings* (`needTargets`, the planner's targets, in the order of the town's need list, i.e.
+by threshold; not the original's "most urgent need", whose draw stays as it is): one more building
+of a type once the population is within max(3, threshold / 6) people of the threshold its staffed
+buildings have reached (base x 2.2 per staffed one, `economy.md` 5.3), while every building of the
+type the town has is staffed (one at a time: an unstaffed or unfinished one does not raise the
+threshold), within the budget below; queue priority 8 once the need is open, 12 before it.
+
+- **The budget** (`affordable`; farms first, then the need buildings): a building's upkeep
+  (`economy.md` 4.5: tavern 20, news stand and police station 30, temple 40, cultural building 50,
+  farm 15 per round, while it is active) is taken on only while the nation's income less its
+  upkeep, less the upkeep of its need buildings and farms placed but not yet staffed and of what
+  this planner run already took on, stays at 40 % of the income or more, or while the nation holds
+  2,000 gold. Money is the nation's (4.1): a new town whose outposts cost more than its own tax
+  still gets its tavern. Without a budget the upkeep ate the early surplus: in one seed all three
+  nations stood at 0..18 gold at 40,000 ticks (income 2,464 against upkeep 2,410 per round),
+  research stopped (a research step needs money above the round's research spending, 4.4), and
+  money at 0 makes every building decay (4.8).
+- **Operators only for completed buildings** (the training needs; the census counts sites too): an
+  operator trained for a site waits outside it, a porter lost to hauling and training. With need
+  buildings and farms placed ahead, the start towns trained their haulers away (one seed at 19,500
+  ticks: 3 porters among 36 people, four sites waiting with their goods in the store).
+- **The temple's iron** (1, `dv.odb`) is reserved while a temple is wanted and counted in the
+  demand (the mine runs for it, an armoury only above the reserve, 2.5), and no large house is
+  queued with it (the substitution of ADT 1.5 would take it).
+- **Priests**: a priest of the field army on no mission is sent back to a temple without its
+  operator. Found in the first runs: every temple stood without its priest, since the military had
+  put the only priest into the field army (group 53), where the temple's worker request never finds
+  him, and the training counts him as the temple's operator, so no other one is trained.
+- **Research** (2.8, `dueResearch`): after the gatherers' inventions and hunting, the farm's, then
+  each need building's in the order of its base threshold, once a town of the nation is within 8
+  people of it. Before, the tavern's invention came at 19,300..20,300 ticks and the farm's at
+  18,950..20,000, while the start towns reached 15 people at about 6,400 (one seed).
 
 ## 3. Phases
 
@@ -1657,12 +1749,12 @@ cultural buildings):
 The planner builds need buildings and staffs them (staffed = completed within a few tenths), but
 only the ones its rules reach: the first police station from 18 people (the table of ADT 1.4), and
 every other one only as the "most urgent need", with chance 1/30 per evaluation, for the first
-entry of the open set; our open set is sorted by type id (see the open question below), so that
-is the news stand whenever it is open. Taverns come only where nothing of a lower id is open (in
-towns of 15..24, or once news, police and culture are closed), temples almost never (1 iron,
-queued only with the iron in stock, ADT 1.5), cultural buildings rarely.
-So the tavern need, open from 15 people, stays open in 90..99 % of the towns of every size, the
-temple's in all towns from 35, the culture's in 95 % from 45.
+entry of the open set; our open set is sorted by type id (our build's reading, settled below as a
+Classic fidelity bug), so that is the news stand whenever it is open. Taverns come only where
+nothing of a lower id is open (in towns of 15..24, or once news, police and culture are closed),
+temples almost never (1 iron, queued only with the iron in stock, ADT 1.5), cultural buildings
+rarely. So the tavern need, open from 15 people, stays open in 90..99 % of the towns of every size,
+the temple's in all towns from 35, the culture's in 95 % from 45.
 
 *The formula's parts* (all town samples from 20,000 ticks on, the four modes together; the last
 three columns recompute h with one part perfect):
@@ -1730,10 +1822,11 @@ building.
    80..84 % of the samples without the gift; food at 100 % alone lifts h by 21..26 points (to
    75..76); the gift itself was a third to a half of the computer towns' food (above).
 2. **Need buildings when the need opens**, every kind and as many as the thresholds ask (11 for a
-   town of 100), instead of one chance in 30 for the lowest type id: above all taverns (1.1..4.2
-   built per nation against 8.6..13.1 needed), temples (0.0..0.4 against 5.1..7.7; keep its iron)
-   and cultural buildings (0.6..1.4 against 4.5..6.8); news stands and police stations are nearly
-   covered today; staffing works. With food at 100 %, closing them lifts h from 75..76 to 82..83.
+   town of 100), instead of one chance in 30 for the lowest type id (our build's reading): above
+   all taverns (1.1..4.2 built per nation against 8.6..13.1 needed), temples (0.0..0.4 against
+   5.1..7.7; keep its iron) and cultural buildings (0.6..1.4 against 4.5..6.8); news stands and
+   police stations are nearly covered today; staffing works. With food at 100 %, closing them lifts
+   h from 75..76 to 82..83.
 3. **The own luxury in stock** from 30 people: it is open in 69..100 % of the towns of 31 or more.
    The luxury works are run for the market (2.5 "Producers") and need the farms' crop; why the
    store is so often empty (production, sales above 5, or both) was not measured. A few in the
@@ -1759,18 +1852,359 @@ building.
 island world would need the island generator in the tool, as the tests have it, which step 1 did
 not add); human hauling (above); the information advantages of 2.13 rows 10..12 (no switch); the
 leisure job alone (bundled with hauling); whether a player could keep a town of 75 above 80 by
-trade in practice (peace was too rare in these runs to see foreign luxuries arrive). *Open
-question for the specs:* which need is the "most urgent" (ADT 1.4, `0045a290`: the first entry of
-the open-need set) depends on the set's order, which the specs do not give; our build sorts it by
-type id (news 51, police 54, culture 57, tavern 58, temple 59, then the luxuries). If the original
-keeps the order in which needs open (by threshold: tavern first), Classic and today's Enhanced
-planner would build taverns first. Settling it needs the exe (not done here, clean-room rule).
+trade in practice (peace was too rare in these runs to see foreign luxuries arrive). *The most
+urgent need:* settled (December 2026, `economy.md` 5.3/5.4, ADT 1.4): the original's most urgent
+need is the need-list entry with the lowest current threshold, if the population is above it
+(luxuries never); the police row then overwrites an urgent police station, so a computer town stops
+at 2 taverns, 2 news stands, 1 police station, 1 temple, 1 cultural building. Our build read the
+open set (lowest type id) and let the urgent need raise the police target; the figures above
+describe our build. The Classic fix is ADT 1.4 (a) and (b).
 
-Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve,
-no wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and
-the first mine as key building, gatherers beyond the original's search, the site finder on a
-plateau the original refuses, the outpost wish, the room count and the outpost priority, making
-room only for an outpost without any site, the lent builder who moves, stuck sites, the research
-scan and re-scan, the founder fixes, the snapshot round trip with older Enhanced saves);
+**Human rules, step 2, round 1: measured (December 2026, 2.13 "Step 2, round 1").** The computer
+player of 2.13 step 2 round 1 against today's (the tree before it): `tools/ai-bench.ts --edition
+enhanced --rules ... --json --every 10000`, Normal, ten seeds (473942186 and 1..9), 120,000 ticks,
+free-play menu defaults; means per computer nation (20 with an idle human, 30 with three computer
+players), as in step 1. The rows: **off** = every switch off (today's computer player as the
+maintainer plays against it; the new routines are not called), **today** = today's computer player
+with the switches (the step-1 rows, re-measured with the new columns), **food** / **needs** /
+**both** = the new computer player with only the food part, only the need-building part
+(`humanFood` / `humanNeedBuildings` switched off in a scratch copy) or both (the build); "h" =
+`--rules happiness`, "h+f" = `--rules happiness,food`. Columns as in step 1, and: open needs = the
+share of the 50-tick town samples from 20,000 ticks on with that need open (tavern / news / police
+/ temple / culture / own luxury); food short = the share of all 50-tick town samples below one
+round's food; first army / raid = the median tick of the nations' first (the earliest of all
+nations, and how many never launched one). Halves: the people on the seeds 473942186, 1..4 and on
+5..9; a difference smaller than their gap is noise.
+
+*Off is unchanged.* The build's 40 switches-off runs (four modes, ten seeds) print the same JSON
+lines, world hashes every 10,000 ticks included, as the tree before step 2 (the "off" rows below,
+the same as step 1's). Plain worlds without the benchmark (no observer): the world hashes at
+10,000, 20,000 and 30,000 ticks of free-play worlds (Classic and Enhanced, an idle human and three
+computer players, seeds 473942186, 1, 2, the Enhanced three-computer worlds also with `--peace
+120000`), with no switch, with the food switch, with the imports switch and with both (none of them
+is the happiness switch), and Classic worlds given all four, are identical to the tree before. The
+off paths call none of the new routines, so they draw no rand() and change no state.
+
+*Idle human:*
+
+| run | people (halves) | area | fighters | towns | buildings | dead / stalled nations | h (hf) | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | food short | births failed of tried | decay (hp) | criminals born / alive | gold | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | 482 (472 / 492) | 17,488 | 156 | 4.7 | 276 | 0 / 1 of 20 | 100 (48) | 0.0 / 0.0 (hf 4.3 / 3.6) | 88 / 38 / 31 / 77 / 65 / 64 | 72 % | 0 of 969 | 0 | 27 / 0.8 | 273,298 | 39,050 / 38,900 (earliest 17,900 / 17,600; never 5 / 4) |
+| today, h | 427 (421 / 432) | 16,270 | 139 | 4.5 | 255 | 1 / 4 of 20 | 51 (51) | 4.2 / 3.0 | 79 / 43 / 25 / 64 / 50 / 53 | 63 % | 3,024 of 3,852 | 43,704 | 84 / 5.4 | 148,255 | 41,600 / 43,400 (earliest 29,300 / 19,850; never 7 / 7) |
+| today, h+f | 383 (398 / 368) | 14,351 | 131 | 4.0 | 226 | 3 / 2 of 20 | 44 (44) | 3.9 / 3.3 | 81 / 40 / 24 / 62 / 51 / 55 | 80 % | 2,888 of 3,618 | 43,127 | 76 / 6.3 | 158,720 | 35,600 / 37,100 (earliest 18,200 / 26,600; never 8 / 8) |
+| food, h | 435 (441 / 428) | 15,875 | 123 | 4.6 | 261 | 0 / 0 of 20 | 67 (67) | 4.3 / 0.6 | 83 / 48 / 27 / 66 / 51 / 64 | 26 % | 1,705 of 2,520 | 8,751 | 83 / 6.2 | 148,672 | 36,200 / 36,500 (earliest 30,500 / 30,200; never 7 / 6) |
+| food, h+f | 431 (450 / 412) | 15,369 | 120 | 5.0 | 259 | 0 / 2 of 20 | 63 (63) | 4.8 / 1.1 | 83 / 52 / 27 / 61 / 48 / 62 | 37 % | 1,928 of 2,717 | 10,174 | 85 / 3.8 | 173,805 | 40,250 / 38,300 (earliest 30,050 / 22,700; never 6 / 7) |
+| needs, h | 419 (390 / 449) | 16,427 | 135 | 4.5 | 267 | 1 / 2 of 20 | 53 (53) | 3.9 / 3.1 | 33 / 22 / 10 / 46 / 37 / 54 | 65 % | 2,703 of 3,506 | 43,956 | 83 / 2.9 | 60,024 | 40,550 / 38,900 (earliest 23,450 / 20,900; never 5 / 4) |
+| needs, h+f | 414 (412 / 416) | 16,416 | 127 | 4.7 | 265 | 0 / 2 of 20 | 48 (48) | 4.3 / 3.3 | 36 / 23 / 13 / 44 / 40 / 53 | 83 % | 3,011 of 3,775 | 49,389 | 82 / 5.1 | 66,438 | 41,900 / 41,450 (earliest 20,750 / 19,850; never 4 / 3) |
+| **both, h** | 408 (423 / 393) | 14,815 | 111 | 4.5 | 255 | 1 / 2 of 20 | 65 (66) | 4.0 / 1.0 | 42 / 34 / 17 / 47 / 39 / 65 | 34 % | 1,658 of 2,444 | 14,162 | 77 / 4.0 | 67,856 | 40,700 / 39,650 (earliest 31,550 / 22,400; never 7 / 6) |
+| **both, h+f** | 392 (412 / 373) | 13,146 | 107 | 4.1 | 238 | 2 / 1 of 20 | 68 (68) | 3.9 / 0.4 | 43 / 32 / 16 / 41 / 36 / 65 | 41 % | 1,599 of 2,286 | 11,512 | 72 / 5.1 | 76,098 | 41,000 / 43,250 (earliest 27,500 / 23,000; never 7 / 7) |
+
+*Idle human, peace:*
+
+| run | people (halves) | area | fighters | towns | buildings | dead / stalled nations | h (hf) | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | food short | births failed of tried | decay (hp) | criminals born / alive | gold | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | 508 (515 / 500) | 18,441 | 199 | 5.5 | 286 | 0 / 0 of 20 | 100 (50) | 0.0 / 0.0 (hf 4.9 / 4.0) | 88 / 37 / 31 / 75 / 63 / 58 | 70 % | 0 of 493 | 0 | 12 / 0.1 | 328,759 | - / - (earliest - / -; never 20 / 20) |
+| today, h | 497 (485 / 509) | 18,005 | 183 | 5.5 | 280 | 0 / 0 of 20 | 50 (50) | 5.0 / 3.8 | 84 / 49 / 24 / 63 / 52 / 51 | 61 % | 1,686 of 2,211 | 47,061 | 54 / 3.8 | 231,968 | - / - (earliest - / -; never 20 / 20) |
+| today, h+f | 489 (493 / 485) | 16,885 | 185 | 5.3 | 274 | 0 / 0 of 20 | 45 (45) | 5.1 / 4.3 | 81 / 44 / 24 / 67 / 52 / 53 | 82 % | 1,989 of 2,514 | 53,051 | 55 / 4.5 | 242,535 | - / - (earliest - / -; never 20 / 20) |
+| food, h | 448 (435 / 461) | 16,717 | 154 | 5.5 | 272 | 0 / 0 of 20 | 68 (68) | 5.0 / 0.5 | 80 / 48 / 24 / 65 / 51 / 63 | 27 % | 944 of 1,409 | 9,783 | 48 / 2.3 | 205,315 | - / - (earliest - / -; never 20 / 20) |
+| food, h+f | 449 (464 / 434) | 16,303 | 155 | 5.2 | 265 | 0 / 0 of 20 | 67 (67) | 5.2 / 0.6 | 85 / 51 / 26 / 62 / 46 / 63 | 37 % | 1,136 of 1,619 | 10,898 | 52 / 3.9 | 196,392 | - / - (earliest - / -; never 20 / 20) |
+| needs, h | 463 (474 / 452) | 16,836 | 158 | 5.4 | 280 | 0 / 3 of 20 | 54 (53) | 4.7 / 3.2 | 34 / 31 / 13 / 44 / 42 / 56 | 63 % | 1,370 of 1,856 | 45,793 | 49 / 2.8 | 122,916 | - / - (earliest - / -; never 20 / 20) |
+| needs, h+f | 447 (459 / 435) | 16,587 | 157 | 5.3 | 276 | 0 / 0 of 20 | 49 (49) | 5.1 / 3.4 | 41 / 29 / 17 / 45 / 35 / 54 | 82 % | 1,834 of 2,344 | 50,540 | 52 / 6.2 | 85,941 | - / - (earliest - / -; never 20 / 20) |
+| **both, h** | 447 (479 / 414) | 15,346 | 143 | 5.2 | 268 | 0 / 1 of 20 | 66 (67) | 4.5 / 0.9 | 41 / 34 / 19 / 42 / 35 / 70 | 35 % | 1,059 of 1,528 | 17,934 | 48 / 3.1 | 95,681 | - / - (earliest - / -; never 20 / 20) |
+| **both, h+f** | 406 (414 / 399) | 14,761 | 133 | 4.8 | 256 | 0 / 0 of 20 | 66 (67) | 4.2 / 0.8 | 42 / 30 / 12 / 35 / 29 / 62 | 41 % | 1,061 of 1,522 | 11,545 | 49 / 5.7 | 92,859 | - / - (earliest - / -; never 20 / 20) |
+
+*Three computer players:*
+
+| run | people (halves) | area | fighters | towns | buildings | dead / stalled nations | h (hf) | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | food short | births failed of tried | decay (hp) | criminals born / alive | gold | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | 419 (413 / 425) | 14,497 | 133 | 4.0 | 240 | 3 / 3 of 30 | 100 (48) | 0.0 / 0.0 (hf 3.5 / 3.1) | 85 / 42 / 37 / 75 / 66 / 66 | 73 % | 0 of 920 | 0 | 25 / 0.4 | 263,796 | 31,700 / 22,850 (earliest 17,000 / 14,150; never 6 / 6) |
+| today, h | 345 (332 / 358) | 13,424 | 119 | 3.6 | 212 | 4 / 1 of 30 | 50 (50) | 3.2 / 2.5 | 78 / 39 / 23 / 66 / 53 / 56 | 65 % | 2,558 of 3,261 | 41,371 | 71 / 3.0 | 168,770 | 35,150 / 33,500 (earliest 21,950 / 18,200; never 10 / 10) |
+| today, h+f | 334 (334 / 334) | 11,936 | 106 | 3.8 | 205 | 2 / 3 of 30 | 46 (47) | 3.7 / 3.0 | 77 / 38 / 22 / 62 / 48 / 54 | 82 % | 3,027 of 3,737 | 40,961 | 74 / 3.8 | 145,767 | 37,400 / 34,850 (earliest 20,600 / 17,750; never 7 / 7) |
+| food, h | 360 (367 / 352) | 12,518 | 107 | 3.9 | 225 | 1 / 1 of 30 | 71 (71) | 3.4 / 0.3 | 81 / 47 / 29 / 64 / 50 / 62 | 29 % | 1,562 of 2,297 | 8,017 | 76 / 3.1 | 165,427 | 38,000 / 34,550 (earliest 27,500 / 20,900; never 9 / 8) |
+| food, h+f | 333 (329 / 337) | 12,323 | 99 | 3.7 | 207 | 2 / 1 of 30 | 63 (64) | 3.6 / 0.8 | 81 / 45 / 25 / 62 / 47 / 61 | 40 % | 1,636 of 2,350 | 8,395 | 77 / 3.7 | 163,349 | 39,800 / 40,250 (earliest 19,700 / 18,350; never 8 / 9) |
+| needs, h | 343 (346 / 341) | 12,536 | 112 | 3.6 | 218 | 5 / 0 of 30 | 51 (50) | 3.1 / 2.4 | 33 / 24 / 15 / 44 / 31 / 57 | 67 % | 2,338 of 3,018 | 37,879 | 72 / 5.2 | 76,682 | 32,900 / 28,100 (earliest 21,350 / 19,550; never 8 / 7) |
+| needs, h+f | 311 (310 / 312) | 11,611 | 99 | 3.4 | 199 | 2 / 2 of 30 | 48 (48) | 3.4 / 2.5 | 41 / 24 / 14 / 42 / 34 / 56 | 85 % | 2,823 of 3,538 | 41,379 | 78 / 3.6 | 75,849 | 31,250 / 24,800 (earliest 20,600 / 19,550; never 8 / 6) |
+| **both, h** | 323 (305 / 340) | 11,502 | 85 | 3.7 | 207 | 3 / 0 of 30 | 68 (68) | 3.1 / 0.9 | 42 / 32 / 18 / 44 / 34 / 67 | 36 % | 1,507 of 2,192 | 11,040 | 69 / 5.2 | 70,981 | 43,250 / 43,100 (earliest 29,750 / 21,650; never 9 / 10) |
+| **both, h+f** | 310 (301 / 319) | 10,932 | 80 | 3.6 | 203 | 5 / 1 of 30 | 65 (65) | 3.3 / 0.9 | 44 / 28 / 16 / 42 / 36 / 62 | 48 % | 1,631 of 2,284 | 11,787 | 70 / 6.2 | 64,897 | 34,850 / 33,200 (earliest 26,000 / 20,600; never 7 / 6) |
+
+*Three computer players, peace:*
+
+| run | people (halves) | area | fighters | towns | buildings | dead / stalled nations | h (hf) | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | food short | births failed of tried | decay (hp) | criminals born / alive | gold | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| off | 455 (450 / 461) | 14,619 | 178 | 4.5 | 257 | 0 / 0 of 30 | 100 (47) | 0.0 / 0.0 (hf 4.1 / 3.6) | 86 / 49 / 40 / 74 / 64 / 63 | 73 % | 0 of 444 | 1,349 | 11 / 0.4 | 322,025 | - / - (earliest - / -; never 30 / 30) |
+| today, h | 411 (405 / 416) | 14,089 | 156 | 4.4 | 230 | 0 / 0 of 30 | 50 (49) | 4.1 / 2.8 | 80 / 46 / 28 / 64 / 52 / 53 | 65 % | 1,485 of 1,924 | 43,378 | 45 / 4.7 | 218,018 | - / - (earliest - / -; never 30 / 30) |
+| today, h+f | 397 (392 / 403) | 13,606 | 154 | 4.3 | 224 | 0 / 0 of 30 | 44 (44) | 4.2 / 3.6 | 82 / 45 / 26 / 61 / 49 / 53 | 83 % | 1,880 of 2,348 | 45,514 | 49 / 5.8 | 217,882 | - / - (earliest - / -; never 30 / 30) |
+| food, h | 399 (414 / 383) | 13,082 | 142 | 4.4 | 235 | 0 / 0 of 30 | 64 (65) | 3.9 / 1.1 | 83 / 53 / 32 / 67 / 49 / 67 | 34 % | 998 of 1,432 | 10,520 | 44 / 4.1 | 202,715 | - / - (earliest - / -; never 30 / 30) |
+| food, h+f | 381 (362 / 401) | 12,844 | 137 | 4.3 | 224 | 0 / 0 of 30 | 60 (60) | 4.2 / 1.4 | 84 / 49 / 30 / 62 / 47 / 59 | 46 % | 1,128 of 1,570 | 11,061 | 47 / 5.7 | 204,860 | - / - (earliest - / -; never 30 / 30) |
+| needs, h | 396 (411 / 382) | 13,895 | 141 | 4.6 | 246 | 0 / 0 of 30 | 52 (52) | 4.1 / 2.8 | 37 / 28 / 18 / 43 / 38 / 56 | 65 % | 1,437 of 1,887 | 43,229 | 45 / 6.3 | 102,902 | - / - (earliest - / -; never 30 / 30) |
+| needs, h+f | 386 (394 / 378) | 13,423 | 132 | 4.5 | 233 | 0 / 0 of 30 | 48 (48) | 4.3 / 3.1 | 38 / 26 / 16 / 44 / 35 / 55 | 84 % | 1,623 of 2,073 | 46,593 | 46 / 4.2 | 107,015 | - / - (earliest - / -; never 30 / 30) |
+| **both, h** | 388 (381 / 394) | 13,169 | 122 | 4.7 | 244 | 0 / 0 of 30 | 67 (67) | 4.1 / 1.0 | 43 / 32 / 18 / 44 / 33 / 66 | 37 % | 917 of 1,323 | 13,506 | 43 / 4.3 | 100,569 | - / - (earliest - / -; never 30 / 30) |
+| **both, h+f** | 357 (374 / 340) | 12,933 | 110 | 4.4 | 228 | 0 / 0 of 30 | 62 (63) | 4.2 / 1.0 | 41 / 31 / 17 / 43 / 34 / 64 | 51 % | 1,080 of 1,494 | 13,409 | 43 / 4.9 | 101,243 | - / - (earliest - / -; never 30 / 30) |
+
+*By town size* (the 50-tick town samples from 20,000 ticks on, all nations of the mode together;
+per band: its share of the samples, mean h (hf for "off", where h is 100), the share below 80, the
+share below one round's food, and the share with each need open: tavern / news / police / temple /
+culture / own luxury / foreign luxuries, the last counted per luxury, so up to 200 % from 75
+people):
+
+| mode, run | under 45 | 45..74 | 75 and more |
+|---|---|---|---|
+| idle human, off | 32 %: hf 76, food short 31 %, open 65 / 42 / 8 / 29 / 0 / 43 / 0 | 16 %: hf 49, food short 90 %, open 96 / 57 / 25 / 100 / 96 / 71 / 100 | 52 %: hf 42, food short 100 %, open 99 / 29 / 46 / 100 / 95 / 74 / 200 |
+| idle human, today, h | 45 %: h 72, <80 73 %, food short 33 %, open 70 / 48 / 8 / 21 / 0 / 38 / 0 | 19 %: h 50, <80 100 %, food short 85 %, open 69 / 53 / 24 / 99 / 95 / 63 / 100 | 36 %: h 42, <80 100 %, food short 100 %, open 95 / 30 / 47 / 100 / 91 / 69 / 200 |
+| idle human, today, h+f | 47 %: h 61, <80 87 %, food short 69 %, open 70 / 43 / 5 / 19 / 0 / 34 / 0 | 16 %: h 46, <80 100 %, food short 91 %, open 76 / 54 / 24 / 100 / 97 / 73 / 100 | 37 %: h 41, <80 100 %, food short 100 %, open 96 / 29 / 47 / 100 / 95 / 73 / 200 |
+| idle human, food, h | 46 %: h 75, <80 72 %, food short 22 %, open 73 / 52 / 7 / 26 / 0 / 48 / 0 | 19 %: h 63, <80 100 %, food short 36 %, open 80 / 56 / 22 / 100 / 95 / 81 / 100 | 36 %: h 65, <80 100 %, food short 30 %, open 97 / 40 / 57 / 100 / 92 / 75 / 200 |
+| idle human, food, h+f | 50 %: h 68, <80 86 %, food short 40 %, open 76 / 53 / 6 / 21 / 0 / 44 / 0 | 19 %: h 63, <80 100 %, food short 40 %, open 78 / 53 / 20 / 98 / 92 / 82 / 100 | 31 %: h 63, <80 100 %, food short 37 %, open 98 / 49 / 64 / 100 / 96 / 76 / 200 |
+| idle human, needs, h | 42 %: h 77, <80 59 %, food short 32 %, open 44 / 24 / 3 / 17 / 0 / 34 / 0 | 19 %: h 52, <80 100 %, food short 87 %, open 26 / 29 / 13 / 65 / 66 / 66 / 100 | 39 %: h 44, <80 100 %, food short 100 %, open 24 / 17 / 17 / 67 / 62 / 68 / 200 |
+| idle human, needs, h+f | 42 %: h 64, <80 81 %, food short 72 %, open 44 / 22 / 4 / 17 / 0 / 33 / 0 | 17 %: h 48, <80 100 %, food short 93 %, open 31 / 36 / 15 / 63 / 73 / 63 / 100 | 40 %: h 42, <80 100 %, food short 100 %, open 30 / 18 / 23 / 65 / 69 / 70 / 200 |
+| idle human, **both, h** | 46 %: h 75, <80 67 %, food short 26 %, open 51 / 33 / 10 / 25 / 0 / 45 / 0 | 20 %: h 65, <80 99 %, food short 40 %, open 32 / 39 / 16 / 71 / 61 / 83 / 100 | 34 %: h 62, <80 100 %, food short 49 %, open 35 / 32 / 27 / 63 / 78 / 81 / 200 |
+| idle human, **both, h+f** | 46 %: h 71, <80 79 %, food short 42 %, open 50 / 30 / 8 / 18 / 0 / 44 / 0 | 19 %: h 64, <80 99 %, food short 41 %, open 35 / 32 / 16 / 55 / 59 / 88 / 100 | 35 %: h 63, <80 100 %, food short 46 %, open 40 / 34 / 26 / 63 / 69 / 79 / 200 |
+| idle human, peace, off | 34 %: hf 77, food short 28 %, open 70 / 36 / 8 / 26 / 0 / 45 / 0 | 17 %: hf 50, food short 90 %, open 93 / 52 / 16 / 100 / 96 / 60 / 100 | 49 %: hf 42, food short 100 %, open 98 / 32 / 53 / 100 / 96 / 65 / 200 |
+| idle human, peace, today, h | 46 %: h 73, <80 74 %, food short 28 %, open 77 / 54 / 4 / 21 / 0 / 40 / 0 | 18 %: h 50, <80 100 %, food short 88 %, open 73 / 59 / 14 / 100 / 98 / 52 / 100 | 36 %: h 42, <80 100 %, food short 100 %, open 98 / 39 / 54 / 100 / 96 / 65 / 200 |
+| idle human, peace, today, h+f | 44 %: h 61, <80 86 %, food short 69 %, open 73 / 49 / 4 / 24 / 0 / 38 / 0 | 17 %: h 46, <80 100 %, food short 93 %, open 73 / 59 / 21 / 100 / 94 / 58 / 100 | 40 %: h 40, <80 100 %, food short 100 %, open 93 / 31 / 49 / 100 / 90 / 69 / 200 |
+| idle human, peace, food, h | 47 %: h 76, <80 73 %, food short 21 %, open 70 / 52 / 2 / 26 / 0 / 48 / 0 | 20 %: h 64, <80 100 %, food short 35 %, open 75 / 52 / 17 / 100 / 96 / 81 / 100 | 33 %: h 63, <80 100 %, food short 37 %, open 98 / 41 / 59 / 100 / 97 / 73 / 200 |
+| idle human, peace, food, h+f | 50 %: h 68, <80 88 %, food short 39 %, open 77 / 52 / 3 / 27 / 0 / 48 / 0 | 16 %: h 63, <80 100 %, food short 40 %, open 83 / 60 / 18 / 95 / 93 / 88 / 100 | 33 %: h 64, <80 100 %, food short 37 %, open 99 / 45 / 64 / 100 / 93 / 74 / 200 |
+| idle human, peace, needs, h | 42 %: h 77, <80 59 %, food short 28 %, open 45 / 28 / 4 / 21 / 0 / 45 / 0 | 20 %: h 53, <80 100 %, food short 87 %, open 22 / 33 / 10 / 58 / 69 / 59 / 100 | 38 %: h 44, <80 100 %, food short 100 %, open 29 / 32 / 26 / 62 / 73 / 66 / 200 |
+| idle human, peace, needs, h+f | 46 %: h 63, <80 81 %, food short 70 %, open 48 / 28 / 4 / 22 / 0 / 39 / 0 | 18 %: h 49, <80 100 %, food short 94 %, open 32 / 34 / 16 / 65 / 65 / 62 / 100 | 36 %: h 42, <80 100 %, food short 100 %, open 37 / 29 / 33 / 63 / 63 / 68 / 200 |
+| idle human, peace, **both, h** | 46 %: h 77, <80 63 %, food short 23 %, open 47 / 32 / 7 / 27 / 0 / 53 / 0 | 23 %: h 64, <80 99 %, food short 44 %, open 33 / 37 / 20 / 49 / 60 / 86 / 100 | 31 %: h 61, <80 100 %, food short 52 %, open 39 / 36 / 35 / 59 / 69 / 84 / 200 |
+| idle human, peace, **both, h+f** | 51 %: h 69, <80 77 %, food short 39 %, open 54 / 34 / 5 / 21 / 0 / 42 / 0 | 18 %: h 65, <80 99 %, food short 43 %, open 28 / 27 / 12 / 40 / 52 / 83 / 100 | 31 %: h 62, <80 100 %, food short 51 %, open 29 / 25 / 24 / 57 / 63 / 82 / 200 |
+| three computer players, off | 31 %: hf 77, food short 34 %, open 60 / 40 / 13 / 21 / 0 / 39 / 0 | 15 %: hf 48, food short 92 %, open 93 / 68 / 22 / 100 / 98 / 73 / 100 | 54 %: hf 41, food short 100 %, open 98 / 35 / 55 / 100 / 96 / 80 / 200 |
+| three computer players, today, h | 43 %: h 75, <80 63 %, food short 34 %, open 60 / 37 / 4 / 21 / 0 / 32 / 0 | 15 %: h 49, <80 100 %, food short 88 %, open 76 / 57 / 23 / 99 / 97 / 73 / 100 | 42 %: h 42, <80 100 %, food short 100 %, open 96 / 34 / 43 / 100 / 93 / 76 / 200 |
+| three computer players, today, h+f | 47 %: h 60, <80 87 %, food short 73 %, open 66 / 40 / 5 / 19 / 0 / 32 / 0 | 15 %: h 45, <80 100 %, food short 94 %, open 73 / 54 / 21 / 100 / 94 / 79 / 100 | 38 %: h 40, <80 100 %, food short 100 %, open 92 / 28 / 43 / 100 / 90 / 73 / 200 |
+| three computer players, food, h | 47 %: h 75, <80 66 %, food short 31 %, open 66 / 44 / 4 / 24 / 0 / 39 / 0 | 16 %: h 64, <80 100 %, food short 32 %, open 84 / 60 / 25 / 100 / 96 / 87 / 100 | 37 %: h 64, <80 100 %, food short 32 %, open 98 / 44 / 64 / 100 / 94 / 82 / 200 |
+| three computer players, food, h+f | 48 %: h 67, <80 86 %, food short 52 %, open 67 / 42 / 6 / 21 / 0 / 36 / 0 | 15 %: h 63, <80 100 %, food short 36 %, open 87 / 59 / 21 / 100 / 92 / 91 / 100 | 36 %: h 64, <80 100 %, food short 30 %, open 96 / 42 / 54 / 100 / 92 / 83 / 200 |
+| three computer players, needs, h | 42 %: h 75, <80 62 %, food short 38 %, open 41 / 29 / 6 / 17 / 0 / 33 / 0 | 16 %: h 52, <80 100 %, food short 87 %, open 32 / 30 / 18 / 71 / 64 / 76 / 100 | 42 %: h 44, <80 100 %, food short 100 %, open 26 / 17 / 23 / 62 / 50 / 75 / 200 |
+| three computer players, needs, h+f | 44 %: h 61, <80 86 %, food short 79 %, open 48 / 23 / 5 / 17 / 0 / 31 / 0 | 16 %: h 48, <80 100 %, food short 93 %, open 35 / 31 / 15 / 67 / 62 / 73 / 100 | 40 %: h 42, <80 100 %, food short 100 %, open 36 / 22 / 23 / 60 / 61 / 76 / 200 |
+| three computer players, **both, h** | 48 %: h 75, <80 64 %, food short 31 %, open 47 / 34 / 10 / 23 / 0 / 45 / 0 | 17 %: h 63, <80 98 %, food short 46 %, open 38 / 33 / 16 / 59 / 59 / 91 / 100 | 35 %: h 62, <80 100 %, food short 46 %, open 36 / 30 / 29 / 66 / 68 / 86 / 200 |
+| three computer players, **both, h+f** | 46 %: h 67, <80 80 %, food short 54 %, open 54 / 28 / 5 / 19 / 0 / 38 / 0 | 21 %: h 63, <80 99 %, food short 48 %, open 32 / 32 / 16 / 56 / 58 / 87 / 100 | 33 %: h 62, <80 100 %, food short 47 %, open 37 / 26 / 30 / 66 / 72 / 81 / 200 |
+| three computer players, peace, off | 33 %: hf 77, food short 35 %, open 62 / 42 / 9 / 22 / 0 / 41 / 0 | 14 %: hf 48, food short 92 %, open 89 / 77 / 29 / 100 / 96 / 78 / 100 | 53 %: hf 41, food short 100 %, open 99 / 46 / 61 / 100 / 96 / 72 / 200 |
+| three computer players, peace, today, h | 43 %: h 73, <80 70 %, food short 35 %, open 68 / 45 / 6 / 17 / 0 / 36 / 0 | 16 %: h 50, <80 100 %, food short 88 %, open 75 / 59 / 22 / 100 / 90 / 65 / 100 | 41 %: h 42, <80 100 %, food short 100 %, open 94 / 42 / 53 / 100 / 92 / 67 / 200 |
+| three computer players, peace, today, h+f | 48 %: h 57, <80 89 %, food short 75 %, open 72 / 47 / 7 / 19 / 0 / 36 / 0 | 15 %: h 45, <80 100 %, food short 93 %, open 76 / 58 / 16 / 100 / 91 / 65 / 100 | 38 %: h 40, <80 100 %, food short 100 %, open 96 / 36 / 54 / 100 / 95 / 71 / 200 |
+| three computer players, peace, food, h | 47 %: h 71, <80 74 %, food short 32 %, open 74 / 56 / 10 / 29 / 0 / 50 / 0 | 17 %: h 62, <80 100 %, food short 44 %, open 83 / 54 / 16 / 99 / 91 / 88 / 100 | 36 %: h 63, <80 100 %, food short 39 %, open 95 / 48 / 67 / 100 / 92 / 78 / 200 |
+| three computer players, peace, food, h+f | 48 %: h 63, <80 91 %, food short 57 %, open 72 / 48 / 2 / 21 / 0 / 37 / 0 | 16 %: h 62, <80 100 %, food short 41 %, open 86 / 59 / 21 / 100 / 89 / 87 / 100 | 36 %: h 63, <80 100 %, food short 39 %, open 100 / 46 / 72 / 100 / 92 / 75 / 200 |
+| three computer players, peace, needs, h | 45 %: h 74, <80 63 %, food short 36 %, open 47 / 29 / 10 / 21 / 0 / 37 / 0 | 17 %: h 51, <80 100 %, food short 89 %, open 31 / 33 / 12 / 58 / 81 / 71 / 100 | 38 %: h 43, <80 100 %, food short 100 %, open 26 / 26 / 30 / 64 / 64 / 71 / 200 |
+| three computer players, peace, needs, h+f | 45 %: h 60, <80 86 %, food short 75 %, open 44 / 27 / 5 / 20 / 0 / 36 / 0 | 17 %: h 47, <80 100 %, food short 94 %, open 34 / 34 / 13 / 60 / 62 / 70 / 100 | 38 %: h 42, <80 100 %, food short 100 %, open 32 / 21 / 30 / 66 / 65 / 70 / 200 |
+| three computer players, peace, **both, h** | 45 %: h 74, <80 66 %, food short 31 %, open 50 / 30 / 6 / 26 / 0 / 48 / 0 | 21 %: h 65, <80 98 %, food short 43 %, open 32 / 34 / 13 / 53 / 59 / 82 / 100 | 34 %: h 62, <80 100 %, food short 49 %, open 40 / 33 / 39 / 61 / 62 / 80 / 200 |
+| three computer players, peace, **both, h+f** | 50 %: h 66, <80 84 %, food short 54 %, open 48 / 30 / 8 / 28 / 0 / 47 / 0 | 19 %: h 62, <80 98 %, food short 51 %, open 29 / 32 / 10 / 48 / 64 / 85 / 100 | 32 %: h 61, <80 100 %, food short 54 %, open 38 / 32 / 33 / 63 / 71 / 79 / 200 |
+
+*Need buildings* per nation at the end, completed / staffed / needed to close every building need
+of its towns at their populations (`economy.md` 5.3):
+
+| mode, run | tavern | news | police | temple | culture |
+|---|---|---|---|---|---|
+| idle human, off | 2.1 / 2.0 / 11.6 | 8.8 / 8.8 / 10.1 | 7.8 / 7.4 / 8.9 | 0.0 / 0.0 / 7.2 | 1.4 / 1.3 / 6.8 |
+| idle human, today, h+f | 3.4 / 3.4 / 9.3 | 6.7 / 6.7 / 8.1 | 5.8 / 5.7 / 6.8 | 0.1 / 0.1 / 5.5 | 1.1 / 1.1 / 5.0 |
+| idle human, needs, h+f | 11.1 / 11.0 / 10.6 | 8.1 / 8.1 / 8.5 | 7.3 / 6.8 / 7.5 | 4.3 / 4.2 / 6.3 | 3.1 / 3.0 / 5.4 |
+| idle human, **both, h+f** | 9.8 / 9.7 / 9.8 | 7.3 / 7.0 / 8.0 | 6.4 / 6.2 / 6.8 | 4.0 / 4.0 / 5.9 | 3.0 / 3.0 / 5.1 |
+| idle human, peace, off | 2.5 / 2.5 / 13.1 | 8.8 / 8.8 / 10.6 | 7.8 / 7.8 / 9.7 | 0.1 / 0.0 / 7.7 | 0.8 / 0.8 / 6.7 |
+| idle human, peace, today, h+f | 4.3 / 4.3 / 12.4 | 7.8 / 7.8 / 10.2 | 7.3 / 7.3 / 9.3 | 0.3 / 0.1 / 7.3 | 1.4 / 1.4 / 6.3 |
+| idle human, peace, needs, h+f | 10.9 / 10.9 / 11.8 | 8.1 / 8.0 / 9.6 | 7.3 / 7.2 / 8.6 | 3.7 / 3.7 / 6.7 | 3.0 / 3.0 / 5.5 |
+| idle human, peace, **both, h+f** | 10.8 / 10.6 / 10.8 | 7.5 / 7.4 / 8.6 | 6.8 / 6.8 / 7.4 | 4.3 / 4.3 / 6.2 | 3.0 / 2.9 / 5.1 |
+| three computer players, off | 1.1 / 1.1 / 9.6 | 6.8 / 6.8 / 8.5 | 5.9 / 5.6 / 7.7 | 0.0 / 0.0 / 6.0 | 0.7 / 0.7 / 5.8 |
+| three computer players, today, h+f | 3.1 / 3.0 / 8.5 | 6.1 / 6.1 / 6.9 | 5.3 / 4.8 / 6.0 | 0.3 / 0.2 / 4.9 | 1.2 / 1.2 / 4.3 |
+| three computer players, needs, h+f | 8.0 / 7.9 / 7.5 | 6.0 / 6.0 / 6.3 | 5.6 / 5.1 / 5.4 | 3.7 / 3.7 / 4.4 | 2.9 / 2.8 / 4.0 |
+| three computer players, **both, h+f** | 7.9 / 7.8 / 8.2 | 5.7 / 5.6 / 6.3 | 5.3 / 4.8 / 5.6 | 3.1 / 3.1 / 4.6 | 2.3 / 2.2 / 4.0 |
+| three computer players, peace, off | 1.4 / 1.4 / 10.9 | 6.9 / 6.9 / 9.5 | 6.1 / 6.1 / 8.7 | 0.0 / 0.0 / 6.7 | 0.6 / 0.6 / 5.9 |
+| three computer players, peace, today, h+f | 2.6 / 2.6 / 9.8 | 6.0 / 6.0 / 8.2 | 5.5 / 5.4 / 7.3 | 0.2 / 0.0 / 5.6 | 0.8 / 0.8 / 4.9 |
+| three computer players, peace, needs, h+f | 9.1 / 9.0 / 9.8 | 6.9 / 6.8 / 8.2 | 6.1 / 6.1 / 7.2 | 3.1 / 3.1 / 5.6 | 2.5 / 2.4 / 4.9 |
+| three computer players, peace, **both, h+f** | 8.8 / 8.7 / 9.7 | 6.5 / 6.3 / 7.6 | 5.9 / 5.8 / 6.8 | 3.2 / 3.2 / 5.5 | 2.2 / 2.2 / 4.5 |
+
+*Over time* (people, h and food% of the towns at 20,000 / 40,000 / 60,000 / 80,000 / 100,000 /
+120,000 ticks):
+
+| mode, run | people | h | food% |
+|---|---|---|---|
+| idle human, off | 78 / 210 / 330 / 440 / 468 / 482 | 100 / 100 / 100 / 100 / 100 / 100 | 84 / 51 / 37 / 28 / 28 / 22 |
+| idle human, today, h+f | 52 / 128 / 216 / 293 / 364 / 383 | 70 / 58 / 52 / 48 / 49 / 44 | 66 / 42 / 29 / 20 / 24 / 13 |
+| idle human, food, h+f | 57 / 125 / 213 / 310 / 391 / 431 | 73 / 68 / 64 / 61 / 62 / 63 | 89 / 70 / 65 / 57 / 67 / 67 |
+| idle human, needs, h+f | 59 / 159 / 238 / 339 / 395 / 414 | 66 / 55 / 53 / 51 / 51 / 48 | 57 / 35 / 30 / 18 / 24 / 13 |
+| idle human, **both, h+f** | 59 / 126 / 205 / 288 / 352 / 392 | 75 / 70 / 66 / 61 / 67 / 68 | 90 / 80 / 63 / 54 / 74 / 74 |
+| idle human, peace, off | 79 / 206 / 368 / 495 / 508 / 508 | 100 / 100 / 100 / 100 / 100 / 100 | 79 / 60 / 42 / 33 / 30 / 24 |
+| idle human, peace, today, h+f | 54 / 142 / 264 / 392 / 473 / 489 | 69 / 55 / 53 / 48 / 45 / 45 | 63 / 34 / 33 / 21 / 13 / 16 |
+| idle human, peace, food, h+f | 58 / 130 / 247 / 356 / 431 / 449 | 73 / 68 / 66 / 62 / 65 / 67 | 89 / 75 / 72 / 66 / 75 / 80 |
+| idle human, peace, needs, h+f | 59 / 153 / 261 / 367 / 428 / 447 | 66 / 54 / 54 / 52 / 50 / 49 | 56 / 32 / 29 / 25 / 17 / 17 |
+| idle human, peace, **both, h+f** | 61 / 138 / 228 / 308 / 376 / 406 | 73 / 65 / 64 / 66 / 66 / 66 | 84 / 68 / 62 / 69 / 73 / 73 |
+| three computer players, off | 78 / 196 / 307 / 381 / 408 / 419 | 100 / 100 / 100 / 100 / 100 / 100 | 82 / 45 / 33 / 30 / 26 / 19 |
+| three computer players, today, h+f | 55 / 123 / 209 / 271 / 318 / 334 | 65 / 56 / 47 / 46 / 48 / 46 | 61 / 36 / 19 / 10 / 17 / 12 |
+| three computer players, food, h+f | 57 / 132 / 213 / 276 / 310 / 333 | 73 / 65 / 63 / 64 / 66 / 63 | 80 / 72 / 68 / 64 / 69 / 63 |
+| three computer players, needs, h+f | 59 / 137 / 216 / 279 / 308 / 311 | 65 / 55 / 51 / 52 / 48 / 48 | 54 / 34 / 24 / 19 / 9 / 7 |
+| three computer players, **both, h+f** | 58 / 126 / 191 / 254 / 301 / 310 | 76 / 67 / 63 / 62 / 63 / 65 | 88 / 63 / 59 / 56 / 64 / 63 |
+| three computer players, peace, off | 78 / 207 / 339 / 420 / 442 / 455 | 100 / 100 / 100 / 100 / 100 / 100 | 82 / 44 / 35 / 31 / 24 / 17 |
+| three computer players, peace, today, h+f | 54 / 131 / 228 / 323 / 376 / 397 | 67 / 56 / 48 / 46 / 45 / 44 | 61 / 41 / 22 / 16 / 16 / 11 |
+| three computer players, peace, food, h+f | 58 / 133 / 225 / 305 / 363 / 381 | 72 / 63 / 61 / 61 / 61 / 60 | 84 / 62 / 61 / 59 / 65 / 59 |
+| three computer players, peace, needs, h+f | 58 / 147 / 245 / 322 / 368 / 386 | 66 / 55 / 52 / 50 / 49 / 48 | 58 / 35 / 20 / 18 / 16 / 13 |
+| three computer players, peace, **both, h+f** | 59 / 137 / 221 / 292 / 330 / 357 | 75 / 64 / 61 / 61 / 62 / 62 | 90 / 65 / 56 / 53 / 62 / 60 |
+
+*What round 1 reached* (both parts against today's computer player, `--rules happiness,food`; the
+four modes in the order idle human / idle human with peace / three computer players / three
+computer players with peace):
+
+- **Happiness and what follows from it:** the mean h rises from 44 / 45 / 46 / 44 to 68 / 66 / 65 /
+  62 (with the happiness rule alone from 50..51 to 65..68); towns below 50 fall from 3.3 / 4.3 /
+  3.0 / 3.6 to 0.4 / 0.8 / 0.9 / 1.0 per nation; the town samples below one round's food from
+  80..83 % to 41..51 %; decay from 41,000..53,000 to 11,500..13,400 hit points per nation; failed
+  births from 79..81 % of the rolls to 70..72 %, and far fewer rolls (the houses fill).
+- **Not reached: towns below 80** stay at 3.9 / 4.2 / 3.3 / 4.2 per nation (today 3.9 / 5.1 / 3.7 /
+  4.2). From 45 people a town cannot reach 80 while a foreign luxury is open and its own luxury
+  store empty (2.13; 99..100 % of those samples below 80, as today). Below 45 people (about half
+  the samples) the share below 80 falls from 86..89 % to 77..84 %: food is short in 39..54 % of
+  those samples, and the tavern is still open in 48..54 % (66..73 % today): while money is short
+  the budget holds need buildings back (a scratch probe, three computer players, seeds 1..3: the
+  budget was the reason in 26..59 % of the samples with an open tavern need in towns under 45,
+  23..67 % for the news stand, 16..52 % for the temple), and the rest is the time to build and
+  staff.
+- **Not reached: people.** 392 / 406 / 310 / 357 against today's 383 / 489 / 334 / 397 and the
+  switches-off 482 / 508 / 419 / 455. With an idle human the difference is within the noise (+2 %);
+  with three computer players it is -7 % (halves 301 / 319 against 334 / 334) and 5 nations died
+  instead of 2; with peace it is a loss of 10..17 %. Fighters are 18..29 % fewer, gold at the end a
+  third to a half of today's (the upkeep of the need buildings and farms; gold is used for little
+  else, 2.12).
+- **Early game: not earlier.** First army / first raid at a median of 41,000 / 43,250 ticks (idle
+  human) and 34,850 / 33,200 (three computer players), against 39,050 / 38,900 and 31,700 / 22,850
+  with every switch off; the earliest nation 27,500 / 23,000 and 26,000 / 20,600 against 17,900 /
+  17,600 and 17,000 / 14,150 with every switch off. With peace nobody attacks, as before. Dead /
+  stalled nations: 2 / 1 of 20 and 5 / 1 of 30 (today 3 / 2 and 2 / 3; off 0 / 1 and 3 / 3), none
+  with peace.
+
+*Attribution.* **Food alone** brings most of the gain: h 63 / 67 / 63 / 60, food short 37..46 %,
+decay 8,000..11,000, people 431 / 449 / 333 / 381 (today 383 / 489 / 334 / 397), gold nearly as
+today's (163,000..205,000). **Need buildings alone** close the building needs (tavern open in
+36..41 % of the samples instead of 77..82 %, temple 42..45 % instead of 61..67 %, culture 34..40 %
+instead of 48..52 %; 8.0..11.1 taverns per nation instead of 2.6..4.3, about what the towns need;
+temples 3.1..4.3 and cultural buildings 2.2..3.1 stay below the 4.4..6.7 and 4.0..5.5 needed) but
+lift h by only 2..4 points (48 / 49 / 48 / 48): with food short and the luxuries open, one open
+need less changes needs% little (`economy.md` 5.5: 4 open 20, 3 open 25), and from 45 people h
+stays in 70..79 whatever is built. They cost gold (66,000..107,000 left) and people (414 / 447 /
+311 / 386). **Both** change h by -1..+5 points against food alone and cost 6..10 % of its people.
+With the birth-value rule (dropped, above) the both rows were 418 / 409 / 344 / 360 people, h 65 /
+62 / 63 / 62.
+
+*Why fewer people with peace.* Both parts cost people with peace and the costs add: food alone has
+8 / 4 % fewer people than today's computer player, need buildings alone 9 / 3 %, both 17 / 10 %. A
+scratch probe of the houses (idle human with peace, seeds 1..3) is consistent with stone and
+porters as the limit: the towns fill their houses (occupancy 88..98 % at 90,000 ticks and 98..100 %
+at 120,000, today 85..92 % and 88..100 %), the stores' stone is at 2..7 per town at 120,000, and
+the nations have 192..204 houses against today's 242..281, but 48..68 farms (today 13..16) and more
+need buildings, whose 117..154 operators and farmers (today 61..73) are porters fewer (134..158
+against 178..243). The stone used per building type was not counted. A farm brings 0.86 crops a
+round at best, its yield held back by the pickup (ripe crops waiting, 2.13), so a town short of
+food keeps adding farms up to one per 8 people. Without peace the wars keep the nations below that
+plateau.
+
+*Variants tried* (`--rules happiness,food`, ten seeds unless marked, three computer players / idle
+human without peace; people per nation at 120,000 ticks and mean h; today's computer player 334 /
+383 people, h 46 / 44; on five seeds 334 / 398. The halves of the seeds differ by up to 8 % in
+these rows, so a few percent is noise, and every variant was chosen on the same seeds it was
+measured on):
+
+| variant | people | h | kept? |
+|---|---|---|---|
+| first version: no budget, farms on the site finder's site, need-building priority 5 (open) / 9 (ahead) (five seeds) | 272 / 335 | 52 / 56 | no: gold at 0 by 40,000 ticks, research stopped, the upkeep of need buildings and farms above the income |
+| + a budget per town (25 %), farm sites by planting land (five seeds) | 326 / 321 | 59 / 61 | the farm sites kept |
+| the budget per nation (25 %) | 311 / 362 | 62 / 64 | kept: a new town's outposts cost more than its own tax |
+| need-building priority 8 / 12 | 320 / 391 | 63 / 61 | kept |
+| no lead (a need building only once its need is open) | 327 / 377 | 62 / 58 | no: within the noise, the needs open longer |
+| + a birth-value rule: need buildings within the budget only where closing them raises the birth chance (food assumed at 100 %), elsewhere only from 2,000 gold | 317 / 382 | 61 / 64 | dropped at the end, see the last row and below |
+| the same with the budget at 10 % | 307 / 328 | 61 / 63 | no |
+| no budget at all | 279 / 317 | 59 / 64 | no |
+| + operators only for completed buildings | 298 / 386 | 61 / 63 | kept (the start towns' porters, 2.13) |
+| budget 40 % | 332 / 394 | 59 / 60 | kept |
+| at most two farms on the way, one per 10 people | 327 / 394 | 66 / 63 | |
+| at most three farms on the way, one per 8 people | 344 / 418 | 63 / 65 | kept |
+| the same without the birth-value rule: **the build** | 310 / 392 | 65 / 68 | the build |
+
+With peace (`--peace 120000`, the same rows; today's 397 / 489): one farm at a time 377 / 420, two
+/ one per 10 people 384 / 408, two / one per 12 people 378 / 419, three / one per 8 people (with
+the birth-value rule) 360 / 409, the same with farms on the site finder's site 372 / 447 (h 55 / 61
+instead of 62 / 62). All of them lose people against today's computer player with peace; the farm
+settings move the result within the noise (the four modes summed: 1,513..1,531 people). **The
+birth-value rule** was dropped at the end although the tree with it measured 418 / 409 / 344 / 360
+people in the four modes against the build's 392 / 406 / 310 / 357: the two peace modes, on which
+nothing was tuned, are equal; the two without peace favour it, but they are the rows its variant
+was picked on (and an earlier pair of runs gave the opposite, 298 / 386 with it against 323 / 391
+without). The brief asks for every need building ahead of its threshold; the rule would leave them
+out of the towns of 45 and more until the nation holds 2,000 gold. It is the first candidate if the
+need buildings' cost is to be cut (below, "What the next round").
+
+*The own luxury: why it is open* (diagnosis, no fix; a scratch copy of the world with counters, not
+in the tree: `--rules happiness,food`, seeds 1, 2, 3, 120,000 ticks, three computer players and
+idle human together for each tree; the towns of 31 or more people every 50 ticks from 20,000 on;
+"works" = the race's luxury works, 2 crops and 1 wood per unit, at most one unit per 330 ticks, 0.9
+a round, `units-and-jobs.md` 8.2; a town eats population / 80 of its luxury a round, `economy.md`
+5.2):
+
+| | today's computer player | round 1 |
+|---|---|---|
+| own luxury open (share of the samples) | 72..73 % | 90..91 % |
+| towns without a luxury works / without a completed one | 11 % / 14..17 % | 19..28 % / 25..33 % |
+| crops in the store (mean; below 2) | 34..42 (21..26 %) | 2..9 (60..76 %) |
+| completed works: running | 26..28 % | 13..15 % |
+| waiting for crops / for wood / for both | 15..17 % / 3..4 % / 7..12 % | 35..57 % / 1 % / 6..7 % |
+| of the waits for crops: with 2 or more crops in the store | 11 / 17 % of the time | not counted |
+| paused by the economy (wood at or below the reserve; luxury at 20: 0..1 %) | 37..44 % | 14..37 % |
+| without operator | 0..1 % | 3..7 % |
+| units waiting for pickup at the works | 0.09..0.14 | 0.04..0.05 |
+| porters waiting at a store door (per town) | 0.76..0.92 | 0.53..0.82 |
+| units made (three seeds) / what the towns of 31+ would eat | 3,043 / 8,257 and 2,150 / 5,964 (36..37 %) | 1,091 / 6,302 and 986 / 5,503 (17..18 %) |
+| sold (to own towns / abroad) | 0 / 9..11 | 0 / 0 |
+
+Today's computer player makes only about a third of what its towns of 31 or more eat, for three
+reasons, in this order: (1) its works rest **paused by its own producer rule** in 37..44 % of the
+time: a luxury works runs only while wood is above the reserve for the next wanted building (2.5
+"Producers"), and in a growing town wood is at or below it in a quarter of the samples; (2) it
+**waits for crops** 22..29 % of the time, half of it or more (11 / 17 % of the time) with 2 or more
+crops in the store (the stores hold 34..42 on average, but fewer than 2 in 21..26 % of the
+samples): the crops reach the works only through the porter gang (`units-and-jobs.md` 5.9: the
+dispatcher sends a porter only while a unit is in the store, nothing is reserved; the herd at the
+door that 5.9 describes is small here, 0.8 porters per town, since only the gang hauls), and the
+rest of the time the store is empty; (3) **one works cannot feed a large town**: at its maximum 0.9
+units a round it covers a town of 72; the original's targets give a town one works per farm (two
+above 40 people), so towns of 75+ are short even with every works running. Units are not lost on
+the way (0.1 waiting for pickup), and the market sells nearly none (9..11 units abroad in three
+runs); everything made is eaten. A few units in the store close the need only at the next
+population change (`economy.md` 5.4), so the need also stays open for a while after a delivery.
+
+Round 1 makes it worse (open 90..91 % instead of 72..73 %), for two reasons of its own: **the crop
+ring takes the crops** (the store holds 2..9 instead of 34..42, the works wait for crops 35..57 %
+of the time): the ring keeps crops for the luxury works only once the food goal is reached, and the
+food is short in about half of the samples; and **fewer works are built** (none in 19..28 % of the
+towns instead of 11 %): the works keep the original's priority (14) behind the need buildings and
+farms, and the planner's queue is fuller. The units made fall to a third. What the next round can
+do (all player actions): keep two runs of crops for every completed works also below the food goal
+(convert only the crops beyond them: the ring set to that share, then "convert now"), run the works
+regardless of the wood reserve while the own luxury is open (it takes 1 wood per 330 ticks), build
+the second works by consumption (population / 80 a round against 0.9), and give it a priority when
+the town's own luxury need is open.
+
+*What the next round should tackle first* (ranked by what the measurements show):
+
+1. **Food without eating the stone and the porters.** Food is the part that pays (above), but with
+   peace both parts cost people, consistent with the farms and need buildings taking stone and
+   porters that houses and hauling need. A farm's yield is held back by the pickup of its crops; the
+   porter rework (with the hauling switch, 2.13 rows 7 and 8, and the Enhanced proposal of
+   `units-and-jobs.md` 5.9) should raise it, and the farm count should then follow what a farm
+   really brings and the stone left.
+2. **The own luxury** (above): crops kept for every completed works, works that run while the need
+   is open, a second works by consumption. Needed for the towns of 45..74, which reach 83 only with
+   it.
+3. **Money.** Under the human rules the upkeep takes 65..82 % of a young nation's income (one seed,
+   18,000..30,000 ticks, measured on a variant with the budget at 25 %), research slows and the
+   budget holds need buildings back where they pay most (towns under 45). Candidates: the bank
+   earlier (+50 % tax), fewer buildings with upkeep that buys nothing, the motivation slider (the
+   maintainer's last step-2 item).
+4. **Need buildings in large towns** pay in births only once the foreign luxuries no longer hold h
+   below 80 (the maintainer's rule decision, 2.13 step 2); until then the birth-value rule (tried
+   above) would save their upkeep.
+5. **Police against criminals**: 4.9..6.2 criminals alive per nation at the end (today 3.8..6.3),
+   one born at every 9th birth while h is below 90.
+
+Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
+wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the
+first mine as key building, gatherers beyond the original's search, the site finder on a plateau
+the original refuses, the outpost wish, the room count and the outpost priority, making room only
+for an outpost without any site, the lent builder who moves, stuck sites, the research scan and
+re-scan, the founder fixes, the snapshot round trip with older Enhanced saves);
 `test/ai-plus-military.test.ts` (in the add-on, a mine site only on the town's island);
-`test/ai-plus-difficulty.test.ts` (2.12).
+`test/ai-plus-difficulty.test.ts` (2.12); `test/ai-plus-needs.test.ts` (2.13 step 2 round 1: the
+gate, the food goal, the crop ring and "convert now", the food gatherers, the food market setting,
+farms and farm sites, need buildings ahead of their thresholds with the budget, the research order,
+operators only for completed buildings, the temple's iron, priests back to temples).
