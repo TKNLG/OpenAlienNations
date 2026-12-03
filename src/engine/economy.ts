@@ -934,6 +934,24 @@ export class Economy {
     t.researchJob = this.host.sched.create(JobKind.Research, t.id, 30).id;
   }
 
+  /** the town's research job exists and is not cancelled (the toggle case's test in `selectResearch`) */
+  researchRunning(t: Town): boolean {
+    const job = t.researchJob ? this.host.sched.get(t.researchJob) : undefined;
+    return !!job && !job.cancelled;
+  }
+
+  /**
+   * Enhanced Edition (enhanced-edition.md D2 fix 3, orphaned marks): a destroyed town of a nation
+   * played by a person gives up its project's started mark, unless another living town of the
+   * nation still has that invention as its project. Computer nations keep their own rules.
+   */
+  releaseLostTownMark(t: Town): void {
+    const p = this.players[t.race];
+    if (!p || p.computer || t.research < 0) return;
+    if (this.towns.some(o => o !== t && o.alive && o.race === t.race && o.research === t.research)) return;
+    this.markStarted(p, t.research, false);
+  }
+
   /**
    * The stop command (`0045a730`, economy.md 4.4.1 "Stopping"): with a project, its started mark
    * is cleared, the research job ends and the project becomes -1; the progress stays. Without a

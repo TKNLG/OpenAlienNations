@@ -40,6 +40,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R2 | map types for free play and multiplayer | implemented (December 2026), ships with the Gold Edition data |
 | R3 | food rebalance | implemented (December 2026): option A |
 | R4 | selections of more than 12 units | implemented (December 2026) |
+| D2 | research page fixes: stop quirk, toggle stall, orphaned marks, stale list, library price (keeps "stop first" and one town per invention) | implemented (December 2026) |
 | D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
 
 ### R1 Peace time
@@ -317,6 +318,88 @@ and the group page shows 12 portraits (`ui/side-panel.md` 5.2 class 2). Enhanced
   (0.13 ms with 12), the group page drawing only the visible portraits.
 - Tests: `test/enhanced-rules.test.ts` (limits per edition, a 100-unit move and order, a 100-id
   move through the multiplayer server with both peers in sync).
+
+### D2 Research page fixes (maintainer's choice "B", December 2026)
+
+Classic copies the original's research page exactly (`ui/side-panel.md` class 4, `economy.md`
+4.4.1). The Enhanced Edition fixes its clear faults and keeps how it plays.
+
+**Kept as in the original:**
+- Changing projects needs a stop first: while a project runs, start is disabled, and choosing
+  another row only shows its description.
+- An invention a town of the nation has started is not offered in the other towns' lists, so
+  two towns never research the same thing at once.
+
+**Fixed (Enhanced only, every rule tests `World.edition`):**
+1. **The stop quirk.**
+   - The stop order clears only the mark of the stopped town's own project, never the panel's
+     selection's.
+   - The panel's dialog state (selection, button states, rebuild flag, description) starts
+     afresh whenever the shown laboratory's town changes, as if the page had just been opened:
+     the selection becomes that town's project (or none). A selection made in town A can
+     therefore never act on town B.
+   - The stop button is enabled at every update while the town's project runs below 100 %
+     (start stays disabled). The original's update only ever disables it, so stop could stay
+     disabled on a running project: after laboratory A, B, A in the original, and whenever the
+     dialog is built anew between a start press and the order's arrival.
+2. **The toggle stall.** A start order for the invention the town is already researching, while
+   its research job runs, changes nothing (the original cancels the job and leaves the project
+   shown, so nothing progresses). Without a running job the order starts it, as in the
+   original.
+3. **Orphaned marks.** When a town is destroyed, the started mark of its project is cleared,
+   unless another town of the same nation still researches that invention. Without this the
+   invention stays hidden from the nation's lists for the rest of the game.
+   - This applies to nations played by a person. Computer nations keep their own research
+     rules (section 2.8, `ai-diplomacy-trade.md` 1.11).
+4. **The stale list.** The list always shows the current state: it is rebuilt whenever the
+   nation's started marks, its finished inventions or the town's project change. The original
+   rebuilds only after a button press or while no project runs, so an invention that becomes
+   available stayed missing, and one finished elsewhere stayed listed and could be bought again.
+   The chosen row stays marked across rebuilds while it is listed.
+5. **The library price.** The rows show the real price, 4 x cost, with or without a library.
+   The original shows 4 x cost x 2/3 with an active library, although a project costs 4 x cost
+   either way (the library makes the steps faster, `economy.md` 4.4).
+
+No new persistent state (the marks are the existing `Player.started`), so no snapshot version
+change; the simulation-side changes (1, 2, 3) are deterministic and apply only in the Enhanced
+Edition.
+
+*Our build (December 2026):*
+
+- **Simulation** (`World` command handling, `research`): the stop order ignores its `selected`
+  field in the Enhanced Edition (fix 1); a start order for the town's project while
+  `Economy.researchRunning(t)` returns before anything else, so it sets no mark, cancels nothing
+  and says no mentor#16 (fix 2; `Economy.selectResearch` itself keeps the toggle case for every
+  other caller). `Combat.destroyTown` calls `Economy.releaseLostTownMark(t)` in the Enhanced
+  Edition: for a nation with `Player.computer` false and a project, the mark is cleared unless
+  another living town of the nation has the same project (fix 3); the computer players' own copy
+  `AiPlayer.started` is not touched.
+- **Panel** (`client/research-panel.ts`, drawn by `hud-pages.ts` `researchPage`):
+  `researchDialogFor` gives a new dialog and S := -1 when the laboratory's town differs from
+  `Hud.researchTown`, the town of the last research page (kept across other pages, reset with each
+  new world), so also a choice made before another page does not follow into another town (fix 1).
+  A `ResearchDialog` built with `enhanced` takes the current rows at every update and, between
+  updates, compares them at every redraw and takes them when they differ; the chosen row stays
+  marked while listed, and a start order whose invention has left the list is withdrawn (start
+  disabled), so nothing started or finished elsewhere can be ordered (fix 4). The scroll position
+  goes back to the top only where the original rebuilds (a new dialog, a button press, an update
+  without a project); the rebuilds that follow the state keep it. `researchPrice(cost, library,
+  edition)` gives 4 x cost in the Enhanced Edition (fix 5).
+- Stop at the update (fix 1's last point, maintainer decision): an Enhanced dialog's update
+  enables stop while the project runs below 100 %; step 1 still disables start, so a choice then
+  only shows its description. This covers the window between a start press and the order's
+  arrival (orders wait for the next tick, so the whole time the game is paused): a dialog built
+  anew in it (another page, or laboratory A, B, A) first sees no project and disables stop, and the
+  update at the order's arrival enables it again. Classic keeps the sticky buttons.
+- Tests: `test/research-panel.test.ts` (each fix next to the same scenario in Classic: the stop
+  quirk in the panel and the simulation, the toggle stall, an orphaned mark and a computer
+  nation's mark, the stale list and the withdrawn start order, the 2/3 price).
+
+**Notes for later (not built, maintainer decision pending):**
+- *Direct switching* (option "C"): with a project running, choosing another row and pressing
+  start switches to it; the old invention keeps its progress, as with a stop.
+- Revisit later whether two towns of a nation may research the same invention together (in the
+  original only possible through the stop quirk; both towns then add to one progress value).
 
 ## 2. The computer player
 

@@ -84,6 +84,10 @@ Ideas (Enhanced Edition only):
   around in the community first. Until then the gold stays as it is. The difficulty "Schwer"
   recruits more (one more offence head per 20,000 gold, enhanced-edition.md 2.12), but measured it
   spends only 0..5 % of the pile: the soldiers it adds cost little against it.
+- Research page: the clear faults are fixed in the Enhanced Edition (`game/enhanced-edition.md`
+  D2: stop quirk, toggle stall, orphaned marks, stale list, library price). *Still ideas:*
+  direct switching between projects without a stop (the old one keeps its progress), and maybe
+  letting two towns research one invention together
 - Quality-of-life options that the original lacks
 - Smooth unit movement: constant-speed interpolation between cells instead of the original's
   stepwise "hiccup" walk (Classic reproduces the original cadence). *Exists:* setting

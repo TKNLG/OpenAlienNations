@@ -107,6 +107,9 @@ export class Hud {
   /** the research page's dialog object (side-panel.md 5.4 class 4): kept while research pages
    *  follow each other, dropped when any other page is drawn */
   researchDialog: ResearchDialog | null = null;
+  /** the town of the last research page, -1 none (the Enhanced Edition starts the dialog afresh
+   *  when it changes, enhanced-edition.md D2 fix 1); fresh for every world */
+  researchTown = -1;
   private portraits = new Map<number, HTMLCanvasElement | null>();
   private tinted = new WeakMap<HTMLCanvasElement, Map<Tint, HTMLCanvasElement>>();
   /** the current tooltip text (drawn by the overlay at the bottom-right of the world view) */
@@ -345,6 +348,7 @@ export class Hud {
     if (!this.pageMem || this.pageWorld !== w) {
       this.pageWorld = w;
       this.researchDialog = null;   // a dialog object never outlives its game
+      this.researchTown = -1;
       const host = this.host;
       // type page defaults from the local player's own race records (5.1)
       this.pageMem = new PanelPages(type => defaultTypePage(type, host?.world?.rules.get(((host.player << 16) | type) >>> 0)));

@@ -1300,6 +1300,10 @@ export class World {
         if (!Number.isFinite(inv)) return;
         if (inv >= 0) {
           if (inv >= p.costs.length) return;
+          // Enhanced Edition (enhanced-edition.md D2 fix 2, the toggle stall): a start for the
+          // town's current project while its research job runs changes nothing (no mark, no
+          // cancel, no advisor line); without a running job it starts as below
+          if (this.edition === 'enhanced' && t.research === inv && this.economy.researchRunning(t)) return;
           // the panel's start marks its selection at the click (`0041a1f0`), then the town order
           // (`0045a570`), which marks it again except in its toggle case (economy.md 4.4.1)
           this.economy.markStarted(p, inv, true);
@@ -1308,8 +1312,9 @@ export class World {
           if (t.researchPct === 0 || t.researchSpent < 1) this.notify(t.race, 16, false);
         } else {
           // the panel's stop clears its selection's mark at the click (`0041a260`), then the town's
-          // stop clears its project's (`0045a730`); the two can differ (the stop quirk)
-          const sel = Math.trunc(Number(cmd.selected ?? -1));
+          // stop clears its project's (`0045a730`); the two can differ (the stop quirk). The
+          // Enhanced Edition ignores the selection: only the project's mark is cleared (D2 fix 1)
+          const sel = this.edition === 'enhanced' ? -1 : Math.trunc(Number(cmd.selected ?? -1));
           if (sel >= 0) this.economy.markStarted(p, sel, false);
           this.economy.stopResearch(t);
         }

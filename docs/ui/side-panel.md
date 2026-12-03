@@ -1504,7 +1504,9 @@ and stop orders apply the callbacks' mark changes in the simulation when they ar
 instead of at the click, which looks the same because the list is only rebuilt at the next
 update. Before, the panel listed every unfinished invention whose prerequisites were finished
 (started ones included), showed the plain cost, chose T21 when that list was empty, derived the
-buttons from the town, and showed the research page for an unstaffed laboratory.
+buttons from the town, and showed the research page for an unstaffed laboratory. The Enhanced
+Edition fixes the stop quirk, the toggle stall, orphaned marks, the stale list and the library
+price (`game/enhanced-edition.md` D2, with its own "Our build" note).
 
 #### Class 5: research history (logical 3; `0041ab90`)
 

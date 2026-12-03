@@ -15,7 +15,7 @@ import { TradeJob } from '../engine/trade.ts';
 import { CJ, GD } from '../engine/combat.ts';
 import { MJ } from '../engine/motion.ts';
 import { isShip, isTransport, isTrader, hasHome, canPatrol, passengerTypes } from './addon-ui.ts';
-import { ResearchDialog, researchRows, researchPrice, researchLine, type ResearchPageData, type ResearchSelection } from './research-panel.ts';
+import { researchDialogFor, researchRows, researchPrice, researchLine, type ResearchPageData, type ResearchSelection } from './research-panel.ts';
 
 export interface PageCtx {
   hud: Hud;
@@ -949,6 +949,8 @@ function stockPage(pc: PageCtx): void {
  * The research page (side-panel.md 5.4 class 4): the dialog state of research-panel.ts, fed with
  * the page data of the shown laboratory's town at every redraw. The selection S is the program-wide
  * `pageState.inv`; the dialog object lives in `Hud.researchDialog` while research pages follow.
+ * Enhanced Edition (enhanced-edition.md D2): a fresh dialog for each change of the town
+ * (`Hud.researchTown`), a list that follows the nation's state, the real price.
  */
 function researchPage(pc: PageCtx): void {
   header(pc, 'FORSCHUNG', pc.hud.str(17));
@@ -962,11 +964,12 @@ function researchPage(pc: PageCtx): void {
     percent: t.research >= 0 ? Math.trunc((p.progress[t.research] * 100) / Math.max(1, p.costs[t.research])) : 0,
     library: w.economy.firstActive(t, LIBRARY),
   };
-  const dlg = pc.hud.researchDialog ??= new ResearchDialog();
   const sel: ResearchSelection = {
     get value() { return pc.hud.pageState.inv ?? -1; },
     set value(v: number) { pc.hud.pageState.inv = v; },
   };
+  const dlg = pc.hud.researchDialog = researchDialogFor(pc.hud.researchDialog, t.id, pc.hud.researchTown, sel, w.edition);
+  pc.hud.researchTown = t.id;
   const prereq = p.costs.map((_, i) => inv[i]?.prerequisites ?? []);
   dlg.feed(data, sel, () => researchRows(p.costs, p.progress, p.started, prereq));
   if (dlg.rebuilt) { dlg.rebuilt = false; pc.hud.pageState['inv:scroll'] = 0; }
@@ -988,7 +991,7 @@ function researchPage(pc: PageCtx): void {
       const s = dlg.stop(sel);
       if (s !== null) pc.host.command({ type: 'research', player: pc.host.player, town: t.id, invention: -1, selected: s });
     } });
-  listBox(pc, 441 - pc.y0 + 0, dlg.rows.map(i => ({ key: i, text: pc.hud.str(23, inv[i]?.name ?? '', researchPrice(p.costs[i], data.library)) })), 'inv',
+  listBox(pc, 441 - pc.y0 + 0, dlg.rows.map(i => ({ key: i, text: pc.hud.str(23, inv[i]?.name ?? '', researchPrice(p.costs[i], data.library, w.edition)) })), 'inv',
     { marked: dlg.marked, onPick: key => dlg.choose(key, sel) });
   const d = inv[dlg.shown];
   if (d) wrapped(pc, d.description, 5, 182, 177, 80);

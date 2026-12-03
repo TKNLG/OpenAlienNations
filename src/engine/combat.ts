@@ -1023,6 +1023,9 @@ export class Combat {
     t.alive = false;
     const eco = this.w.economy;
     const p = eco.players[t.race];
+    // the original keeps the project's started mark (economy.md 4.4.1 "Town or laboratory lost");
+    // the Enhanced Edition releases it for a person's nation (enhanced-edition.md D2 fix 3)
+    if (this.w.edition === 'enhanced') eco.releaseLostTownMark(t);
     this.w.notify(t.race, M.TownDestroyed);
     const others = eco.towns.filter(o => o.alive && o.race === t.race && this.w.get(o.hall)?.alive);
     const nearest = others.sort((a, b) => this.dist(a.x, a.y, t.x, t.y) - this.dist(b.x, b.y, t.x, t.y))[0];
