@@ -1943,18 +1943,35 @@ player's own small drawing.
   copies (sprite buttons, race figures) keep the original. Code: `pickEditionArt` in
   `src/client/edition.ts` (test `test/edition.test.ts`), loading and drawing in `ui-assets.ts`.
   The pack tools (`tools/hdpack`) do not write this map: keep it when the manifest is rebuilt.
+- **Overlays** (every edition, every HD level, the edition screen included; our addition): small
+  pictures drawn **on top of** a menu picture, whatever is drawn for it (the original pixels, the
+  pack image or the edition art). An optional `"overlays"` map in `hd/manifest.json`, key
+  `<archive>|<entry>|<frame>` as above, value a list of
+  `{ "file": "<name>", "x": <x>, "y": <y>, "w": <w>, "h": <h> }`: a file under `hd/overlays/`
+  (plain relative path, content hash in the name) and its rectangle in the picture's own
+  (logical) pixels, e.g. 0..799 x 0..599 for `MAINMENU`. Wherever the picture is drawn (whole,
+  scaled or a part of it), each overlay is drawn into the same mapping of its rectangle, clipped
+  to the drawn part, smoothly resampled; overlays are drawn in list order; entries with a bad
+  file name or a rectangle that is not four finite numbers with w, h > 0 are skipped. The files
+  have an alpha channel (shadows as translucent dark pixels). They are loaded when the picture
+  is first decoded. Code: `pickOverlays` in `src/client/edition.ts`, loading and drawing in
+  `ui-assets.ts`; the pack tools do not write this map either.
 - **Shipped edition art:** `MAINMENU` frame 0, two additions to the original board.
   - Right under the title, a plank with the words "Enhanced Edition" (the same in every language,
     maintainer's choice). Its wood and riveted strips are cut from the board itself, and the
     lettering is the HD title font (`dv18pt`), gold with a dark rim.
-  - At the board's top left, a torn scrap of the menu's own parchment with the word "Open", in the
-    menu's dark brown and the title font, fixed with two nails and tilted a little. With the title
-    it reads "Open Alien Nations", the project's name (on the German board "Open" stands next to
-    "Die Völker"; maintainer's choice, December 2026).
   - `hd/enhanced/mainmenu-de.<hash>.webp` is drawn on the German "Die Völker" picture (`de`),
     `mainmenu-en.<hash>.webp` on the "Alien Nations" picture (`en`, `fr`, `*`). Both are
-    3200 x 2400 and were made with local tooling (not in the repo). Like `hd/`, they are derived
-    from the original art (NOTICE).
+    3200 x 2400.
+- **Shipped overlay** (both editions, maintainer's choice December 2026): `MAINMENU` frame 0, at
+  the board's top left, a torn scrap of the menu's own parchment with the word "Open", in the
+  menu's dark brown and the title font, fixed with two nails and tilted a little. With the title
+  it reads "Open Alien Nations", the project's name (on the German board "Open" stands next to
+  "Die Völker"). `hd/overlays/open.<hash>.webp`, 380 x 200 at 4x, rectangle (260,95) 95 x 50, the
+  same for every language. It is a menu decoration naming the project, not a rule, so Classic
+  shows it too.
+- The edition art and the overlay were made with local tooling (not in the repo). Like `hd/`,
+  they are derived from the original art (NOTICE).
   - *Considered and put aside (December 2026):* a sharper title (the original letters sharpened
     in place, keeping shapes, bevel and glow). It looked crisper, but the maintainer kept the
     original for its nostalgia.

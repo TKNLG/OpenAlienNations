@@ -6,7 +6,7 @@ import { parseDvf, fontHash, atlasLayout, type Font } from '../formats/dvf.ts';
 import { layoutText, measureText, spacingOf, wrapText, type Spacing } from '../formats/text-layout.ts';
 import { fetchBytes } from './data.ts';
 import { pickPackKey, type HdManifest } from './hd-pack.ts';
-import { edition, onEditionChange, pickEditionArt, type EditionArtManifest } from './edition.ts';
+import { edition, onEditionChange, pickEditionArt, pickOverlays, type EditionArtManifest, type Overlay } from './edition.ts';
 import { lang } from './i18n.ts';
 
 export const RACE_UI_DIR = ['AMAZONS', 'PIMONS', 'SAJIKI'];
@@ -156,6 +156,42 @@ function loadEditionArt(c: HTMLCanvasElement, archive: string, name: string, fra
   }).catch(() => { /* no pack or no such file: the original art stays */ });
 }
 
+// ------------------------------------------------------------------ overlays
+//
+// Every edition, every HD level (docs/ui/side-panel.md 10 "Overlays"): small pictures listed in the
+// "overlays" map of hd/manifest.json (files under hd/overlays/) drawn on top of a picture, whatever
+// is drawn for it, into the same mapping of their rectangle (logical picture pixels).
+
+interface LoadedOverlay extends Overlay { img: HdImage; }
+const overlayArt = new WeakMap<object, LoadedOverlay[]>();
+const overlayAsked = new WeakSet<object>();
+
+/** fetch the overlays of a frame, if the manifest lists any, each scaled once to `target` */
+function loadOverlays(c: HTMLCanvasElement, archive: string, name: string, frame: number, target: number): void {
+  if (overlayAsked.has(c)) return;
+  overlayAsked.add(c);
+  void manifest().then(async m => {
+    const list = pickOverlays(m as unknown as { overlays?: Record<string, unknown> } | null, archive, name, frame);
+    if (!list.length) return;
+    const loaded = await Promise.all(list.map(async (v): Promise<LoadedOverlay | null> => {
+      try {
+        const r = await fetch(`/hd/overlays/${v.file}`);
+        if (!r.ok) return null;
+        const blob = await r.blob();
+        const w = Math.max(1, Math.round(v.w * target)), h = Math.max(1, Math.round(v.h * target));
+        let img: HdImage;
+        try { img = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }); }
+        catch { img = await createImageBitmap(blob); }
+        return { ...v, img };
+      } catch { return null; }
+    }));
+    const ok = loaded.filter((v): v is LoadedOverlay => v !== null);
+    if (!ok.length) return;
+    overlayArt.set(c, ok);
+    changed(c);
+  }).catch(() => { /* no manifest: no overlays */ });
+}
+
 /**
  * Link the pack's image of a sprite of a world archive ("dv.gd", "addon.gd": the side-panel
  * portraits) to its canvas, scaled once to `target` pixels per pixel. `hash`: the player's
@@ -214,22 +250,45 @@ export function tintAtlas(s: CanvasImageSource, w: number, h: number, color: str
   if (!proto.__hd) {
     proto.__hd = true;
     const orig = proto.drawImage;
+    /** the overlays of a picture, drawn into the same mapping as the picture (side-panel.md 10) */
+    const drawOverlays = (ctx: CanvasRenderingContext2D, list: LoadedOverlay[], src: { width: number; height: number }, a: number[]): void => {
+      // the source rectangle of the picture that was drawn, and where it went
+      let sx = 0, sy = 0, sw = src.width, sh = src.height, dx: number, dy: number, dw: number, dh: number;
+      if (a.length === 2) { dx = a[0]; dy = a[1]; dw = sw; dh = sh; }
+      else if (a.length === 4) { dx = a[0]; dy = a[1]; dw = a[2]; dh = a[3]; }
+      else { sx = a[0]; sy = a[1]; sw = a[2]; sh = a[3]; dx = a[4]; dy = a[5]; dw = a[6]; dh = a[7]; }
+      if (!(sw > 0 && sh > 0)) return;
+      const k = dw / sw, kh = dh / sh;
+      const sm = ctx.imageSmoothingEnabled, q = ctx.imageSmoothingQuality;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(dx, dy, dw, dh); ctx.clip();
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      try {
+        for (const v of list) orig.call(ctx, v.img, dx + (v.x - sx) * k, dy + (v.y - sy) * kh, v.w * k, v.h * kh);
+      } finally { ctx.restore(); ctx.imageSmoothingEnabled = sm; ctx.imageSmoothingQuality = q; }
+    };
     proto.drawImage = function (this: CanvasRenderingContext2D, img: unknown, ...rest: unknown[]) {
       const a = rest as number[];
       const o = img && typeof img === 'object' ? img : undefined;
+      const ov = o ? overlayArt.get(o) : undefined;
       // edition art first (Enhanced Edition, any HD level), then the HD level's image
       const hd = o ? (editionArtOn ? editionArt.get(o) : undefined) ?? (hdOn ? hdFor(o) : undefined) : undefined;
-      if (!hd) return orig.call(this, img, ...rest);
+      if (!hd) {
+        const r = orig.call(this, img, ...rest);
+        if (ov) drawOverlays(this, ov, img as { width: number; height: number }, a);
+        return r;
+      }
       const src = img as { width: number; height: number };
       const k = hd.width / src.width, kh = hd.height / src.height;
       // HD art is resampled smoothly even where the original pixels are drawn crisp
       const sm = this.imageSmoothingEnabled, q = this.imageSmoothingQuality;
       this.imageSmoothingEnabled = true; this.imageSmoothingQuality = 'high';
       try {
-        if (a.length === 2) return orig.call(this, hd, a[0], a[1], src.width, src.height);
-        if (a.length === 4) return orig.call(this, hd, a[0], a[1], a[2], a[3]);
-        return orig.call(this, hd, a[0] * k, a[1] * kh, a[2] * k, a[3] * kh, a[4], a[5], a[6], a[7]);
+        if (a.length === 2) orig.call(this, hd, a[0], a[1], src.width, src.height);
+        else if (a.length === 4) orig.call(this, hd, a[0], a[1], a[2], a[3]);
+        else orig.call(this, hd, a[0] * k, a[1] * kh, a[2] * k, a[3] * kh, a[4], a[5], a[6], a[7]);
       } finally { this.imageSmoothingEnabled = sm; this.imageSmoothingQuality = q; }
+      if (ov) drawOverlays(this, ov, src, a);
     };
   }
 }
@@ -306,6 +365,7 @@ export class UiImages {
       this.hashes.set(name, rgba.map(px => pixelHash(px)));
       if (hdOn) this.requestHd(name, frames);
       if (editionArtOn) this.requestEditionArt(name, frames);
+      frames.forEach((c, f) => loadOverlays(c, this.hdKey, name, f, this.hdTarget));   // every edition
     }
     return frames[Math.min(frame, frames.length - 1)];
   }

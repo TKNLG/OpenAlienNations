@@ -68,8 +68,9 @@ the HD setting; Classic never uses it. An optional `"enhanced"` map in `hd/manif
 language of the player's game data, "*" = any), files under `hd/enhanced/`; format and rules in
 `ui/side-panel.md` 10 "Edition art". Ships (December 2026): the main-menu picture with a plank
 "Enhanced Edition" (in every language, maintainer's choice) mounted on the board's lower edge
-under the title, and a nailed-on paper scrap "Open" at the board's top left, so the board reads
-"Open Alien Nations". *Put aside:* a sharper title (kept original for its nostalgia).
+under the title. The nailed-on paper scrap "Open" at the board's top left (so the board reads
+"Open Alien Nations") is an overlay shown in both editions (`ui/side-panel.md` 10 "Overlays").
+*Put aside:* a sharper title (kept original for its nostalgia).
 
 Ideas (Enhanced Edition only):
 

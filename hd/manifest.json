@@ -1,10 +1,10 @@
 {
 "enhanced": {
 "mainmenu.gd|MAINMENU|0": {
-"*": "mainmenu-en.cb844f00.webp",
-"de": "mainmenu-de.c698c2f3.webp",
-"en": "mainmenu-en.cb844f00.webp",
-"fr": "mainmenu-en.cb844f00.webp"
+"*": "mainmenu-en.b2fdc68a.webp",
+"de": "mainmenu-de.058080cb.webp",
+"en": "mainmenu-en.b2fdc68a.webp",
+"fr": "mainmenu-en.b2fdc68a.webp"
 }
 },
 "hash": {
@@ -1582,6 +1582,17 @@
 "sajiki/interface.gd|WEGWERFEN|0|2052": "ui/sajiki/WEGWERFEN.f0.2052.webp",
 "sajiki/interface.gd|WISH|0|2484": "ui/sajiki/WISH.f0.2484.webp",
 "sajiki/interface.gd|WISH|0|3724": "ui/sajiki/WISH.f0.3724.webp"
+},
+"overlays": {
+"mainmenu.gd|MAINMENU|0": [
+{
+"file": "open.1e87a911.webp",
+"h": 50,
+"w": 95,
+"x": 260,
+"y": 95
+}
+]
 },
 "scale": 4,
 "version": 1

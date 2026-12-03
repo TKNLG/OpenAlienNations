@@ -42,7 +42,7 @@ declare module 'node:fs' {
   export function mkdirSync(path: string, opt?: { recursive?: boolean }): void;
   export function mkdtempSync(prefix: string): string;
   export function rmSync(path: string, opt?: { recursive?: boolean; force?: boolean }): void;
-  export function existsSync(path: string): boolean;
+  export function existsSync(path: string | URL): boolean;
   export function statSync(path: string): { size: number; mtimeMs: number; isDirectory(): boolean; isFile(): boolean };
   export function createReadStream(path: string, opt?: { start?: number; end?: number }): { pipe(dest: unknown): void; on(ev: 'error', cb: (err: Error) => void): void };
 }

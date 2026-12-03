@@ -63,10 +63,35 @@ export function specialSaveId(kind: 'autosave' | 'quicksave', e: Edition): strin
  */
 export interface EditionArtManifest { enhanced?: Record<string, Partial<Record<Lang | '*', string>>>; }
 
+/** a plain relative path below an hd/ subfolder (no "..", no leading "/", no backslash) */
+function plainFile(file: unknown): file is string {
+  return typeof file === 'string' && file !== '' && !file.startsWith('/') && !file.includes('..') && !file.includes('\\');
+}
+
 /** the edition art file (relative to hd/enhanced/) for a picture, or undefined */
 export function pickEditionArt(m: EditionArtManifest | null | undefined, archive: string, name: string, frame: number, lang: Lang): string | undefined {
   const entry = m?.enhanced?.[`${archive}|${name}|${frame}`];
   const file = entry?.[lang] ?? entry?.['*'];
-  // a plain relative path below hd/enhanced/
-  return typeof file === 'string' && file !== '' && !file.startsWith('/') && !file.includes('..') && !file.includes('\\') ? file : undefined;
+  return plainFile(file) ? file : undefined;
+}
+
+/** an overlay: a file under hd/overlays/ and its rectangle in the picture's own (logical) pixels */
+export interface Overlay { file: string; x: number; y: number; w: number; h: number; }
+
+/**
+ * Overlays (docs/ui/side-panel.md 10 "Overlays"): the optional "overlays" map of hd/manifest.json,
+ * same key as the edition art, value a list of overlays drawn on top of the picture in every
+ * edition and at every HD level. Entries with a bad file name or rectangle are skipped.
+ */
+export function pickOverlays(m: { overlays?: Record<string, unknown> } | null | undefined, archive: string, name: string, frame: number): Overlay[] {
+  const list = m?.overlays?.[`${archive}|${name}|${frame}`];
+  if (!Array.isArray(list)) return [];
+  const out: Overlay[] = [];
+  for (const v of list as Partial<Overlay>[]) {
+    if (!v || !plainFile(v.file)) continue;
+    const { x, y, w, h } = v;
+    if (![x, y, w, h].every(n => typeof n === 'number' && Number.isFinite(n)) || w! <= 0 || h! <= 0) continue;
+    out.push({ file: v.file, x: x!, y: y!, w: w!, h: h! });
+  }
+  return out;
 }
