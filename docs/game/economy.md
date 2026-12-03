@@ -1514,8 +1514,8 @@ MS C runtime generator.
 `leaveHome`, `updateHappiness`; `logistics.ts` training and `combat.ts` jail release call
 `changeType`; `world.ts` `notify` with the minimum interval, a final needs evaluation at map load,
 snapshot version 7 with a migration that recomputes the thresholds of older saves from the active
-buildings; tests in `test/needs.test.ts`). The text of each item describes the state before the
-fix. Choices made where the spec leaves room (I):
+buildings; tests in `test/needs.test.ts`). Item 8 is fixed too (December 2026, see there). The text
+of each item describes the state before the fix. Choices made where the spec leaves room (I):
 
 - the deactivation count (5.3) counts every object of that type of the town at that moment:
   construction sites and collapsing buildings included, the leaving building included;
@@ -1570,9 +1570,10 @@ What differed:
    in play between site completion and the founder entering (a few ticks).
 7. **Fixed** (mentor = odb +0x130 of the need building, 39..41 for the luxuries). Advisor lines of the need re-evaluation (mentor#29 ff. with their random delay) are not queued
    in ours (display only; see item 4 for the random numbers).
-8. **Open (December 2026).** **Order of the open set, the wish icons and the urgent need** (5.3,
-   5.4, 5.7). Checked against `economy.ts` (`evaluateNeeds`, `needActivated`, `needDeactivated`,
-   `sortNeeds`), `ai-town.ts` (`urgentNeed`) and `hud-pages.ts` (`needsPage`).
+8. **Fixed** (December 2026, both editions; the fix is the last point below). **Order of the open
+   set, the wish icons and the urgent need** (5.3, 5.4, 5.7). Checked against `economy.ts`
+   (`evaluateNeeds`, `needActivated`, `needDeactivated`, `sortNeeds`), `ai-town.ts` (`urgentNeed`)
+   and `hud-pages.ts` (`needsPage`).
    - **The need list matches.** `Town.needs` is sorted by current threshold and re-sorted at
      activation and deactivation, and `evaluateNeeds` visits it in that order with one rand() per
      open need. Ours breaks threshold ties by type id instead of putting the last re-inserted entry
@@ -1580,17 +1581,28 @@ What differed:
    - **The open set sorts the luxuries last.** `Town.open` is kept in ascending order too, but
      luxuries are stored as 1000 + good, so they sort after the buildings. The original's luxury
      numbers 6..8 sort before them. Only the order differs: the size, which happiness, the mission
-     goals and the hash use, is the same.
+     goals and the hash use, is the same. (Kept: the panel is the only reader of the order, and it
+     sorts its own copy.)
    - **The wish icons.** `needsPage` draws every entry of `Town.open` in that order: buildings
      first, then luxuries, with a fifth icon partly visible at x 185. The original draws at most
      four, the first four in its order, luxuries first. A faithful Classic draws the open luxuries
      6, 7, 8 first, then the building types in ascending order, and stops after four. This is
      display only: the panel can sort its own copy and the stored encoding can stay, so no snapshot
-     change. Showing every wish could be an Enhanced Edition comfort option.
+     change. Showing every wish could be an Enhanced Edition comfort option (not built: both
+     editions show four).
    - **The urgent need.** The computer planner's urgent need (`ai-town.ts` `urgentNeed`) reads
      `Town.open[0]`. The original reads the first entry of the need list (`Town.needs[0]`, if its
      threshold is strictly below the population, never a luxury). The planner side, and what
      fixing it changes, is in `ai-diplomacy-trade.md` 1.4.
+   - **The fix.** `hud-pages.ts` `needWishes` gives the needs page the first four entries of
+     `Town.open` sorted by the original's key (a luxury by its good id 6..8, a building by its
+     type), so the luxuries come first. The stored order of `Town.open` stays (display only), so
+     no snapshot change. `ai-town.ts` `urgentNeed` reads the first entry of `Town.needs`, and
+     `classicTargets` writes the police row after the urgent-need block (`ai-diplomacy-trade.md`
+     1.4 fixes (a) and (b), not gated on the edition). The computer players' rand() stream changed
+     with it (seeded games, world hashes and `ai-bench` numbers; measured in
+     `enhanced-edition.md` section 4, "The urgent-need fix"). Tests: `test/urgent-need.test.ts`,
+     `test/panel-pages.test.ts`.
 
 Not a difference: growth speed. Our births per minute match the original's rules for the same
 house completion times (measurement below). Because a birth needs nothing but a free resident

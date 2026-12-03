@@ -278,21 +278,26 @@ current thresholds:
 - At 1/30 per evaluation (every 100 ticks), a buildable urgent need waits about 3,000 ticks for
   its draw on average.
 
-*Our build (December 2026, `ai-town.ts` `urgentNeed` and `classicTargets`): differs from the
-original in two points.*
+*Our build (`ai-town.ts` `urgentNeed` and `classicTargets`): **fixed (December 2026)**, (a) and
+(b) below, in both editions (not gated on the edition; the Enhanced planner starts from
+`classicTargets` too). `urgentNeed` returns the type of `Town.needs[0]` if its threshold is below
+the population, and the police row is written after the urgent-need block, with the draw kept
+where it was. Tests: `test/urgent-need.test.ts` (the urgent need from the need list, the police
+row over an urgent police station, a town driven up to 400 people stopping at 2 / 2 / 1 / 1 / 1).
+Until then it differed from the original in two points:*
 
-- *The urgent need comes from the open set.* `urgentNeed` reads the first entry of `Town.open`,
+- *The urgent need came from the open set.* `urgentNeed` read the first entry of `Town.open`,
   the open needs sorted by type id with the luxuries (stored as 1000 + good) after them, and
-  checks that entry's threshold against the population. So ours picks the news stand whenever its
-  need is open, then police, culture, tavern and temple. A luxury that stands first draws but
-  builds nothing. The original reads `Town.needs[0]`, the lowest current threshold, and never a
-  luxury. Even the number of draws differs: ours draws when the lowest-id open need is below the
+  checked that entry's threshold against the population. So ours picked the news stand whenever
+  its need was open, then police, culture, tavern and temple. A luxury that stood first drew but
+  built nothing. The original reads `Town.needs[0]`, the lowest current threshold, and never a
+  luxury. Even the number of draws differed: ours drew when the lowest-id open need was below the
   population, the original when the lowest-threshold need is.
-- *The police order.* `classicTargets` sets the police target before the urgent-need block. So an
-  urgent police station in ours raises the target to current + 1, and a second police station can
-  come; in the original the police row overwrites it.
+- *The police order.* `classicTargets` set the police target before the urgent-need block. So an
+  urgent police station in ours raised the target to current + 1, and a second police station
+  could come; in the original the police row overwrites it.
 
-*A faithful Classic build would change two things:*
+*A faithful Classic build would change two things (both done):*
 
 - *(a)* The urgent need becomes the type of `Town.needs[0]` if its threshold is below
   `Town.population`, else -1, with no luxury branch and no read of `Town.open`.
@@ -303,16 +308,18 @@ original in two points.*
 
 - *Saves:* no state is added, so no snapshot change.
 - *Random numbers:* the computer players' stream changes (other draws), so seeded games and
-  `ai-bench` numbers change.
+  `ai-bench` numbers change (measured: `enhanced-edition.md` section 4, "The urgent-need fix").
 - *Behaviour:* Classic computer towns build taverns first, never a second police station, and
   stop asking for need buildings as described above.
-- *The Enhanced planner:* in the working tree of December 2026 it starts from `classicTargets`,
-  so it inherits (a) and (b) wherever its own need rules do not replace the urgent-need target.
-  The stall at the police station and behind an unbuildable first entry is an original quirk, a
-  target for the Enhanced Edition's "need buildings when the need opens" (`enhanced-edition.md`
-  2.13). It could, for example, walk the need list in its order and take the first entry it can
-  build, with police stations as the list asks. Gating (a) and (b) on the edition would keep the
-  Enhanced planner's behaviour as it is today.
+- *The Enhanced planner:* it starts from `classicTargets`, so it inherits (a) and (b) wherever its
+  own need rules do not replace the urgent-need target (with the measuring happiness switch,
+  `needTargets` adds its own need-building targets on top, `enhanced-edition.md` 2.13). The stall
+  at the police station and behind an unbuildable first entry is an original quirk, a target for
+  the Enhanced Edition's "need buildings when the need opens" (`enhanced-edition.md` 2.13). It
+  could, for example, walk the need list in its order and take the first entry it can build, with
+  police stations as the list asks. (a) and (b) were not gated on the edition (December 2026), so
+  the Enhanced planner's urgent-need path changed with them; its step-1 and step-2 tables in
+  `enhanced-edition.md` section 4 were measured before.
 
 The **race's building list** and its **unit list** (1.6) are filled when `dv.odb` is read
 (`0040e770`): every record of the race's group with kind 1 (buildings) or kind 0 (units) is

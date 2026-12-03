@@ -698,8 +698,10 @@ at most one building and queues at most one training order per run, with the ori
 builders).
 
 - **Targets, as built.** `classicTargets` (the original's table, unchanged and shared with
-  Classic, with its urgent-need draw), then: a school whenever none is complete (also in the
-  porter-shortage branch); one more warehouse when the economy wants one; one more outpost when
+  Classic, with its urgent-need draw; since December 2026 with the original's urgent need, the
+  first entry of the need list, and the police row written after it, ADT 1.4 fixes (a) and (b),
+  not gated on the edition; section 4 "The urgent-need fix"), then: a school whenever none is
+  complete (also in the porter-shortage branch); one more warehouse when the economy wants one; one more outpost when
   expansion wants one (the large one once its invention is complete and its iron is in stock or
   the town has a completed mine, 2.5 "Iron", 2.7). The wanted types are
   those below target, without a site, that the build menu offers (menu state 1 or 3); they give
@@ -1514,6 +1516,14 @@ farm's invention; the need-building part the need buildings, their inventions an
 rule for operators and the guard of the large house below act with either part. Measured results,
 variants and the own-luxury diagnosis: section 4.
 
+*Measured before the Classic urgent-need fix.* The step-1 and step-2 round-1 tables of section 4
+were measured with our old reading of the original's most urgent need (the first entry of the open
+set, i.e. the lowest type id, with the police row before it). The Classic fix of December 2026
+(ADT 1.4 fixes (a) and (b): the first entry of the need list, the police row after it) is not
+gated on the edition, so it changed the urgent-need path of `classicTargets`, which this planner
+starts from, with every switch off as well as on. Its effect with every switch off is in section 4,
+"The urgent-need fix"; the step-1 and step-2 tables were not re-measured.
+
 *Food.* The goal (`foodGoal`) is the stock of `economy.md` 5.5 with a margin: food% is 100 while
 the store holds one round's consumption (population / 5), and a round's consumption leaves in one
 step, so the town aims at two rounds plus 2 (at most the capacity less 6, where the gatherers
@@ -1555,7 +1565,9 @@ stop). "Short": below that, and the last two rounds brought less than 110 % of w
   disc full in 27 % of the samples: hauling, a later round).
 
 *Need buildings* (`needTargets`, the planner's targets, in the order of the town's need list, i.e.
-by threshold; not the original's "most urgent need", whose draw stays as it is): one more building
+by threshold; not the original's "most urgent need", whose draw stays as it is in
+`classicTargets`; that urgent need reads the need list too since the Classic fix of December 2026,
+ADT 1.4 (a), and the measurements of this round were made before it): one more building
 of a type once the population is within max(3, threshold / 6) people of the threshold its staffed
 buildings have reached (base x 2.2 per staffed one, `economy.md` 5.3), while every building of the
 type the town has is staffed (one at a time: an unstaffed or unfinished one does not raise the
@@ -1963,11 +1975,12 @@ The planner builds need buildings and staffs them (staffed = completed within a 
 only the ones its rules reach: the first police station from 18 people (the table of ADT 1.4), and
 every other one only as the "most urgent need", with chance 1/30 per evaluation, for the first
 entry of the open set; our open set is sorted by type id (our build's reading, settled below as a
-Classic fidelity bug), so that is the news stand whenever it is open. Taverns come only where
-nothing of a lower id is open (in towns of 15..24, or once news, police and culture are closed),
-temples almost never (1 iron, queued only with the iron in stock, ADT 1.5), cultural buildings
-rarely. So the tavern need, open from 15 people, stays open in 90..99 % of the towns of every size,
-the temple's in all towns from 35, the culture's in 95 % from 45.
+Classic fidelity bug and fixed since, "The urgent-need fix" at the end of this section), so that is
+the news stand whenever it is open. Taverns come only where nothing of a lower id is open (in
+towns of 15..24, or once news, police and culture are closed), temples almost never (1 iron,
+queued only with the iron in stock, ADT 1.5), cultural buildings rarely. So the tavern need, open
+from 15 people, stays open in 90..99 % of the towns of every size, the temple's in all towns from
+35, the culture's in 95 % from 45.
 
 *The formula's parts* (all town samples from 20,000 ticks on, the four modes together; the last
 three columns recompute h with one part perfect):
@@ -2071,7 +2084,8 @@ need is the need-list entry with the lowest current threshold, if the population
 (luxuries never); the police row then overwrites an urgent police station, so a computer town stops
 at 2 taverns, 2 news stands, 1 police station, 1 temple, 1 cultural building. Our build read the
 open set (lowest type id) and let the urgent need raise the police target; the figures above
-describe our build. The Classic fix is ADT 1.4 (a) and (b).
+describe our build. The Classic fix is ADT 1.4 (a) and (b), made in December 2026 for both
+editions ("The urgent-need fix" at the end of this section).
 
 **Human rules, step 2, round 1: measured (December 2026, 2.13 "Step 2, round 1").** The computer
 player of 2.13 step 2 round 1 against today's (the tree before it): `tools/ai-bench.ts --edition
@@ -2409,6 +2423,49 @@ the town's own luxury need is open.
    above) would save their upkeep.
 5. **Police against criminals**: 4.9..6.2 criminals alive per nation at the end (today 3.8..6.3),
    one born at every 9th birth while h is below 90.
+
+**The urgent-need fix (December 2026, ADT 1.4 fixes (a) and (b), both editions).** The planner's
+most urgent need is now the first entry of the town's need list (lowest current threshold, if
+below the population), no longer the first entry of the open set (lowest type id), and the police
+row is written after it, so an urgent police station keeps the target 1. It changes the computer
+players' rand() stream, so every world hash of a game with computer players changed (all 20 runs
+below). `tools/ai-bench.ts --json`, Normal, every switch off, seeds 473942186 and 1..4, 120,000
+ticks, free-play menu defaults; means per computer nation at the end (15 with three computer
+players, 10 with an idle human), the tree just before the fix against the fix:
+
+| run | towns | people | area | tavern | news stand | police | temple | culture |
+|---|---|---|---|---|---|---|---|---|
+| Classic, three computer players | 2.4 / 2.4 | 273.4 / 273.6 | 3,581 / 3,581 | 0.3 / 1.7 | 2.2 / 0.5 | 2.5 / 2.2 | 0.0 / 0.1 | 0.1 / 0.0 |
+| Classic, idle human | 3.3 / 3.1 | 337.4 / 343.3 | 4,924 / 4,625 | 0.2 / 1.6 | 3.0 / 0.5 | 3.7 / 3.1 | 0.0 / 0.1 | 0.0 / 0.0 |
+| Enhanced, three computer players | 3.9 / 3.9 | 400.0 / 392.9 | 13,982 / 13,554 | 1.1 / 5.3 | 6.9 / 2.8 | 5.9 / 3.1 | 0.0 / 1.3 | 0.4 / 0.1 |
+| Enhanced, idle human | 4.4 / 4.9 | 480.5 / 512.2 | 16,681 / 17,196 | 1.8 / 6.8 | 8.3 / 3.2 | 7.5 / 4.2 | 0.0 / 1.1 | 1.6 / 0.1 |
+
+The need buildings are completed buildings per nation (before / after; a nation has 2.4..4.9
+towns, so the per-town ceiling of ADT 1.4 is not visible here); the staffed ones are within 0.1 of
+them except Enhanced with three computer players: police 5.3 of 5.9 staffed before and 2.9 of 3.1
+after, temples 0.9 of 1.3 after. The means include nations that lost their last town: Classic with an idle human 2 before, 1 after; Enhanced with three computer players 2 before,
+1 after; none in the other runs. People per seed (mean per nation) before / after: Classic, three
+computer players 219..306 / 210..312; Classic, idle human 171..464 / 220..423; Enhanced, three
+computer players 352..443 / 309..447; Enhanced, idle human 432..506 / 484..583 (higher in 4 of 5
+seeds, +6.6 % in the mean). With five seeds none of the changes in people and area stands out from
+the spread. What changed is the mix: taverns first (the lowest threshold), no second police station
+from the urgent need, fewer news stands (they now wait behind the tavern), temples now and then.
+
+Per town (a scratch run of three Classic and two Enhanced seeds, every computer town at 120,000
+ticks): no town exceeded the original's ceiling of 2 taverns, 2 news stands, 1 police station,
+1 temple and 1 cultural building (ADT 1.4), and none reached it either: the most were 2 taverns,
+1 news stand, 1 police station and 1 temple. In every town of 18 or more people the first entry of
+the need list was urgent, often for a long time (the tavern of one Classic town of 121 people from
+tick 9,000 on). At the end of the run that first entry could not be requested in most towns: its
+goods were not in the store (menu state 3: the wood and stone of a tavern or news stand, the
+temple's 1 iron) in 14 of 19 Classic and 13 of 18 Enhanced towns; a building of its type stood
+unstaffed in 1 Classic town (a news stand) and 3 Enhanced towns (two police stations, back at 31,
+and a temple), or was a site in 1 Enhanced town; its invention was missing in 1 Classic town; it
+was buildable, waiting for its draw, in 3 Classic towns and 1 Enhanced town. These are snapshots at
+120,000 ticks: what held each town back over the run (goods, a late invention, the porter-shortage
+branch, the site gate, a request whose site search failed) was not measured. The pattern is the
+original's "nothing is skipped" (ADT 1.4): the next need waits behind the first. A target for 2.13
+step 2 ("need buildings when the need opens").
 
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
 wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the

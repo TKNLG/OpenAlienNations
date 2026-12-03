@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PanelPages, defaultTypePage, pageFor, needsExplanations, f51, type PageObj } from '../src/client/hud-pages.ts';
+import { PanelPages, defaultTypePage, pageFor, needsExplanations, f51, needWishes, type PageObj } from '../src/client/hud-pages.ts';
 import type { Hud, HudHost } from '../src/client/hud.ts';
 import type { Entity } from '../src/engine/world.ts';
 import { parseOdb } from '../src/formats/odb.ts';
@@ -181,4 +181,20 @@ test('needs page: the values are C\'s `%5.1f`, padded with spaces to 5 character
   assert.equal(f51(12.5), ' 12.5');
   assert.equal(f51(123.4), '123.4');
   assert.equal(f51(12345.6), '12345.6', 'a wider value keeps its digits');
+});
+
+test('needs page: at most four wishes, the open set in ascending key order, luxuries (good 6..8) first (economy.md 5.7)', {}, () => {
+  const NEWS = 51, POLICE = 54, CULTURE = 57, TAVERN = 58, TEMPLE = 59, CAKE = 1006, BRANDY = 1007, CIGARILLOS = 1008;
+  // `Town.open` keeps the luxuries last (1000 + good); the panel draws them first
+  assert.deepEqual(needWishes([NEWS, TAVERN, BRANDY]), [BRANDY, NEWS, TAVERN]);
+  // the spec's example: own luxury, news, tavern and temple open: all four shown
+  assert.deepEqual(needWishes([NEWS, TAVERN, TEMPLE, CAKE]), [CAKE, NEWS, TAVERN, TEMPLE]);
+  // a foreign luxury more: the temple drops out (it still counts for happiness)
+  assert.deepEqual(needWishes([NEWS, TAVERN, TEMPLE, CAKE, CIGARILLOS]), [CAKE, CIGARILLOS, NEWS, TAVERN]);
+  // every need open: three luxuries and the news stand
+  const all = [NEWS, POLICE, CULTURE, TAVERN, TEMPLE, CAKE, BRANDY, CIGARILLOS];
+  assert.deepEqual(needWishes(all), [CAKE, BRANDY, CIGARILLOS, NEWS]);
+  assert.deepEqual(all, [NEWS, POLICE, CULTURE, TAVERN, TEMPLE, CAKE, BRANDY, CIGARILLOS], 'the stored list is not touched');
+  assert.deepEqual(needWishes([POLICE, CULTURE, TAVERN, TEMPLE, NEWS]), [NEWS, POLICE, CULTURE, TAVERN], 'buildings by type id');
+  assert.deepEqual(needWishes([]), [], 'nothing open: no icon (FESTABHALTEN and T136)');
 });

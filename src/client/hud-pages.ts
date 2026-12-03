@@ -869,6 +869,17 @@ export function needsExplanations(happiness: number, foodPct: number, edition: E
   return [h >= 80 ? 209 : h < 50 ? 210 : 211, h >= 50 ? 212 : h < 30 ? 213 : 214, foodPct >= 100 ? 215 : 216];
 }
 
+/**
+ * The wish icons of the needs page (economy.md 5.7, side-panel.md class 8): the original walks its
+ * open-needs set in ascending number order, a luxury numbered by its good id 6..8 and a building
+ * need by its type 37..61, so the luxuries come first; only the first four get an icon. `Town.open`
+ * stores a luxury as 1000 + good (luxuries last), so the panel sorts a copy by the original's key.
+ */
+export function needWishes(open: readonly number[]): number[] {
+  const key = (o: number) => (o >= 1000 ? o - 1000 : o);
+  return [...open].sort((a, b) => key(a) - key(b)).slice(0, 4);
+}
+
 function needsPage(pc: PageCtx): void {
   header(pc, 'MOTIVATION', pc.hud.str(27));
   const t = townOf(pc);
@@ -899,11 +910,10 @@ function needsPage(pc: PageCtx): void {
   pair(154, pc.hud.str(193), `: ${f51(t.foodRate)}`);
   // T35 a point label at (5,196), left / middle (middle = offset 0 for a point label)
   text(pc, pc.hud.str(35), 5, 196, { valign: 4 });
-  // the wishes in one row without wrap, in `Town.open`'s order: the pen starts at x 5 and moves
-  // 45 per icon; a building's picture at (x,206), a good's icon at (x+7,213); icons past the
-  // panel's edge are cut off by the page clip (x 185 is the fifth, partly visible)
+  // the wishes in one row without wrap, at most four (`needWishes`): the pen starts at x 5 and
+  // moves 45 per icon; a building's picture at (x,206), a good's icon at (x+7,213)
   let x = 5;
-  for (const need of t.open) {
+  for (const need of needWishes(t.open)) {
     if (need >= 1000) button(pc, goodIcon(pc, need - 1000), x + 7, 213, { id: `need:${need}`, tip: goodName(pc, need - 1000, t.race), w: 30, h: 30 });
     else button(pc, pc.hud.portrait(t.race, need), x, 206, { id: `need:${need}`, tip: pc.world.rules.get(((t.race << 16) | need) >>> 0)?.name ?? '', w: 45, h: 45 });
     x += 45;

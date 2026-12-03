@@ -1344,9 +1344,12 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
 - *Our build* (`hud-pages.ts` `needsPage`): *(until December 2026 T35 was drawn at y 200,
   `FESTABHALTEN` and T136's box 10 px lower at y 216, and T193 at y 153; the wish icons stood in
   rows of four, 47 px apart, from y 216; the summary sentence was clipped to (5,40)-(190,55) and
-  the explanations wrapped across x 40..185.)* Our wish list (`Town.open`) keeps luxuries last
-  and draws every open wish; the original draws at most four, luxuries first (`economy.md` 5.7,
-  open item 8 of section 12).
+  the explanations wrapped across x 40..185.)* The wish icons are `needWishes`: the first four
+  entries of `Town.open` sorted by the original's key (a luxury by its good id 6..8, a building by
+  its type), so the luxuries come first, in both editions. `Town.open` itself keeps luxuries last
+  (stored as 1000 + good); the panel sorts a copy. *(Until December 2026 every open wish was drawn
+  in `Town.open`'s order, buildings first, with a fifth icon partly visible at x 185; `economy.md`
+  5.7, item 8 of section 12.)*
   Caption and value are two point labels as above (since December 2026); `f51` formats `%5.1f`,
   `needsExplanations` picks the explanation texts per edition (Classic swapped, Enhanced D1).
   The explanations are wrapped in the three rects above (`wrapped`, rect (40,ey)-(190,ey+40)).

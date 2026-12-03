@@ -199,7 +199,7 @@ export function classicTargets(ai: Ai, t: Town, s: AiTown, c: Census): number[] 
     tg[B.Luxury] = c.all[B.Farm];
     tg[B.Barracks] = P > 15 ? 1 : 0;
     tg[B.Embassy] = P > 15 && firstTown ? 1 : 0;
-    tg[B.Police] = P >= 18 ? 1 : 0;
+    // (the police row, P >= 18: 1, is written after the urgent need, below)
     tg[B.Market] = P > 20 ? 1 : 0;
     tg[B.Bank] = t.income > 110 ? 1 : 0;
     tg[B.Library] = t.researchSpent > 100 ? 1 : 0;
@@ -212,14 +212,17 @@ export function classicTargets(ai: Ai, t: Town, s: AiTown, c: Census): number[] 
       if (w.logistics.menuState(t, B.LargeOutpost) === 1) tg[B.LargeOutpost] = c.all[B.LargeOutpost] + 1;
       else tg[B.SmallOutpost] = c.all[B.SmallOutpost] + 1;
     }
-    // the most urgent open need (`0045a290`: the first entry of the open-need set if its threshold
-    // is below the population): rand() is drawn first, then with chance 1/30 one more building of
-    // that type when every existing one is active
-    const need = urgentNeed(ai, t);
+    // the most urgent need (`0045a290`: the first entry of the town's need list if its threshold is
+    // below the population, `urgentNeed`): rand() is drawn first, then with chance 1/30 one more
+    // building of that type when every existing one is active
+    const need = urgentNeed(t);
     if (need >= 0) {
       const roll = ai.rand() % 30;
       if (roll === 0 && need < W && c.all[need] === c.active[need]) tg[need] = c.all[need] + 1;
     }
+    // the police row comes after the urgent need (`0x46b9e8` after `0x46b7f3`): it replaces what an
+    // urgent police station set, so the draw is spent and the target stays 1 (1.4)
+    tg[B.Police] = P >= 18 ? 1 : 0;
   }
   return tg;
 }
@@ -236,13 +239,15 @@ export function houseWanted(H: number, P: number, porters: number, freePorters: 
     (freeBuilders > 0 && P < 70 && stoneSpace <= 19 && woodSpace <= 19);
 }
 
-/** the first entry of the town's open-need set if its threshold is strictly below the population, else -1 (`0045a290`) */
-function urgentNeed(ai: Ai, t: Town): number {
-  if (!t.open.length) return -1;
-  const first = t.open[0];
-  const th = first < 1000 ? t.needs.find(n => n.type === first)?.threshold
-    : ai.w.economy.luxuryThresholds(t).find(([g]) => g === first - 1000)?.[1];
-  return th !== undefined && th < t.population ? first : -1;
+/**
+ * The most urgent need (1.4, `economy.md` 5.3, `0045a290`): the type of the first entry of the
+ * town's need list (sorted by current threshold, lowest first) if its threshold is strictly below
+ * the population, else -1. Only the first entry is looked at; the open-needs set and the luxuries
+ * are not read, so it is never a luxury, and it does not matter whether the need is open.
+ */
+export function urgentNeed(t: Town): number {
+  const first = t.needs[0];
+  return first && first.threshold < t.population ? first.type : -1;
 }
 
 /**
