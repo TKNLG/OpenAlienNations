@@ -1,7 +1,8 @@
 # Enhanced Edition (design spec)
 
 Status: **implemented, December 2026** (spec and "Our build" notes per item). Everything in
-sections 1 and 2 is built: R1 peace time, R2 map types, R3 food, R4 selections, and the computer
+sections 1 and 2 is built: R1 peace time, R2 map types, R3 food, R4 selections, R5 founding, R6
+porters, and the computer
 player's economy, planner, expansion and research (2.5..2.8), military and diplomacy (2.9,
 2.10), the add-on items (2.11) and the difficulty setting (2.12), measured with the benchmark of
 section 4. Open balance questions are listed at the items.
@@ -47,6 +48,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R3 | food rebalance | implemented (December 2026): option A |
 | R4 | selections of more than 12 units | implemented (December 2026) |
 | R5 | founding only where the founder can walk (the original founds across water within 14 cells) | implemented (December 2026) |
+| R6 | porters for a good in short supply: the dispatcher counts the units already promised to porters, a producer's input orders count what is already open (the original sends a porter for every open request while one unit lies in the store) | implemented (December 2026) |
 | D2 | research page fixes: stop quirk, toggle stall, orphaned marks, stale list, library price (keeps "stop first" and one town per invention) | implemented (December 2026) |
 | D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
 
@@ -389,6 +391,182 @@ Rule (Enhanced only, for every nation):
 - Tests: `test/enhanced-reach.test.ts` (the landmass; Classic founds across the water; Enhanced
   refuses the order, the ghost and the direct founding on an island and allows a founding on the
   mainland; the computer player's mission gives an island site up; the army of 2.9 "Reach").
+
+### R6 Porters for a good in short supply
+
+Classic (the original, `units-and-jobs.md` 5.9): while a good is short, the porters pile up in
+front of the stores. Four rules of the original add up to it: a producer's input orders count
+nothing already filed or under way, so its open requests grow without bound (8.2); while one unit
+lies in the store, every open request of that good the dispatcher reaches gets a porter, because
+the stock test is "not 0" and nothing is reserved (5.3); every porter but the first comes back
+empty-handed, re-files the need and stands at the store's door, where he is again the nearest free
+porter at the next pass (5.5); and the door admits one unit at a time (4.4, 4.10). Play-test report
+(December 2026): porters "piling up in front of the stores" while supplying the luxury works.
+Classic keeps it.
+
+Rule (Enhanced only, in every town, human and computer):
+
+- **A. The dispatcher counts the units already promised.**
+  - At every transport pass (5.3, when the free-porter list is rebuilt) count per good the
+    transports of any unit, current or queued behind another job (such as a leave job), that meet
+    all of these: the source is a completed store of the town; a good to fetch is set; the good has
+    not been picked up yet (the porter is on his way to the store or in its door queue).
+  - A needed good of a building entry counts as in stock only while the town stock minus that
+    count is above 0. The first such good is moved to the front of the needed list, as in Classic.
+  - Every porter sent to a store for a good adds 1 to that good's count for the rest of the pass.
+  - Nothing is promised by a porter who already carries the good and goes straight to the
+    building (5.3), by an output trip, or by the player's delivery order (3.2).
+  - The direct path stays as narrow as in Classic: it is tried only after a needed good counted as
+    in stock. While every unit in the store is promised, a porter who carries the good is not sent
+    with it; his load goes back to the stores with his next transport or harvest (5.5).
+  - Scope: the building entries of lists 0..2, i.e. training goods (list 0), construction goods
+    (list 1, with everything re-filed there) and production inputs (list 2). The nature entries
+    of list 3 are unchanged; they have their own reservation of the object's amount.
+  - "You lack X" keeps reading the real stock: it is said as in Classic when no needed good has
+    town stock above 0 (and no output waits), never for a unit that lies in the store promised to a
+    porter under way.
+  - A porter can still come back empty when stock leaves the store between his hand-out and his
+    pickup by another way (a merchant's sale, "convert now", a computer buyer). The need is then
+    re-filed as in 5.5.
+- **B. A producer's input orders count what is already open.** At the three ordering moments of
+  8.2 (activation, the start of a run, the delivery), the units filed per input good are
+  need − local stock − the building's open needed entries of that good − the units of that good
+  under way to it (transports of any unit with the building as requester and that good to fetch,
+  until the drop), not below 0.
+  - This bounds a producer's open requests to one run's need.
+  - With inputs that arrive on time it files exactly what Classic files: both subtractions are 0
+    at those moments.
+  - It is the rule our build had until November 2026 (`units-and-jobs.md` 8.2 "Our build").
+  - Training orders (section 9 there, which already count earlier orders) and a site's goods (filed
+    once, 6.7) are unchanged.
+
+Why both. A alone removes the herd but keeps the unbounded backlog: when supply comes back, the
+producer takes every unit first. B alone limits the herd to one run's need (two porters for one
+crop) and leaves some empty trips. Measured on this build with one rule switched off in a scratch
+copy, on the short-crop set-up (crops 1 per 200 ticks, below; the same figures as the diagnosis
+prototype): A alone 1.33 trips per input and no empty trip, but 99 open entries at the end and a
+mean of 6,757 ticks from request to delivery of a crop; B alone 1.65 trips per input and 100
+empty trips (both together: 1.33, none, 1 open entry, 290 ticks). The one-at-a-time door and its
+10-tick retry are unchanged; with A the queue stays short, and the handbook's jam at a busy store
+remains possible.
+
+*Our build (December 2026):*
+
+- **A**: `Logistics.runDispatcher` (`src/engine/logistics.ts`) counts the promises with
+  `promisedFetches(t)` in Enhanced worlds (the transport jobs of every unit, current and suspended:
+  not cancelled, phase 0 or 1, source a completed store of the town, good to fetch set) and hands
+  the count to `dispatchBuilding`, which tests stock − promised > 0, adds 1 for every porter sent
+  to a store (not for a direct delivery or an output trip) and keeps "you lack X" silent while a
+  needed good lies in the store promised. Classic hands nothing over and runs the old test.
+- **B**: `Logistics.orderInputs` subtracts, in Enhanced worlds, the building's needed entries of
+  the good and `underWayTo(b, g)` (the transport jobs of every unit, current and suspended, with
+  the building as requester and the good to fetch).
+- No new state: both counts are derived from the live jobs where they are used (no snapshot
+  version, nothing added to the hash) and draw no random number. An Enhanced save made before R6
+  keeps the open entries it already has (nothing is migrated): B stops a backlog from growing, and
+  it drains as supply comes back. Classic is unchanged: the world hashes
+  at 10,000 / 20,000 / 30,000 ticks of the free-play worlds built as `tools/ai-bench.ts` does (an
+  idle human and three computer players, seeds 473942186, 1, 2) are identical before and after.
+- **Measured** with the headless harness of `units-and-jobs.md` 5.9 (40,000 ticks; the Pimmon
+  mission-0 town without computer players, the town hall the only store, 12 porters, an active
+  luxury works with its operator, wood added 1 per 100 ticks and food held with room unless said
+  otherwise). The Classic rows are the ones of 5.9, reproduced exactly; "R6" is this build in an
+  Enhanced world.
+
+  | set-up | rules | made | trips per input | empty trips | hall queue mean / max / % of ticks ≥ 3 | door wait mean / p90 (ticks) | at the door idle + queued | free porters (mean) | short input: request to delivery (mean ticks) | open entries at the end |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | crops 1 per 100 ticks (enough) | Classic | 120 | 1.34 | 1 | 0.12 / 2 / 0 | 4 / 6 | 0.65 + 0.12 | 9.6 | 178 | 0 |
+  | same | R6 | 120 | 1.34 | 0 | 0.14 / 3 / 0.4 | 8 / 24 | 0.64 + 0.14 | 9.7 | 169 | 0 |
+  | crops 1 per 200 ticks (short) | Classic | 98 | 5.53 | 1,256 | 2.63 / 10 / 49 | 55 / 118 | 3.8 + 2.6 | 5.1 | 6,663 | 95 |
+  | same | R6 | 98 | 1.33 | 0 | 0.05 / 2 / 0 | 2 / 3 | 0.2 + 0.05 | 10.3 | 290 | 1 |
+  | crops 1 per 400 ticks | Classic | 49 | 7.97 | 990 | 2.19 / 10 / 40 | 64 / 144 | 5.2 + 2.1 | 7.0 | 10,143 | 99 |
+  | same | R6 | 49 | 1.33 | 0 | 0.02 / 1 / 0 | 0 / 0 | 0.3 + 0.02 | 11.2 | 605 | 1 |
+  | crops 1 per 200, 22 porters | Classic | 98 | 5.69 | 1,311 | 11.8 / 21 / 90 | 261 / 381 | 2.9 + 9.3 | 5.8 | 6,144 | 46 |
+  | same | R6 | 98 | 1.33 | 0 | 0.05 / 2 / 0 | 3 / 5 | 0.2 + 0.05 | 20.3 | 288 | 1 |
+  | two farms + two woodcutters, ring 50 % | Classic | 72 | 5.70 | 970 | 2.2 / 11 / 40 | 45 / 99 | 3.5 + 1.9 | 4.6 | 7,402 | 83 |
+  | same | R6 | 73 | 1.27 | 0 | 0.17 / 3 / 0.2 | 5 / 13 | 1.7 + 0.1 | 8.7 | 386 | 0 |
+  | same, ring 30 % | Classic | 98 | 4.54 | 967 | 2.2 / 11 / 43 | 42 / 93 | 2.9 + 2.0 | 4.2 | 4,925 | 70 |
+  | same | R6 | 104 | 1.30 | 0 | 0.22 / 4 / 0.4 | 7 / 17 | 1.2 + 0.2 | 8.1 | 255 | 0 |
+  | Amazon mission 0, ring 50 %, no added crops | Classic | 38 | 9.19 | 940 | 6.3 / 21 / 76 | 163 / 325 | 4.7 + 4.3 | 8.8 | 10,040 | 68 |
+  | same | R6 | 40 | 1.28 | 0 | 0.11 / 3 / 0 | 5 / 9 | 0.7 + 0.06 | 16.5 | 702 | 2 |
+  | Amazon mission 0, crops 1 per 200 (its farm makes it enough) | Classic | 119 | 1.36 | 8 | 0.23 / 3 / 0.3 | 6 / 16 | 1.0 + 0.2 | 15.0 | 153 | 0 |
+  | same | R6 | 119 | 1.34 | 0 | 0.23 / 5 / 0.3 | 6 / 16 | 1.1 + 0.2 | 15.0 | 149 | 0 |
+  | Sajiki mission 0, crops 1 per 200 | Classic | 99 | 5.23 | 1,177 | 3.0 / 11 / 53 | 68 / 148 | 3.9 + 2.8 | 5.4 | 6,645 | 95 |
+  | same | R6 | 99 | 1.13 | 0 | 0.07 / 2 / 0 | 2 / 2 | 0.1 + 0.07 | 11.0 | 288 | 1 |
+  | armoury instead, wood 1 per 200, iron enough | Classic | 103 | 4.39 | 962 | 2.0 / 11 / 38 | 52 / 116 | 3.2 + 2.0 | 6.2 | 4,083 (wood) | 71 |
+  | same | R6 | 103 | 1.33 | 0 | 0.07 / 2 / 0 | 4 / 5 | 0.3 + 0.07 | 10.3 | 251 | 1 |
+  | one warehouse, crops 1 per 200 (queue at the warehouse) | Classic | 98 | 6.44 | 1,531 | 2.46 / 9 / 45 | 48 / 112 | 3.5 + 2.5 | 4.7 | 6,754 | 99 |
+  | same | R6 | 98 | 1.33 | 0 | 0.05 / 2 / 0 | 4 / 5 | 0.2 + 0.05 | 10.6 | 282 | 1 |
+  | luxury works and armoury, crops 1 per 200, wood 1 per 80, iron 1 per 300 | Classic | 216 | 3.16 | 1,256 | 2.58 / 9 / 48 | 40 / 90 | 2.0 + 2.5 | 3.2 | 6,717 | 97 + 0 |
+  | same | R6 | 217 | 1.32 | 0 | 0.24 / 4 / 0.7 | 9 / 22 | 0.5 + 0.2 | 8.1 | 290 | 1 + 0 |
+
+  - **Construction sites** (four house sites, no producer, no wood at the start, wood 1 per 150
+    ticks, 20,000 ticks; the stone in the store allows two houses): Classic sends 31 wood
+    transports for the 8 units delivered (23 come back empty) and 14 stone transports (2 empty);
+    the two houses are finished at ticks 1,334 and 1,847. R6: 8 wood and 12 stone transports, none
+    empty; finished at 814 and 1,328.
+  - The plentiful input of the short-supply runs (wood for the luxury works, iron for the armoury)
+    comes faster too: request to delivery 90..197 ticks on average with R6 against 160..463 in
+    Classic.
+  - **Idle porters while a servable request waits** (free porters at ticks when an open entry had
+    its good in stock or an output waited): Classic 0.3..0.8 in the short-supply runs, R6 1.0..3.6.
+    Rule A holds porters back while the unit in the store is promised; the cause of the herd was
+    sending too many, not idle porters.
+  - Output stays the same or rises: the scarce good sets it, not the porters. (A synthetic set-up
+    of the diagnosis, which removed a crop from the store at fixed intervals, made fewer units with
+    the rules, because in Classic the herd camping at the door beat that consumer to the crops; the
+    original has no such consumer, the ring converts at the delivery, `economy.md` 7.)
+- **Computer players.** Their haulers are the porter gang (group 50, `units-and-jobs.md` 5.3), so
+  a herd there is bounded by the gang's size, and rule B bounds each producer's open requests to
+  one run's need. Benchmark (`tools/ai-bench.ts`, Enhanced, seeds 473942186 and 1..4, 120,000
+  ticks; mean per computer nation, before / after):
+
+  | run | towns | people | area | fighters | nations with a stalled town | dead nations | own luxury open (towns) | h / hf | porters in the gang / outside |
+  |---|---|---|---|---|---|---|---|---|---|
+  | idle human | 4.4 / 4.4 | 481 / 472 | 16,681 / 17,752 | 153 / 152 | 0 of 10 / 1 of 10 (no building) | 0 / 0 | 3.0 / 3.0 | 100 / 46 both | 54 / 110 → 40 / 127 |
+  | idle human, peace | 5.4 / 5.5 | 515 / 503 | 18,068 / 18,470 | 203 / 188 | 0 / 0 | 0 / 0 | 3.1 / 2.3 | 100 / 49 → 100 / 48 | 69 / 56 → 39 / 83 |
+  | three computer players | 3.9 / 3.5 | 400 / 402 | 13,982 / 13,935 | 119 / 144 | 0 of 15 / 0 | 2 / 2 | 2.9 / 3.1 | 100 / 46 both | 45 / 108 → 30 / 98 |
+  | three computer players, peace | 4.4 / 4.7 | 450 / 465 | 14,389 / 14,943 | 176 / 177 | 0 / 0 | 0 / 0 | 2.6 / 2.5 | 100 / 47 → 100 / 49 | 60 / 58 → 35 / 89 |
+  | three, happiness + food | 3.4 / 3.1 | 320 / 256 | 11,502 / 10,511 | 84 / 69 | 0 of 15 / 1 of 15 | 3 / 4 | 2.3 / 2.6 | 64 / 64 → 68 / 67 | 40 / 64 → 36 / 34 |
+  | idle human, happiness + food | 4.5 / 4.3 | 413 / 364 | 14,338 / 14,306 | 99 / 97 | 1 of 10 / 1 of 10 | 0 / 0 | 2.5 / 2.0 | 64 / 65 → 65 / 64 | 57 / 83 → 41 / 53 |
+  | three, peace, happiness + food | 4.6 / 4.5 | 374 / 374 | 13,287 / 12,440 | 115 / 118 | 0 / 0 | 0 / 0 | 3.0 / 2.8 | 63 / 63 → 64 / 64 | 43 / 43 → 36 / 48 |
+
+  Read with care: five seeds, and the runs with wars swing with single war outcomes (in the
+  happiness + food run with three computer players 4 nations died after against 3 before, and
+  single nations went from 764 to 360 people or from dead to 602).
+  - **Peace runs** measure the economy best: people within 3 % (515 → 503 and 450 → 465; with
+    happiness + food 374 → 374), towns 5.4 → 5.5 and 4.4 → 4.7, area up without the switches.
+  - **Porter gang.** The gang shrinks everywhere (by 4..30 porters per nation), and more porters
+    stay outside it. The gang's size follows the open transport requests (2.5 "Porters, as built":
+    up to open requests / 3 per town), and rule B removes the producers' unbounded backlog that
+    used to inflate that count. Under the computer rules only the gang hauls (2.13 row 7).
+  - **Happiness + food with wars** lost on these seeds: people 413 → 364 with an idle human (8 of
+    10 nations lower, none dead) and 320 → 256 with three computer players (one more nation dead).
+    The idle-human run repeated on seeds 5..9 goes the other way: 366 → 385 people, towns 3.7 →
+    4.6, dead nations 2 → 0. Split by rule (one rule switched off in a scratch copy), idle human,
+    happiness + food, mean of the ten seeds: before 389, A alone 390, B alone 352, both 374
+    people; three computer players without the switches (seeds 473942186, 1..4): before 400, A
+    alone 369, B alone 398, both 402. B alone was the lowest in both idle-human seed sets; whether
+    the remaining difference is more than war noise is open. A possible path (not measured
+    directly) is the computer player's own rules that read the open requests: the gang size
+    above, and the producer control (2.5 "Producers": a paused producer is reactivated once wood
+    covers the reserve + 4 + up to 10 of its open wood requests, which B keeps at one run's need,
+    so producers may run more often). Not tuned here: the gang formula (`ai-plus/planner.ts`, the
+    sum of the town's request lists) and the reactivation threshold (`ai-plus/economy.ts`, the
+    building's open wood entries) belong to the computer-player work (2.13); the open requests
+    they read are now the real ones.
+  - Own luxury open: unchanged within noise (2.0..3.1 towns per nation before and after).
+  - Speed: run times within run-to-run noise (the counts are one pass over the units per
+    transport pass).
+
+- Tests: `test/enhanced-porters.test.ts` (a starved armoury keeps one run's wood open, Classic's
+  backlog grows by one run's need per run; inputs on time are ordered at the same ticks as in
+  Classic; one unit of wood for three house sites sends one porter, none comes back empty and no
+  request is re-filed, no "you lack wood" while the unit is promised and the line again once the
+  store is empty, two units send two porters, a porter called away before the pickup frees the
+  unit for the next one, Classic sends several; a porter carrying the good delivers directly while
+  the unit in the store goes to another porter in the same pass). Classic's behaviour stays covered
+  by `test/supply.test.ts`.
 
 ### D2 Research page fixes (maintainer's choice "B", December 2026)
 
@@ -1488,10 +1666,13 @@ haul group and leisure job, no food gift for towns that find nothing edible).
   they pile up in front of the stores when carrying crops and wood to the luxury works. To be
   looked into; an Enhanced Edition change to the original's behaviour is acceptable here (if the
   pile-up is a deviation of our build from the original, it is a Classic fidelity fix instead).
+  Diagnosed in December 2026 (`units-and-jobs.md` 5.9): the pile-up is the original's behaviour;
+  the Enhanced Edition removes it for every town with rule R6.
 - **Police.** Building as many as the town's people need was always fine for a player; the
   computer player should do the same.
 - **Hauling.** The computer player's porter handling and the pile-ups at the stores may be
-  optimised (with the gang rework that the hauling switch needs, step 1).
+  optimised (with the gang rework that the hauling switch needs, step 1). The pile-ups: rule R6
+  (December 2026).
 - **Repairs.** With care: when decay strikes every building at once, the computer player must not
   spend itself repairing 50 buildings instead of expanding. A cap per town, and towers (defence)
   first, especially while fighting.
@@ -2380,9 +2561,10 @@ time: a luxury works runs only while wood is above the reserve for the next want
 "Producers"), and in a growing town wood is at or below it in a quarter of the samples; (2) it
 **waits for crops** 22..29 % of the time, half of it or more (11 / 17 % of the time) with 2 or more
 crops in the store (the stores hold 34..42 on average, but fewer than 2 in 21..26 % of the
-samples): the crops reach the works only through the porter gang (`units-and-jobs.md` 5.9: the
-dispatcher sends a porter only while a unit is in the store, nothing is reserved; the herd at the
-door that 5.9 describes is small here, 0.8 porters per town, since only the gang hauls), and the
+samples): the crops reach the works only through the porter gang (`units-and-jobs.md` 5.9, measured
+before rule R6: the dispatcher sends a porter only while a unit is in the store, nothing is
+reserved; the herd at the door that 5.9 describes is small here, 0.8 porters per town, since only
+the gang hauls), and the
 rest of the time the store is empty; (3) **one works cannot feed a large town**: at its maximum 0.9
 units a round it covers a town of 72; the original's targets give a town one works per farm (two
 above 40 people), so towns of 75+ are short even with every works running. Units are not lost on
@@ -2407,9 +2589,9 @@ the town's own luxury need is open.
 1. **Food without eating the stone and the porters.** Food is the part that pays (above), but with
    peace both parts cost people, consistent with the farms and need buildings taking stone and
    porters that houses and hauling need. A farm's yield is held back by the pickup of its crops; the
-   porter rework (with the hauling switch, 2.13 rows 7 and 8, and the Enhanced proposal of
-   `units-and-jobs.md` 5.9) should raise it, and the farm count should then follow what a farm
-   really brings and the stone left.
+   porter rework (with the hauling switch, 2.13 rows 7 and 8, and rule R6, implemented December
+   2026) should raise it, and the farm count should then follow what a farm really brings and the
+   stone left.
 2. **The own luxury** (above): crops kept for every completed works, works that run while the need
    is open, a second works by consumption. Needed for the towns of 45..74, which reach 83 only with
    it.

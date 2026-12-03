@@ -939,6 +939,9 @@ export class Logistics {
       // the same moment, before any porter is handed out (`0045aed0`)
       this.rebuildFreePorters(t);
       const sayNoPorter = this.noFreePorterLine(t, true, this.haulGroup(t));
+      // Enhanced rule R6 A (enhanced-edition.md): the units of each good already promised to a
+      // porter on his way to a store, counted from the live jobs at every pass; Classic: none
+      const promised = this.w.edition === 'enhanced' ? this.promisedFetches(t) : null;
       for (let k = 0; k < 4; k++) {
         const li = (start + k) % 4, list = t.lists[li];
         const rest: number[] = [];
@@ -950,7 +953,7 @@ export class Logistics {
             if (sayNoPorter) this.w.notify(t.race, M.NoPorter, true, ADVISOR_REPEAT_MS);
             break;
           }
-          const r = li === List.Pickup ? this.dispatchNature(t, list[i]) : this.dispatchBuilding(t, list[i]);
+          const r = li === List.Pickup ? this.dispatchNature(t, list[i]) : this.dispatchBuilding(t, list[i], promised);
           if (r !== 'done') rest.push(list[i]);
         }
         for (; i < list.length; i++) rest.push(list[i]);
@@ -962,7 +965,13 @@ export class Logistics {
     return pending ? 20 : 0;
   }
 
-  private dispatchBuilding(t: Town, id: number): 'done' | 'keep' | 'noporter' {
+  /**
+   * `promised`: Enhanced rule R6 A (enhanced-edition.md), the units per good already promised to
+   * porters on their way to a store (`promisedFetches`), raised here by every porter sent to a
+   * store for a good; a needed good counts as in stock only while the town stock minus that count
+   * is above 0. null in Classic: the stock test is "town stock is not 0" (5.3).
+   */
+  private dispatchBuilding(t: Town, id: number, promised: number[] | null = null): 'done' | 'keep' | 'noporter' {
     const b = this.w.get(id);
     if (!b || b.kind !== Kind.Building || !b.alive) return 'done';
     if (!(!b.complete || b.active)) return 'keep';
@@ -970,7 +979,7 @@ export class Logistics {
     // stores and porters are measured from the buildings' positions (anchor cells, 4.3, 5.3)
     let src: Entity | null = null, dst: Entity | null = null;
     const [bx, by] = this.cellOf(b);
-    const gi = b.needed.findIndex(g => t.stock[g] > 0);
+    const gi = promised ? b.needed.findIndex(g => t.stock[g] - promised[g] > 0) : b.needed.findIndex(g => t.stock[g] > 0);
     if (gi >= 0) {
       const g = b.needed.splice(gi, 1)[0];
       b.needed.unshift(g);
@@ -981,6 +990,9 @@ export class Logistics {
       // the first needed good (the one just moved to the front, if any)
       const store = b.outputs.length ? this.nearestStore(t, bx, by) : null;
       if (!b.outputs.length) {
+        // R6 A: the line keeps reading the real stock: nothing is said while a needed good lies in
+        // the store but is promised to porters already under way
+        if (promised && gi < 0 && b.needed.some(g => t.stock[g] > 0)) return 'keep';
         const lack = this.w.rules.get(((NATURE_GROUP << 16) | b.needed[0]) >>> 0)?.message ?? 0;
         if (lack > 0) this.w.notify(t.race, lack + (b.needed[0] === Good.Crop ? t.race : 0), true, ADVISOR_REPEAT_MS);
         return 'keep';
@@ -994,8 +1006,51 @@ export class Logistics {
     // a porter already carrying the destination's first needed good goes straight there, without a
     // source; an empty needed list (a store) is no match (5.3, movement audit M6, M17)
     const direct = p.carryAmount > 0 && dst.needed.length > 0 && p.carryGood === dst.needed[0];
+    // R6 A: a porter sent to a store for the front needed good promises one unit of it (the
+    // transport pops that good, 5.5); a direct delivery and an output trip promise nothing
+    if (promised && !direct && dst === b && this.isStore(src) && b.needed.length) promised[b.needed[0]]++;
     this.startTransport(p, dst, direct ? null : src, b);
     return 'done';
+  }
+
+  /**
+   * Enhanced rule R6 A (enhanced-edition.md): per good, the transports of any unit whose source is
+   * a completed store of this town, with a good to fetch set and not yet picked up (on the way to
+   * the source or in its door queue: phases 0 and 1; current or queued behind another job).
+   * Derived from the live jobs; no state of its own.
+   */
+  private promisedFetches(t: Town): number[] {
+    const n = new Array(GOODS).fill(0);
+    for (const u of this.w.entities) {
+      if (u.kind !== Kind.Unit || !u.alive) continue;
+      if (u.job) this.countPromise(t, u.job, n);
+      for (const id of u.suspended) this.countPromise(t, id, n);
+    }
+    return n;
+  }
+  private countPromise(t: Town, id: number, n: number[]): void {
+    const j = this.w.sched.get(id);
+    if (!j || j.cancelled || j.kind !== LJ.Transport) return;
+    const d = j.data;
+    if (d[TR.Phase] > 1 || d[TR.Source] < 0 || d[TR.Fetch] < 0) return;
+    const src = this.w.get(d[TR.Source]);
+    if (src && src.town === t.id && this.isStore(src)) n[d[TR.Fetch]]++;
+  }
+
+  /**
+   * Enhanced rule R6 B (enhanced-edition.md): units of `good` under way to `b` (transports of any
+   * unit with `b` as requester and `good` as the good to fetch, before the drop)
+   */
+  private underWayTo(b: Entity, good: number): number {
+    let k = 0;
+    for (const u of this.w.entities) {
+      if (u.kind !== Kind.Unit || !u.alive) continue;
+      for (const id of u.job ? [u.job, ...u.suspended] : u.suspended) {
+        const j = this.w.sched.get(id);
+        if (j && !j.cancelled && j.kind === LJ.Transport && j.data[TR.Requester] === b.id && j.data[TR.Fetch] === good) k++;
+      }
+    }
+    return k;
   }
 
   private dispatchNature(t: Town, id: number): 'done' | 'keep' | 'noporter' {
@@ -1578,11 +1633,18 @@ export class Logistics {
   /**
    * Request the inputs of one run: need minus the local stock, one priority-2 request each. Goods
    * already requested or on their way are not subtracted, so inputs can be over-ordered (8.2).
+   * Enhanced rule R6 B (enhanced-edition.md): also minus the building's open needed entries of
+   * that good and the units of it under way to the building, not below 0.
    */
   private orderInputs(b: Entity, t: Town, product: number): void {
     const need = this.inputs(product);
+    const enhanced = this.w.edition === 'enhanced';
     for (let g = 0; g < GOODS; g++) {
-      const missing = need[g] - b.local[g];
+      let missing = need[g] - b.local[g];
+      if (enhanced && missing > 0) {
+        for (const x of b.needed) if (x === g) missing--;
+        if (missing > 0) missing -= this.underWayTo(b, g);
+      }
       for (let k = 0; k < missing; k++) { b.needed.push(g); this.requestTransport(t, List.Production, b.id); }
     }
   }
