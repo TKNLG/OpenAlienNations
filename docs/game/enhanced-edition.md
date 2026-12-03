@@ -1280,8 +1280,10 @@ after; three computer players 236 / 405 / 421 before, 202 / 384 / 413 after). No
 supply measures tried (2.5 "Iron") recovered it. The other difficulties (2.12; three computer
 players, seeds 473942186 and 1..4, before -> after): Leicht people 438 -> 427, area 15,181 ->
 13,177, fighters 135 -> 131, stalled nations 1 -> 0 of 15, dead 0 -> 0; Schwer people 395 -> 387,
-area 14,440 -> 13,300, fighters 163 -> 125 (its extra recruits want weapons, and weapons want
-iron), stalled nations 0 -> 4 of 15 (no building), dead 3 -> 2. Gold is 30..49 % lower; most of it is likely the
+area 14,440 -> 13,300, fighters 163 -> 125 (likely its extra recruits waiting for weapons, which
+want iron; not measured), stalled nations 0 -> 4 of 15 (no building; Normal went 4 -> 1 on the
+same seeds, so five seeds are noise here), dead 3 -> 2. Not measured at all: the add-on's island
+maps, where a town on an island without a mountain now gets iron only by merchants. Gold is 30..49 % lower; most of it is likely the
 bank (5 iron; about 1.8 instead of 3.4 per nation with an idle human, and only an active bank
 raises a town's tax by half, `economy.md` 4.2) and the fewer taxpayers (not measured in detail);
 gold is not used beyond training, as above.
