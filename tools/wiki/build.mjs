@@ -10,6 +10,10 @@
 import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// the computer players' numbers come from the engine itself, so a retune shows up with the next build
+import { PROFILES } from '../../src/engine/ai.ts';
+import { PERSONA, DIFFICULTY, withLevel, minArmy } from '../../src/engine/ai-plus/military.ts';
+import { opinionTarget, desiredState, MIN_CHANGE, MIN_PEACE } from '../../src/engine/ai-plus/diplomacy.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = process.argv[2] ?? join(root, 'out/wiki');
@@ -85,6 +89,16 @@ need(RACES.every(r => unitsOf.filter(o => o.race === r && [39, 43, 56].includes(
 need(same(37, o => `${o.money}/${o.residents}`, '5/3') && same(38, o => `${o.money}/${o.residents}`, '7/9') && same(49, o => o.money, 50) && same(40, o => o.money, 7), 'finances: houses, bank, town hall');
 need(RACES.every(r => rules.inventions[r][0].cost === 15 && rules.inventions[r][3].cost === 20 && rules.inventions[r].reduce((a, i) => a + PRICE * i.cost, 0) === 10428), 'research: look-out tower, farming, everything');
 need(rules.inventions[1][13].needs.includes(10) === false && rules.inventions[0][13].needs.includes(10), 'law for the temple');
+// computer players (docs/game/ai-diplomacy-trade.md 1.2, 2.4; enhanced-edition.md 2.9, 2.10, 2.12)
+need(PROFILES.map(p => `${p.foundPop}/${p.maxTowns}`).join() === '20/4,10/8,30/5,30/5,30/5,30/5', 'computer players: founding');
+need(same(26, o => o.weapon.max, 600) && same(29, o => o.weapon.max, 20), 'computer players: a saboteur counts as much as 30 archers');
+const opinion = f => opinionTarget({ profile: 2, mine: 100, theirs: 100, border: Infinity, grudge: 0, rel: -1, lasted: 0, common: false, crowded: false, ...f }) / 10;
+const moves = (f, v, what) => need(opinion(f) - opinion({ profile: f.profile ?? 2 }) === v, 'opinion: ' + what);
+moves({ theirs: 49 }, -25, 'half as strong'); moves({ theirs: 79 }, -10, 'a little weaker'); moves({ theirs: 49, profile: 1 }, -40, 'half as strong, opportunist'); moves({ theirs: 201 }, 30, 'twice as strong'); moves({ theirs: 126 }, 15, 'a quarter stronger');
+moves({ border: 59 }, -15, 'near'); moves({ border: 79 }, -8, 'fairly near'); moves({ grudge: 1 }, -4, 'attack'); moves({ grudge: 99 }, -60, 'attacks at most'); moves({ crowded: true }, -8, 'crowded'); moves({ common: true }, 15, 'common enemy');
+moves({ victory: true }, 30, 'a town taken'); moves({ defeat: true, theirs: 126 }, 35, 'a town lost to a stronger one');
+moves({ rel: 1, lasted: 12600 }, 1, 'weary of war'); moves({ rel: 1, lasted: 99999 }, 40, 'weary of war at most'); moves({ rel: 3, lasted: 600 }, 1, 'peace'); moves({ rel: 3, lasted: 99999 }, 25, 'peace at most');
+need([-301, -299, 301].map(v => desiredState(v, 1)).join() === '1,2,3' && [-501, 301].map(v => desiredState(v, 2)).join() === '1,3' && [99, -501].map(v => desiredState(v, 3)).join() === '2,1' && MIN_CHANGE === 6000 && MIN_PEACE === 12000, 'opinion: thresholds');
 
 // ---- pictures: copied from hd/ when first used --------------------------------------------------
 const used = new Map();
@@ -113,7 +127,7 @@ const starPic = n => pic(find('pimons', STAR[n]), `star-${n}.webp`);
 const EARNS = ['17', '21', '29', '31', '30', '36@39', '33', '32', '34', '35'];
 const XP = [0, 2, 6, 18], starred = (d, n) => Math.trunc(d * [100, 125, 150, 200][n] / 100);
 // the guides, in this order, with their picture
-const GUIDES = [['happiness', 'MOTIVATION'], ['finances', 'KOSTEN'], ['researching', 'FORSCHUNG'], ['experience', 'ERFAHRUNG1']];
+const GUIDES = [['happiness', 'MOTIVATION'], ['finances', 'KOSTEN'], ['researching', 'FORSCHUNG'], ['experience', 'ERFAHRUNG1'], ['computer-classic', 'KRIEG'], ['computer-enhanced', 'DIPLOMATIE']];
 const KIND_W = { 1: 'melee', 2: 'ranged', 3: 'healing', 4: 'bomb' };
 const secs = t => (t * 0.1).toFixed(1); // 100 ms per tick at normal speed (docs/game/economy.md 1.2)
 
@@ -150,6 +164,8 @@ for (const lang of LANGS) {
   const star = (up, n, text = true) => `<span class="star">${img(up, starPic(n), text ? '' : U['star' + n])}${text ? ` ${esc(U['star' + n])}` : ''}</span>`;
   const slider = (up, v) => `<span class="slider" role="img" aria-label="${v} %"><span class="rail">${perNation(r => img(up, pic(find(NATIONS[r].hd, 'SLIDERHANDEL'), `slider-${NATIONS[r].key}.webp`)))}<span class="ring" style="left:${(8.85 + 62 * v / 100).toFixed(1)}%">${perNation(r => img(up, pic(find(NATIONS[r].hd, 'RING'), `ring-${NATIONS[r].key}.webp`)))}</span></span><b>${v} %</b></span>`;
   const inline = (s, up) => refs(esc(s), up).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  const A = T.ai, minutes = t => fmt(A.minutes, t / 600), signed = v => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v)}`;
+  const grid = (head, rows) => `<div class="scroll"><table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   // {{name}} alone in a paragraph: a table made from the data
   const TABLES = {
     ranks: up => RACES.map(r => `<div class="n n-${NATIONS[r].key}"><div class="scroll"><table class="ranks"><thead><tr><th>${esc(U.kUnit)}</th><th>${esc(U.noStar)}</th>${[1, 2, 3].map(n => `<th>${star(up, n)}</th>`).join('')}</tr></thead><tbody>${EARNS.map(id => pages0.get(id)).filter(p => p.races.includes(r)).map(p => {
@@ -162,6 +178,51 @@ for (const lang of LANGS) {
       const cost = p => of(p.races[0], p.type).money;
       return `<div class="scroll"><table><thead><tr><th>${esc(U.upkeep)}</th><th>${esc(U.buildings)}</th></tr></thead><tbody>${[...new Set(all.map(cost))].sort((a, b) => a - b).map(v =>
         `<tr><td>${gold(up, v)}</td><td>${all.filter(p => cost(p) === v).map(p => linkAll(up, p.type)).join(', ')}</td></tr>`).join('')}</tbody></table></div>`;
+    },
+    // what each fighter adds to the strength the Classic computer players see
+    strength: up => RACES.map(r => {
+      const all = [...pages0.values()].filter(p => p.kind === 'unit' && p.races.includes(r) && (p.type === 17 || p.type === 26 || (p.type >= 29 && p.type <= 36)));
+      const max = p => of(r, p.type).weapon.max;
+      return `<div class="n n-${NATIONS[r].key}">${grid([A.adds, U.units], [...new Set(all.map(max))].sort((a, b) => a - b).map(v => [`<b>+ ${v}</b>`, all.filter(p => max(p) === v).map(p => link(up, p.type, r)).join(', ')]))}</div>`;
+    }).join(''),
+    // from which share of its own strength a Classic computer player wants peace or war (1.2 weights x nation factor)
+    peace: () => {
+      const share = (w, r) => `${Math.round(w / 10 * [10 / 13, 2 / 3, 1][r])} %`;
+      const rows = [[0], [1], [2, 3, 5], [4]];
+      for (const g of rows) need(g.every(i => PROFILES[i].w1 === PROFILES[g[0]].w1 && PROFILES[i].w2 === PROFILES[g[0]].w2), 'computer players: weights');
+      return grid([A.character, ...RACES.map(N)], rows.map(g => [esc(g.map(i => A.names[i]).join(', ')), ...RACES.map(r => PROFILES[g[0]].w1 === 0 ? esc(A.always) : `${esc(fmt(A.peaceFrom, share(PROFILES[g[0]].w1, r)))}<br>${esc(fmt(A.warBelow, share(PROFILES[g[0]].w2, r)))}`)]));
+    },
+    missions: () => {
+      const cell = (i, isGold) => ['Tutorials', 'Pimmons', 'Amazons', 'Sajikis'].map(c => {
+        const list = rules.missions.filter(m => m.campaign === c && m.gold === isGold).map(m => [m, m.computers.filter(([, p]) => p === i).map(([r]) => N(r))]).filter(([, n]) => n.length);
+        const campaign = c === 'Tutorials' ? A.tutorials : N(['Amazons', 'Pimmons', 'Sajikis'].indexOf(c));
+        return list.length ? `<b>${esc(campaign)}</b> ${list.map(([m, n]) => esc(`${m.number}${m.names[lang] ? ` ${m.names[lang]}` : ''} (${n.join(', ')})`)).join(', ')}` : '';
+      }).filter(Boolean).join('<br>') || '–';
+      return grid([A.character, A.baseGame, A.goldEdition], [-1, 0, 1, 2, 3, 4, 5].map(i => [esc(i < 0 ? A.random : A.names[i]), cell(i, false), cell(i, true)]).filter(r => r[1] !== '–' || r[2] !== '–'));
+    },
+    // the Enhanced personalities at difficulty Normal
+    personalities: () => grid([A.character, A.superiority, A.minArmy, A.raidEvery, A.defence, A.leaning], PERSONA.map((p, i) => [esc(A.names[i]), `${p.sup} %`,
+      esc(i === 5 ? fmt(A.growing, p.min, minArmy(5, 1e9)) : String(p.min)), p.raid ? esc(minutes(p.raid)) : esc(A.never), `${p.def} %`, signed(opinion({ profile: i }))])),
+    difficulty: () => {
+      // the difficulty is only set where the first three characters play (free play, multiplayer)
+      const FREE = [0, 1, 2], L = DIFFICULTY, R = f => L.map(l => span(FREE.map(i => f(withLevel(PERSONA[i], l)))));
+      const span = a => num(Math.min(...a) === Math.max(...a) ? `${a[0]}` : fmt(U.toRange, Math.min(...a), Math.max(...a)));
+      const r = (label, cells) => [esc(label), ...cells.map(c => esc(String(c)))];
+      return grid(['', A.easy, A.normal, A.hard], [
+        r(A.firstArmy, L.map(l => l.firstArmy ? fmt(A.notBefore, minutes(l.firstArmy)) : A.noLimit)),
+        r(A.firstRaid, L.map(l => l.firstRaid ? fmt(A.notBefore, minutes(l.firstRaid)) : A.noLimit)),
+        r(A.superiority, R(p => p.sup).map(x => `${x} %`)),
+        r(A.minArmy, L.map(l => span(FREE.map(i => minArmy(i, 0, l.min))))),
+        r(A.raidEvery, R(p => p.raid / 600).map(x => fmt(A.minutes, x))),
+        r(A.parties, L.map(l => l.parties)),
+        r(A.trains, R(p => p.div).map((d, k) => fmt(A.perSoldier, d, R(p => p.base)[k]))),
+        r(A.goldSoldiers, L.map(l => l.gold ? fmt(A.perGold, l.gold, l.goldMax) : A.no)),
+        r(A.defence, R(p => p.def).map(x => `${x} %`)),
+        r(A.leaning, L.map(l => signed(l.bias / 10))),
+        r(A.townEvery, L.map(l => minutes(l.foundGap))),
+        r(A.townFrom, L.map(l => fmt(A.more, l.found))),
+        r(A.townMax, L.map(l => l.maxTowns)),
+        r(A.perOutpost, L.map(l => fmt(A.residents, l.perOutpost)))]);
     },
   };
   const markdown = (src, up) => src.trim().split(/\n{2,}/).map(b => {

@@ -1,6 +1,7 @@
 # Wiki: builds the player wiki (tools/wiki/build.mjs) and publishes it on GitHub Pages:
 #   https://tknlg.github.io/OpenAlienNations/
 # Runs when something the wiki is made of changes on main, or by hand ("Run workflow").
+# The computer player pages take their tables from src/engine/ai.ts and src/engine/ai-plus/.
 # Built from tracked files only (wiki/, hd/); no game files are needed or published beyond the
 # pictures listed in NOTICE. Switch off: Settings -> Pages -> Unpublish site.
 
@@ -9,7 +10,7 @@ name: wiki
 on:
   push:
     branches: [main]
-    paths: ['wiki/**', 'tools/wiki/build.mjs', 'hd/**', '.github/workflows/pages.yml']
+    paths: ['wiki/**', 'tools/wiki/build.mjs', 'hd/**', 'src/engine/ai.ts', 'src/engine/ai-plus/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
