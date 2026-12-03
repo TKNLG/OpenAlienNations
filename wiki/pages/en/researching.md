@@ -14,7 +14,7 @@ Each town works on one invention at a time. Several towns with a laboratory can 
 
 The number is the **full price in gold**. Nothing is paid when you start. The town pays bit by bit, and progress grows with every bit: an invention for 80 gold stands at 50 % once 40 gold have gone into it.
 
-So the slider only decides **how fast** it goes. The price stays the same. All inventions together cost a nation 10428 gold.
+So the slider only decides **how fast** it goes. The price stays the same. All 30 inventions of the base game together cost a nation 10428 gold.
 
 Behind this, the town does one step every 3 seconds. Each step is worth a tenth of the amount set for a round. The gold is taken at the end of the round.
 

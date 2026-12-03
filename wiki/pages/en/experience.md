@@ -42,7 +42,7 @@ The table shows the damage per hit. Below it stands how many points the unit mus
 - **Experience is never lost.** Wounds and healing do not change it. A veteran brought back to a [[unit:22]] is worth more than a new recruit.
 - **Retraining keeps it.** Someone who is trained for another profession takes the points along. The star is worked out anew at the next hit, from the hit points of the new profession, so it can drop at first.
 - **Hunting does not count.** Animals give no experience. Hunters only earn it against units and buildings.
-- **Police earn it on duty.** Every arrest gives about 10 points, so an officer has bronze after nine arrests or so.
+- **Police earn it on duty.** Every arrest gives 10 to 14 points, so an officer has bronze after nine arrests or so.
 - **Out-posts make no difference.** Fighters on an out-post earn and use their stars as on the ground.
 - **You can see it on others.** Select a foreign unit and its star is shown too.
 - Saboteurs, living bombs, healers and the ships of the Gold Edition never earn stars. Stars do not change a bomb's damage or what a healer restores.

@@ -14,7 +14,7 @@ Jede Stadt arbeitet an einer Erfindung zur gleichen Zeit. Mehrere Städte mit La
 
 Die Zahl ist der **volle Preis in Gold**. Beim Start wird nichts bezahlt. Die Stadt zahlt nach und nach, und mit jedem Stück wächst der Fortschritt: Eine Erfindung für 80 Gold steht bei 50 %, sobald 40 Gold hineingeflossen sind.
 
-Der Regler bestimmt also nur, **wie schnell** es geht. Der Preis bleibt gleich. Alle Erfindungen zusammen kosten ein Volk 10428 Gold.
+Der Regler bestimmt also nur, **wie schnell** es geht. Der Preis bleibt gleich. Alle 30 Erfindungen des Grundspiels zusammen kosten ein Volk 10428 Gold.
 
 Im Hintergrund macht die Stadt alle 3 Sekunden einen Schritt. Jeder Schritt ist ein Zehntel dessen wert, was für eine Runde eingestellt ist. Das Gold wird am Ende der Runde abgezogen.
 

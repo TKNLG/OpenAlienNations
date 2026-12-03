@@ -14,7 +14,7 @@ Chaque ville travaille à une seule découverte à la fois. Plusieurs villes aya
 
 Le nombre est le **prix total en or**. Rien n'est payé au lancement. La ville paie petit à petit, et la recherche avance avec chaque versement : une découverte à 80 pièces d'or en est à 50 % quand 40 y ont été versées.
 
-Le curseur décide donc seulement **à quelle vitesse** cela avance. Le prix reste le même. Toutes les découvertes ensemble coûtent 10428 pièces d'or à un peuple.
+Le curseur décide donc seulement **à quelle vitesse** cela avance. Le prix reste le même. Les 30 découvertes du jeu de base coûtent ensemble 10428 pièces d'or à un peuple.
 
 En coulisses, la ville fait un pas toutes les 3 secondes. Chaque pas vaut un dixième du montant réglé pour un tour. L'or est retiré à la fin du tour.
 

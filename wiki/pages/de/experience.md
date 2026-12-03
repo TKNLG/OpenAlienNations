@@ -39,10 +39,10 @@ Die Tabelle zeigt den Schaden pro Treffer. Darunter steht, wie viele Punkte die 
 
 ## Gut zu wissen
 
-- **Erfahrung geht nie verloren.** Verletzung und Heilung ändern nichts daran. Ein Veteran, den diese Einheit wieder gesund macht, ist mehr wert als ein neuer Rekrut: [[unit:22]].
+- **Erfahrung geht nie verloren.** Verletzung und Heilung ändern nichts daran. Heilen kann nur diese Einheit: [[unit:22]]. Ein geheilter Veteran ist mehr wert als ein neuer Rekrut.
 - **Umschulen behält sie.** Wer einen anderen Beruf lernt, nimmt die Punkte mit. Der Stern wird beim nächsten Treffer neu berechnet, mit den Trefferpunkten des neuen Berufs, und kann deshalb erst einmal sinken.
 - **Jagen zählt nicht.** Tiere bringen keine Erfahrung. Jäger bekommen sie nur im Kampf gegen Einheiten und Gebäude.
-- **Die Polizei bekommt sie im Dienst.** Jede Festnahme bringt etwa 10 Punkte, nach rund neun Festnahmen gibt es also Bronze.
+- **Die Polizei bekommt sie im Dienst.** Jede Festnahme bringt 10 bis 14 Punkte, nach rund neun Festnahmen gibt es also Bronze.
 - **Außenposten ändern nichts.** Kämpfer auf einem Außenposten bekommen und nutzen ihre Sterne wie am Boden.
 - **Du siehst sie auch bei anderen.** Wähle eine fremde Einheit aus, und ihr Stern wird ebenfalls angezeigt.
 - Saboteure, lebende Bomben, Heiler und die Schiffe der Gold Edition bekommen nie Sterne. Der Schaden einer Bombe und die Wirkung einer Heilung hängen nicht von Sternen ab.

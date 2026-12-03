@@ -39,10 +39,10 @@ Le tableau montre les dégâts par coup. En dessous figure le nombre de points q
 
 ## Bon à savoir
 
-- **L'expérience ne se perd jamais.** Les blessures et les soins n'y changent rien. Un vétéran remis sur pied par cette unité vaut plus qu'une nouvelle recrue : [[unit:22]].
+- **L'expérience ne se perd jamais.** Les blessures et les soins n'y changent rien. Seule cette unité peut soigner : [[unit:22]]. Un vétéran soigné vaut plus qu'une nouvelle recrue.
 - **Changer de métier la conserve.** Celui qui apprend un autre métier emporte ses points. L'étoile est recalculée au prochain coup porté, avec les points de vie du nouveau métier, et peut donc d'abord baisser.
 - **La chasse ne compte pas.** Les animaux ne donnent pas d'expérience. Les chasseurs n'en gagnent que contre des unités et des bâtiments.
-- **La police en gagne en service.** Chaque arrestation rapporte environ 10 points : il faut donc à peu près neuf arrestations pour le bronze.
+- **La police en gagne en service.** Chaque arrestation rapporte 10 à 14 points : il faut donc à peu près neuf arrestations pour le bronze.
 - **Les avant-postes ne changent rien.** Les combattants d'un avant-poste gagnent et utilisent leurs étoiles comme au sol.
 - **Tu la vois aussi chez les autres.** Sélectionne une unité étrangère et son étoile s'affiche aussi.
 - Les saboteurs, les bombes vivantes, les soigneurs et les bateaux de la Gold Edition ne gagnent jamais d'étoiles. Les dégâts d'une bombe et l'effet d'un soin ne dépendent pas des étoiles.
