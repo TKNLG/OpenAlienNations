@@ -6,11 +6,11 @@ Die Zufriedenheit bestimmt, wie schnell eine Stadt wächst und wie viele Krimine
 
 Drei Dinge zählen gleich viel:
 
-- **Nahrung.** Volle Wertung, wenn die Stadt mindestens den Vorrat für eine Runde hat: eine Nahrung je fünf Einwohner. Eine Runde dauert bei normaler Geschwindigkeit etwa 28 Sekunden.
+- **Nahrung.** Volle Wertung, wenn die Stadt mindestens den Vorrat für eine Runde hat: eine Nahrung je fünf Einwohner. Eine Runde dauert bei normaler Geschwindigkeit etwa 30 Sekunden.
 - **Offene Wünsche.** Keiner offen zählt 100, einer offen 50, zwei 33, drei 25.
 - **Kriminalität.** Jeder Kriminelle zieht seinen Anteil an der Einwohnerzahl ab.
 
-Geld für Motivation (einzustellen bei den Finanzen) kommt obendrauf, bis höchstens 100.
+Geld für Motivation kommt obendrauf, bis höchstens 100. Wie das geht, steht [weiter unten](#der-motivationsregler).
 
 | Lage, mit genug Nahrung und ohne Kriminelle | Zufriedenheit |
 |---|---|
@@ -38,14 +38,38 @@ Auch Luxuswaren zählen als Wünsche, aber sie schließt der Vorrat und kein Geb
 
 ## Was die Zufriedenheit bewirkt
 
-- **Bei 80 oder mehr** gibt es in jedem Haus mit freiem Platz bei jeder Prüfung eine Geburt, etwa einmal pro Minute. Darunter nur mit einer gewissen Wahrscheinlichkeit.
+- **Bei 80 oder mehr** gibt es in jedem Haus mit freiem Platz bei jeder Prüfung eine Geburt, etwa einmal pro Minute. Darunter klappt es nur manchmal: ab 70 in einem von drei Fällen, ab 60 in einem von vier, ab 50 in einem von fünf und so weiter.
 - **Bei 90 oder mehr** werden weniger Neugeborene kriminell. Unter 90 passiert es, wenn die Einwohnerzahl vor der Geburt ein Vielfaches von 9 ist, ab 90 nur bei Vielfachen von 18.
 - **Unter 50** verfallen Gebäude langsam. Unter 30 doppelt so schnell.
 
-Die Zufriedenheit ändert nicht, wie schnell jemand arbeitet, und niemand verlässt eine unzufriedene Stadt.
+Die Zufriedenheit ändert nicht, wie schnell jemand arbeitet oder wie viel Steuern er zahlt, und niemand verlässt eine unzufriedene Stadt.
+
+## Der Motivationsregler
+
+[[slider:20]]
+
+Der Regler steht unter [Finanzen](finances.html) und gilt für eine Stadt. Er bringt etwa **einen Punkt Zufriedenheit pro Prozent**, bis höchstens 100. Er schließt keinen Wunsch und entfernt keine Kriminellen, das Volk verlangt also weiter danach.
+
+- **Was er kostet:** denselben Anteil der Steuereinnahmen der Stadt, jede Runde. Bei 200 Gold Einnahmen sind 10 % also 20 Gold pro Runde.
+- **Wann er nichts kostet:** solange die Stadt auch ohne ihn bei 100 steht. Auf der Finanzseite steht der Betrag dann in Klammern, und du kannst den Regler stehen lassen.
+- **Ab wann er wirkt:** Eine neue Einstellung gilt ab der nächsten Runde.
+- **Rundung:** Der Betrag wird auf ganzes Gold abgerundet, kleine Städte bekommen deshalb weniger. Bei 28 Gold Einnahmen sind 10 % nur 2 Gold, und das bringt nur 7 Punkte.
+- **Zu wenig Gold:** Kann die Kasse den Betrag nicht bezahlen, wird nichts abgezogen, und die Punkte gibt es trotzdem. Das macht auch das Original so.
+
+Wichtig sind die Stufen 80 und 90. Über 90 wird nichts mehr besser, außer in Missionen, die 100 verlangen. So viel muss der Regler bei genug Nahrung und ohne Kriminelle dazugeben:
+
+| Offene Wünsche | Ohne ihn | Für 80 | Für 90 | Für 100 |
+|---|---|---|---|---|
+| Einer | 83 | – | 7 % | 17 % |
+| Zwei | 77 | 3 % | 13 % | 23 % |
+| Drei | 75 | 5 % | 15 % | 25 % |
+| Vier | 73 | 7 % | 17 % | 27 % |
+| Fünf | 72 | 8 % | 18 % | 28 % |
+
+Stell ihn wegen der Rundung ein oder zwei Prozent höher.
 
 ## Wo sich die Editionen unterscheiden
 
-Diese Regeln sind in Klassisch und Erweiterter Edition gleich. Nur Nahrung ist in der Erweiterten Edition leichter: Eine Ernte gibt 4 statt 2 Nahrung.
+Diese Regeln sind in Klassisch und in der Enhanced Edition gleich. Nur Nahrung ist in der Enhanced Edition leichter: Eine Ernte gibt 4 statt 2 Nahrung.
 
 Städte von Computergegnern gelten immer als vollkommen zufrieden.

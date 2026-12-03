@@ -6,11 +6,11 @@ La satisfaction détermine la vitesse à laquelle une ville grandit et le nombre
 
 Trois choses comptent autant :
 
-- **La nourriture.** Note maximale quand la ville a au moins la réserve d'un tour : une nourriture pour cinq habitants. Un tour dure environ 28 secondes à vitesse normale.
+- **La nourriture.** Note maximale quand la ville a au moins la réserve d'un tour : une nourriture pour cinq habitants. Un tour dure environ 30 secondes à vitesse normale.
 - **Les besoins ouverts.** Aucun ouvert vaut 100, un ouvert 50, deux 33, trois 25.
 - **La criminalité.** Chaque criminel retire sa part de la population.
 
-L'argent de la motivation (à régler dans les finances) s'ajoute par-dessus, jusqu'à 100.
+L'argent de la motivation s'ajoute par-dessus, jusqu'à 100. Le fonctionnement est expliqué [plus bas](#le-curseur-de-motivation).
 
 | Situation, avec assez de nourriture et sans criminels | Satisfaction |
 |---|---|
@@ -38,14 +38,38 @@ Les produits de luxe comptent aussi comme besoins, mais c'est la réserve qui le
 
 ## Ce que fait la satisfaction
 
-- **À 80 ou plus**, chaque maison ayant une place libre a une naissance à chaque contrôle, environ une fois par minute. En dessous, ce n'est qu'une probabilité.
+- **À 80 ou plus**, chaque maison ayant une place libre a une naissance à chaque contrôle, environ une fois par minute. En dessous, cela n'arrive que parfois : une fois sur trois à partir de 70, une sur quatre à partir de 60, une sur cinq à partir de 50, et ainsi de suite.
 - **À 90 ou plus**, moins de nouveau-nés deviennent criminels. Sous 90, cela arrive quand la population avant la naissance est un multiple de 9, à partir de 90 seulement aux multiples de 18.
 - **Sous 50**, les bâtiments se dégradent lentement. Sous 30, deux fois plus vite.
 
-La satisfaction ne change pas la vitesse de travail, et personne ne quitte une ville insatisfaite.
+La satisfaction ne change ni la vitesse de travail ni les impôts, et personne ne quitte une ville insatisfaite.
+
+## Le curseur de motivation
+
+[[slider:20]]
+
+Le curseur se trouve dans les [finances](finances.html) et vaut pour une seule ville. Il ajoute environ **un point de satisfaction par pour cent**, jusqu'à 100. Il ne ferme aucun besoin et n'enlève aucun criminel : le peuple continue donc de demander.
+
+- **Ce qu'il coûte :** la même part des impôts de la ville, à chaque tour. Avec 200 pièces d'or de recettes, 10 % font 20 pièces d'or par tour.
+- **Quand il ne coûte rien :** tant que la ville est à 100 sans lui. La page des finances affiche alors le montant entre parenthèses, et tu peux laisser le curseur en place.
+- **Quand il agit :** un nouveau réglage compte à partir du tour suivant.
+- **L'arrondi :** le montant est arrondi à la pièce inférieure, les petites villes reçoivent donc moins. Avec 28 pièces d'or de recettes, 10 % font 2 pièces et n'ajoutent que 7 points.
+- **Quand l'or manque :** si la caisse ne peut pas payer le montant, rien n'est retiré et les points s'ajoutent quand même. L'original fait de même.
+
+Les seuils importants sont 80 et 90. Au-dessus de 90, plus rien ne s'améliore, sauf dans les missions qui demandent 100. Voici ce que le curseur doit ajouter avec assez de nourriture et sans criminels :
+
+| Besoins ouverts | Sans lui | Pour 80 | Pour 90 | Pour 100 |
+|---|---|---|---|---|
+| Un | 83 | – | 7 % | 17 % |
+| Deux | 77 | 3 % | 13 % | 23 % |
+| Trois | 75 | 5 % | 15 % | 25 % |
+| Quatre | 73 | 7 % | 17 % | 27 % |
+| Cinq | 72 | 8 % | 18 % | 28 % |
+
+À cause de l'arrondi, règle-le un ou deux pour cent plus haut.
 
 ## Les différences entre éditions
 
-Ces règles sont les mêmes en Classique et en Édition améliorée. Seule la nourriture est plus facile dans l'Édition améliorée : une récolte donne 4 nourritures au lieu de 2.
+Ces règles sont les mêmes en Classique et dans l'Enhanced Edition. Seule la nourriture est plus facile dans l'Enhanced Edition : une récolte donne 4 nourritures au lieu de 2.
 
 Les villes des joueurs ordinateurs comptent toujours comme entièrement satisfaites.

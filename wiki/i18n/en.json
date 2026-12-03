@@ -15,13 +15,15 @@
   "goods": "Goods",
   "research": "Research",
   "nations": "Nations",
+  "guides": "How it works",
+  "guidesLead": "Rules the game never explains, from the specs the remake is built on. This list keeps growing.",
   "github": "Project on GitHub",
   "footer": "Fan project. Alien Nations / Die Völker, its art and its trademarks belong to their owners; the pictures here are not under the GPL.",
   "choose": "Choose your nation",
   "intro": "The game never explained much beyond its tutorials. This wiki collects what every building and unit costs and does, taken from the game's own data files and the rules the remake follows. Choose a nation to see its names and pictures, or search in the panel.",
   "startHere": "Start here",
   "startNations": "which nation suits you",
-  "startHappiness": "why your town stops growing",
+  "startGuides": "happiness, taxes, research and experience, the things the game never explains",
   "startGoods": "what is made from what",
   "startResearch": "what unlocks what",
   "kBuilding": "Building",
@@ -79,7 +81,7 @@
   "crop0": "cocoa",
   "crop1": "mushrooms",
   "crop2": "maggots",
-  "researchLead": "Research needs a {lab} with a {scholar} inside and money set aside under finances. A staffed {library} makes it one and a half times as fast. The number is what the research costs.",
+  "researchLead": "Research needs a {lab} with a {scholar} inside and money set aside for it ({finances}). The number is the full price in gold, as the game lists it. What the price means and what happens when the gold runs short: {how}.",
   "openStart": "Open from the start",
   "afterOne": "After 1 step",
   "afterN": "After {0} steps",
@@ -101,7 +103,13 @@
   "cLuxury": "Own luxury",
   "only": "Only for: {0}",
   "cCross": "Extra fighter (barracks)",
-  "cBomb": "Living bomb"
+  "cBomb": "Living bomb",
+  "star1": "Bronze",
+  "star2": "Silver",
+  "star3": "Gold",
+  "noStar": "No star",
+  "experience": "Experience",
+  "earnsStars": "earns stars"
  },
  "groups": {
   "homes": "Homes and stores",
@@ -237,5 +245,11 @@
     "Their light warship fights only at close range, with as many hit points as their heavy one. Warships cost the most: 650 and 1000 gold."
    ]
   }
+ },
+ "guides": {
+  "happiness": "What people want, how happiness is worked out and what the motivation slider adds.",
+  "finances": "Who pays taxes, what is taken off each round and what happens at zero gold.",
+  "researching": "What the price means, how progress adds up and what happens when there is not enough gold.",
+  "experience": "How fighters earn their stars and what each star is worth."
  }
 }

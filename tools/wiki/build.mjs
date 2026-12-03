@@ -37,6 +37,7 @@ const GOOD_SPRITE = ['GRUND', 'HOLZ', 'STEIN', 'EISEN', 'NAHRUNG', 'WAFFEN', 'SC
 
 // ---- one page per role: units and buildings share a page only when they have the same number
 // AND the same place of training (the crossbow woman has no counterpart in other nations)
+const PRICE = 4; // gold per point of an invention's cost (docs/game/economy.md 4.4): the price the game shows
 const SLUG = {
   9: 'transporter', 10: 'founder', 11: 'builder', 12: 'criminal', 13: 'diplomat', 14: 'grower', 15: 'entertainer', 16: 'luxury-maker', 17: 'hunter', 18: 'keeper', 19: 'woodcutter',
   20: 'news-seller', 21: 'police-officer', 22: 'priest', 23: 'scholar', 24: 'scout', 25: 'armorer', 26: 'saboteur', 27: 'stonecutter', 28: 'merchant', 29: 'archer', 30: 'elite-fighter',
@@ -78,6 +79,11 @@ const unitsOf = rules.objects.filter(o => o.kind === 'unit'), buildingsOf = rule
 need(unitsOf.every(o => o.type === 24 || o.sight < of(0, 24).sight), 'scout sees further than anyone');
 need(RACES.every(r => of(r, 30).weapon.kind === 1 && of(r, 31).weapon.kind === 1 && of(r, 30).hp > of(r, 31).hp && of(r, 30).weapon.max > of(r, 31).weapon.max), 'stronger melee fighter of the barracks');
 need(RACES.every(r => buildingsOf.filter(o => o.race === r).every(o => o.money <= of(r, 57).money)), 'no building costs more to run');
+const same = (type, f, v) => RACES.every(r => of(r, type) && f(of(r, type)) === v);
+need(same(29, o => o.hp, 100) && same(31, o => o.hp, 150) && same(12, o => o.hp, 50), 'experience: archer, sword fighter, criminal');
+need(RACES.every(r => unitsOf.filter(o => o.race === r && [39, 43, 56].includes(o.madeAt)).every(o => o.type === 26 || (o.type >= 29 && o.type <= 36))), 'experience: the soldiers are the units of the barracks, the magic and the heavy-unit building, but for the saboteur');
+need(same(37, o => `${o.money}/${o.residents}`, '5/3') && same(38, o => `${o.money}/${o.residents}`, '7/9') && same(49, o => o.money, 50) && same(40, o => o.money, 7), 'finances: houses, bank, town hall');
+need(RACES.every(r => rules.inventions[r][0].cost === 15 && rules.inventions[r][3].cost === 20 && rules.inventions[r].reduce((a, i) => a + PRICE * i.cost, 0) === 10428), 'research: look-out tower, farming, everything');
 need(rules.inventions[1][13].needs.includes(10) === false && rules.inventions[0][13].needs.includes(10), 'law for the temple');
 
 // ---- pictures: copied from hd/ when first used --------------------------------------------------
@@ -101,8 +107,15 @@ const objPic = o => o.kind === 'building' ? pic(`b-${o.race}-${o.type}.webp`, un
 const artPic = n => pic(n, undefined, 'wiki/art');
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const slug = s => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const STAR = ['', 'ERFAHRUNG3', 'ERFAHRUNG2', 'ERFAHRUNG1']; // bronze, silver, gold
+const starPic = n => pic(find('pimons', STAR[n]), `star-${n}.webp`);
+// docs/game/combat.md 5.2, 5.3: who earns experience, thresholds in own hit points, damage per star
+const EARNS = ['17', '21', '29', '31', '30', '36@39', '33', '32', '34', '35'];
+const XP = [0, 2, 6, 18], starred = (d, n) => Math.trunc(d * [100, 125, 150, 200][n] / 100);
+// the guides, in this order, with their picture
+const GUIDES = [['happiness', 'MOTIVATION'], ['finances', 'KOSTEN'], ['researching', 'FORSCHUNG'], ['experience', 'ERFAHRUNG1']];
 const KIND_W = { 1: 'melee', 2: 'ranged', 3: 'healing', 4: 'bomb' };
-const secs = t => (t * 0.095).toFixed(1);
+const secs = t => (t * 0.1).toFixed(1); // 100 ms per tick at normal speed (docs/game/economy.md 1.2)
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'art'), { recursive: true });
@@ -132,10 +145,28 @@ for (const lang of LANGS) {
   const invName = (race, i) => esc(rules.inventions[race][i].names[lang]);
 
   // [[building:58]] (chosen nation) and [[unit:34:0]] (that nation)
-  const refs = (s, up) => s.replace(/\[\[(?:building|unit):(\d+)(?::(\d))?\]\]/g, (_, t, r) => r === undefined ? linkAll(up, +t) : link(up, +t, +r));
+  const refs = (s, up) => s.replace(/\[\[star:(\d)\]\]/g, (_, n) => star(up, +n)).replace(/\[\[slider:(\d+)\]\]/g, (_, v) => slider(up, +v)).replace(/\[\[(?:building|unit):(\d+)(?::(\d))?\]\]/g, (_, t, r) => r === undefined ? linkAll(up, +t) : link(up, +t, +r));
+  // [[star:1]] bronze .. [[star:3]] gold, [[slider:20]] the finance page's slider at 20 %
+  const star = (up, n, text = true) => `<span class="star">${img(up, starPic(n), text ? '' : U['star' + n])}${text ? ` ${esc(U['star' + n])}` : ''}</span>`;
+  const slider = (up, v) => `<span class="slider" role="img" aria-label="${v} %"><span class="rail">${perNation(r => img(up, pic(find(NATIONS[r].hd, 'SLIDERHANDEL'), `slider-${NATIONS[r].key}.webp`)))}<span class="ring" style="left:${(8.85 + 62 * v / 100).toFixed(1)}%">${perNation(r => img(up, pic(find(NATIONS[r].hd, 'RING'), `ring-${NATIONS[r].key}.webp`)))}</span></span><b>${v} %</b></span>`;
   const inline = (s, up) => refs(esc(s), up).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  // {{name}} alone in a paragraph: a table made from the data
+  const TABLES = {
+    ranks: up => RACES.map(r => `<div class="n n-${NATIONS[r].key}"><div class="scroll"><table class="ranks"><thead><tr><th>${esc(U.kUnit)}</th><th>${esc(U.noStar)}</th>${[1, 2, 3].map(n => `<th>${star(up, n)}</th>`).join('')}</tr></thead><tbody>${EARNS.map(id => pages0.get(id)).filter(p => p.races.includes(r)).map(p => {
+      const o = of(r, p.type), w = o.weapon;
+      return `<tr><td>${img(up, objPic(o), '', 'g')} ${link(up, p.type, r)}</td>${[0, 1, 2, 3].map(n => `<td>${starred(w.min, n)}–${starred(w.max, n)}${n ? `<small>&gt; ${XP[n] * o.hp}</small>` : ''}</td>`).join('')}</tr>`;
+    }).join('')}</tbody></table></div></div>`).join(''),
+    upkeep: up => {
+      const all = [...pages0.values()].filter(p => p.kind === 'building');
+      for (const p of all) if (new Set(p.races.map(r => of(r, p.type).money)).size > 1) throw new Error('upkeep differs between nations: ' + p.id);
+      const cost = p => of(p.races[0], p.type).money;
+      return `<div class="scroll"><table><thead><tr><th>${esc(U.upkeep)}</th><th>${esc(U.buildings)}</th></tr></thead><tbody>${[...new Set(all.map(cost))].sort((a, b) => a - b).map(v =>
+        `<tr><td>${gold(up, v)}</td><td>${all.filter(p => cost(p) === v).map(p => linkAll(up, p.type)).join(', ')}</td></tr>`).join('')}</tbody></table></div>`;
+    },
+  };
   const markdown = (src, up) => src.trim().split(/\n{2,}/).map(b => {
     const h = /^(#{1,3}) (.*)$/.exec(b);
+    if (/^\{\{\w+\}\}$/.test(b)) { const f = TABLES[b.slice(2, -2)]; if (!f) throw new Error('no table ' + b); return f(up); }
     if (h) return `<h${h[1].length} id="${slug(h[2])}">${inline(h[2], up)}</h${h[1].length}>`;
     if (b.startsWith('- ')) return `<ul>${b.split(/\n- /).map(l => `<li>${inline(l.replace(/^- /, ''), up)}</li>`).join('')}</ul>`;
     if (b.startsWith('|')) {
@@ -148,13 +179,13 @@ for (const lang of LANGS) {
   // ---- page frame
   const mdTitle = f => /^# (.*)$/m.exec(read(`wiki/pages/${lang}/${f}`))[1];
   const NAV = [['nations/index.html', U.nations, 'PORTRAIT'], ['buildings/index.html', U.buildings, 'GEBAEUDEINFO'], ['units/index.html', U.units, 'BEWOHNER'],
-    ['goods.html', U.goods, 'ROHSTOFFE'], ['research.html', U.research, 'FORSCHUNGEIN'], ['happiness.html', mdTitle('happiness.md'), 'FESTABHALTEN']];
+    ['goods.html', U.goods, 'ROHSTOFFE'], ['research.html', U.research, 'FORSCHUNGEIN'], ['guides.html', U.guides, '']];
   function frame(path, title, body, { home = false, guide = false } = {}) {
     const up = '../'.repeat(path.split('/').length - 1);
     const site = up + '../';
     const icons = NAV.slice(1, 5).map(([href, label, sprite]) =>
       `<a href="${up}${href}" title="${esc(label)}">${perNation(r => img(up, pic(find(NATIONS[r].hd, sprite), `nav-${sprite}-${NATIONS[r].key}.webp`), label))}</a>`).join('');
-    const section = path.split('/')[0];
+    const section = guide ? 'guides.html' : path.split('/')[0];
     const langs = LANGS.map(l => `<a href="${site}${l}/${path}" hreflang="${l}" lang="${l}" data-lang="${l}" title="${TEXT[l].ui.name}"${l === lang ? ' aria-current="true"' : ''}><img src="${site}flag-${l}.svg" alt="${TEXT[l].ui.name}" width="42" height="28"></a>`).join('');
     pages.push([path, `<!doctype html>
 <html lang="${lang}" data-nation="pimmons">
@@ -230,6 +261,7 @@ ${home ? body : `<article class="parchment">${body}</article>`}
       row(U.hit, r => `${w(r).hit} %`, r => w(r) && w(r).kind < 3),
       row(U.range, r => w(r).range ? fmt(U.straight, w(r).range) : U.adjacent, r => w(r)),
       row(U.pace, r => num(fmt(U.seconds, secs(w(r).cooldown + 1), secs(w(r).cooldown + 1 + Math.floor(w(r).cooldown / 2)))), r => w(r) && w(r).kind < 4),
+      row(U.experience, () => `<a href="${up}experience.html">${esc(U.earnsStars)}</a>`, () => EARNS.includes(p.id)),
     ];
     const trains = kind === 'building' ? roles('unit').map(u => [u, u.races.filter(r => of(r, u.type).madeAt === type)]).filter(x => x[1].length) : [];
     const here = trains.map(([u, rs]) => tile(up, u, r => rs.includes(r))).join('');
@@ -308,7 +340,7 @@ ${[0, 1, 2, 3, 4, 5, ...RACES.map(r => of(r, 44).product)].map(t => rules.goods[
   addSearch('p', U.goods, 'goods.html', U.kPage, [], null);
 
   const depth = (race, i, seen = {}) => seen[i] ??= rules.inventions[race][i].needs.length ? 1 + Math.max(...rules.inventions[race][i].needs.map(n => depth(race, n, seen))) : 0;
-  const tokens = { lab: linkAll('', 46), scholar: linkAll('', 23), library: linkAll('', 47) };
+  const tokens = { lab: linkAll('', 46), scholar: linkAll('', 23), library: linkAll('', 47), finances: `<a href="finances.html">${esc(mdTitle('finances.md'))}</a>`, how: `<a href="researching.html">${esc(mdTitle('researching.md'))}</a>` };
   frame('research.html', U.research, `<h1>${esc(U.research)}</h1>
 <p class="lead">${esc(U.researchLead).replace(/\{(\w+)\}/g, (_, k) => tokens[k])}</p>
 ${SIDE_BY_SIDE.map(([n, r]) => {
@@ -316,24 +348,30 @@ ${SIDE_BY_SIDE.map(([n, r]) => {
     return `<div class="n-block n n-${n.key}">${Array.from({ length: max + 1 }, (_, d) => `<h2>${esc(d === 0 ? U.openStart : d === 1 ? U.afterOne : fmt(U.afterN, d))}</h2><div class="inv">${list.filter(i => depth(r, i.index) === d).map(i => {
       const gives = rules.objects.filter(o => o.race === r && o.invention === i.index && o.madeAt >= 37);
       addSearch('r', i.names[lang], `research.html#${n.key}-${i.index}`, `${U.kResearch}, ${N(r)}`, Object.values(i.names), gives[0] ? objPic(gives[0]) : null);
-      return `<section id="${n.key}-${i.index}"><h3>${esc(i.names[lang])} <small>${i.cost}</small></h3>
+      return `<section id="${n.key}-${i.index}"><h3>${esc(i.names[lang])}</h3>
+<p>${gold('', PRICE * i.cost)}</p>
 <p class="gives">${gives.map(o => `<a href="${pageOf(roleOf(r, o.type))}" title="${esc(name(o))}">${img('', objPic(o), name(o))}</a>`).join('') || esc(U.opensOnly)}</p>
 ${i.needs.length ? `<p>${esc(U.needs)}${lang === 'fr' ? ' ' : ''}: ${i.needs.map(x => `<a href="#${n.key}-${x}">${esc(list[x].names[lang])}</a>`).join(', ')}</p>` : ''}</section>`;
     }).join('')}</div>`).join('')}</div>`;
   }).join('')}`);
   addSearch('p', U.research, 'research.html', U.kPage, [], null);
 
-  for (const f of readdirSync(join(root, 'wiki/pages', lang)).filter(n => n.endsWith('.md'))) {
-    const src = read(`wiki/pages/${lang}/${f}`), title = mdTitle(f), path = f.replace(/\.md$/, '.html');
-    frame(path, title, markdown(src, ''), { guide: true });
-    addSearch('h', title, path, U.kGuide, [src.replace(/\[\[.*?\]\]|[#|*\-]/g, ' ').replace(/\s+/g, ' ')], null);
+  const guidePic = sprite => pic(find('pimons', sprite), `guide-${sprite}.webp`);
+  const guideList = list => `<ul class="guides">${list.map(([g, sprite]) => `<li>${img('', guidePic(sprite))}<div><a href="${g}.html">${esc(mdTitle(`${g}.md`))}</a><span>${esc(T.guides[g])}</span></div></li>`).join('')}</ul>`;
+  if (GUIDES.map(([g]) => `${g}.md`).sort().join() !== mdFiles(lang)) throw new Error(`guides: ${mdFiles(lang)}`);
+  for (const [g, sprite] of GUIDES) {
+    const src = read(`wiki/pages/${lang}/${g}.md`), title = mdTitle(`${g}.md`);
+    frame(`${g}.html`, title, `${markdown(src, '')}<h2>${esc(U.guides)}</h2>${guideList(GUIDES.filter(x => x[0] !== g))}`, { guide: true });
+    addSearch('h', title, `${g}.html`, U.kGuide, [src.replace(/\[\[.*?\]\]|\{\{.*?\}\}|[#|*\-]/g, ' ').replace(/\s+/g, ' ')], guidePic(sprite));
   }
+  frame('guides.html', U.guides, `<h1>${esc(U.guides)}</h1><p class="lead">${esc(U.guidesLead)}</p>${guideList(GUIDES)}`, { guide: true });
+  addSearch('p', U.guides, 'guides.html', U.kPage, [], null);
 
   // ---- start page
   frame('index.html', U.site, `<header class="gate"><h1 class="vh">${esc(U.site)}</h1></header>
 <div class="choose parchment"><h2>${esc(U.choose)}</h2><div class="three">${SIDE_BY_SIDE.map(([n, r]) => `<button type="button" data-set="${n.key}" data-go="nations/${n.key}.html">${img('', pic(find('mainmenu.gd', ['AZ', 'PI', 'SA_B'][r]), `stand-${n.key}.webp`), '', 'stand')}<b>${esc(N(r))}</b></button>`).join('')}</div>
 <p>${esc(U.intro)}</p>
-<h2>${esc(U.startHere)}</h2><ul class="start"><li><a href="nations/index.html">${esc(U.nations)}</a>: ${esc(U.startNations)}</li><li><a href="happiness.html">${esc(mdTitle('happiness.md'))}</a>: ${esc(U.startHappiness)}</li><li><a href="goods.html">${esc(U.goods)}</a>: ${esc(U.startGoods)}</li><li><a href="research.html">${esc(U.research)}</a>: ${esc(U.startResearch)}</li></ul></div>`.replace(/<\/a>: /g, lang === 'fr' ? '</a> : ' : '</a>: '), { home: true });
+<h2>${esc(U.startHere)}</h2><ul class="start"><li><a href="nations/index.html">${esc(U.nations)}</a>: ${esc(U.startNations)}</li><li><a href="guides.html">${esc(U.guides)}</a>: ${esc(U.startGuides)}</li><li><a href="goods.html">${esc(U.goods)}</a>: ${esc(U.startGoods)}</li><li><a href="research.html">${esc(U.research)}</a>: ${esc(U.startResearch)}</li></ul></div>`.replace(/<\/a>: /g, lang === 'fr' ? '</a> : ' : '</a>: '), { home: true });
   addSearch('p', U.start, 'index.html', U.kPage, RACES.map(r => N(r)), null);
 
   for (const [p, html] of pages) { const f = join(out, lang, p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, html); }

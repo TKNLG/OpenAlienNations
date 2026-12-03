@@ -15,13 +15,15 @@
   "goods": "Marchandises",
   "research": "Recherche",
   "nations": "Peuples",
+  "guides": "Comment ça marche",
+  "guidesLead": "Les règles que le jeu n'explique jamais, d'après les documents sur lesquels le remake est construit. Cette liste continue de grandir.",
   "github": "Projet sur GitHub",
   "footer": "Projet de fans. Alien Nations / Die Völker, ses images et ses marques appartiennent à leurs propriétaires ; les images de ce site ne sont pas sous licence GPL.",
   "choose": "Choisis ton peuple",
   "intro": "En dehors des didacticiels, le jeu n'a jamais expliqué grand-chose. Ce wiki rassemble ce que chaque bâtiment et chaque unité coûte et fait, d'après les fichiers du jeu et les règles que suit le remake. Choisis un peuple pour voir ses noms et ses images, ou cherche dans le panneau.",
   "startHere": "Pour commencer",
   "startNations": "quel peuple te convient",
-  "startHappiness": "pourquoi ta ville ne grandit plus",
+  "startGuides": "satisfaction, impôts, recherche et expérience, tout ce que le jeu n'explique jamais",
   "startGoods": "ce qui se fabrique avec quoi",
   "startResearch": "ce qui débloque quoi",
   "kBuilding": "Bâtiment",
@@ -79,7 +81,7 @@
   "crop0": "cacao",
   "crop1": "champignons",
   "crop2": "asticots",
-  "researchLead": "La recherche demande un bâtiment ({lab}) occupé ({scholar}) et de l'argent réservé dans les finances. Avec un autre bâtiment occupé ({library}), elle va une fois et demie plus vite. Le nombre indique le coût de la recherche.",
+  "researchLead": "La recherche demande un bâtiment ({lab}) occupé ({scholar}) et de l'argent réservé pour elle ({finances}). Le nombre est le prix total en or, tel que le jeu l'affiche. Ce que signifie ce prix et ce qui se passe quand l'or manque : {how}.",
   "openStart": "Possible dès le début",
   "afterOne": "Après 1 étape",
   "afterN": "Après {0} étapes",
@@ -101,7 +103,13 @@
   "cLuxury": "Produit de luxe",
   "only": "Propre à : {0}",
   "cCross": "Combattante en plus (caserne)",
-  "cBomb": "Bombe vivante"
+  "cBomb": "Bombe vivante",
+  "star1": "Bronze",
+  "star2": "Argent",
+  "star3": "Or",
+  "noStar": "Sans étoile",
+  "experience": "Expérience",
+  "earnsStars": "gagne des étoiles"
  },
  "groups": {
   "homes": "Logements et réserves",
@@ -237,5 +245,11 @@
     "Leur navire léger ne se bat qu'au contact, avec autant de points de vie que leur navire lourd. Leurs navires de guerre sont les plus chers : 650 et 1000 or."
    ]
   }
+ },
+ "guides": {
+  "happiness": "Ce que le peuple demande, comment la satisfaction se calcule et ce qu'apporte la motivation.",
+  "finances": "Qui paie des impôts, ce qui est retiré à chaque tour et ce qui se passe à zéro or.",
+  "researching": "Ce que signifie le prix, comment la recherche avance et ce qui se passe quand l'or manque.",
+  "experience": "Comment les combattants gagnent leurs étoiles et ce que vaut chacune."
  }
 }

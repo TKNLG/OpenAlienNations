@@ -15,13 +15,15 @@
   "goods": "Waren",
   "research": "Forschung",
   "nations": "Völker",
+  "guides": "So funktioniert's",
+  "guidesLead": "Regeln, die das Spiel nie erklärt, aus den Unterlagen, nach denen das Remake gebaut ist. Die Liste wächst weiter.",
   "github": "Projekt auf GitHub",
   "footer": "Fanprojekt. Alien Nations / Die Völker, die Grafiken und die Marken gehören ihren Inhabern; die Bilder hier stehen nicht unter der GPL.",
   "choose": "Wähle dein Volk",
   "intro": "Das Spiel hat außerhalb der Tutorials nie viel erklärt. Dieses Wiki sammelt, was jedes Gebäude und jede Einheit kostet und kann, aus den Daten des Spiels und den Regeln, nach denen das Remake arbeitet. Wähle ein Volk, um seine Namen und Bilder zu sehen, oder suche in der Leiste.",
   "startHere": "Hier anfangen",
   "startNations": "welches Volk zu dir passt",
-  "startHappiness": "warum deine Stadt nicht mehr wächst",
+  "startGuides": "Zufriedenheit, Steuern, Forschung und Erfahrung, also alles, was das Spiel nie erklärt",
   "startGoods": "was woraus entsteht",
   "startResearch": "was wodurch frei wird",
   "kBuilding": "Gebäude",
@@ -79,7 +81,7 @@
   "crop0": "Kakao",
   "crop1": "Pilze",
   "crop2": "Maden",
-  "researchLead": "Forschung braucht ein {lab} mit {scholar} und Geld, das unter Finanzen dafür eingestellt ist. Mit besetzter {library} geht sie anderthalbmal so schnell. Die Zahl sagt, was die Forschung kostet.",
+  "researchLead": "Forschung braucht ein {lab} mit {scholar} und Geld, das dafür eingestellt ist ({finances}). Die Zahl ist der volle Preis in Gold, so wie ihn das Spiel anzeigt. Was der Preis bedeutet und was bei zu wenig Gold passiert: {how}.",
   "openStart": "Von Anfang an möglich",
   "afterOne": "Nach 1 Schritt",
   "afterN": "Nach {0} Schritten",
@@ -101,7 +103,13 @@
   "cLuxury": "Eigene Luxusware",
   "only": "Nur bei: {0}",
   "cCross": "Zusätzliche Kämpferin (Kaserne)",
-  "cBomb": "Lebende Bombe"
+  "cBomb": "Lebende Bombe",
+  "star1": "Bronze",
+  "star2": "Silber",
+  "star3": "Gold",
+  "noStar": "Ohne Stern",
+  "experience": "Erfahrung",
+  "earnsStars": "bekommt Sterne"
  },
  "groups": {
   "homes": "Wohnen und Lagern",
@@ -237,5 +245,11 @@
     "Ihr leichtes Kriegsschiff kämpft nur im Nahkampf, hat aber so viele Trefferpunkte wie ihr schweres. Ihre Kriegsschiffe sind die teuersten: 650 und 1000 Gold."
    ]
   }
+ },
+ "guides": {
+  "happiness": "Was dein Volk sich wünscht, wie die Zufriedenheit berechnet wird und was der Motivationsregler bringt.",
+  "finances": "Wer Steuern zahlt, was jede Runde abgezogen wird und was bei null Gold passiert.",
+  "researching": "Was der Preis bedeutet, wie der Fortschritt entsteht und was bei zu wenig Gold passiert.",
+  "experience": "Wie Kämpfer ihre Sterne bekommen und was jeder Stern wert ist."
  }
 }
