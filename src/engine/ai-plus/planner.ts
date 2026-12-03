@@ -18,7 +18,7 @@ import {
   BUILD_PRIO, unitPrio, ESSENTIAL,
 } from '../ai-town.ts';
 import { Grp, U, B, KIND_UNIT, KIND_BUILDING } from '../ai-defs.ts';
-import { ecoOf, FAR } from './economy.ts';
+import { ecoOf, FAR, IRON } from './economy.ts';
 import { outpostWanted } from './expansion.ts';
 import { findSite, ruleOf, houseRoom, siteWithout, territoryCells } from './sites.ts';
 import { HARBOUR, SHIPYARD } from '../naval.ts';
@@ -52,6 +52,8 @@ const RAZE_NEVER: readonly number[] = [B.TownHall, B.School, B.Lab, B.Barracks, 
  *  the room is counted up to this many, every ROOM_EVERY ticks */
 export const ROOM_WANT = 8;
 const ROOM_EVERY = 500, ROOM_TOP_PRIO = 3;
+/** iron (2.5 "Iron"): a town of this many people without a mine and with less iron than IRON_LOW makes its first mine its key building */
+const MINE_POP = 26, IRON_LOW = 10;
 /** shares of the population the free porters must reach before A and B (gatherers, defence), then C, are trained */
 const TIER1_PORTERS = 0.2, TIER2_PORTERS = 0.3;
 
@@ -145,12 +147,20 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   if (c.done[B.School] === 0) tg[B.School] = Math.max(tg[B.School], 1);
   const e = ecoOf(plus, t.id);
   if (e.wantWh) tg[B.Warehouse] = Math.max(tg[B.Warehouse], c.all[B.Warehouse] + 1);
+  // iron comes only from mines and merchants (2.5 "Iron"): a town of MINE_POP people without a mine
+  // (the original's target wants one from 26 people) whose iron is short makes it its key building
+  const mineSt = lg.menuState(t, B.Mine);
+  const ironMine = c.all[B.Mine] === 0 && t.population >= MINE_POP && t.stock[IRON] < IRON_LOW && (mineSt === 1 || mineSt === 3);
+  if (ironMine) tg[B.Mine] = Math.max(tg[B.Mine], 1);
   // the outpost expansion wants, else the warehouse storage wants: the key building
   let expand = -1;
   if (outpostWanted(plus, t, p, c)) {
-    // the large outpost once researched; one whose last search found no site gives way to the
-    // small one meanwhile (2.6: a full territory may still hold the smaller footprint)
-    const large = lg.menuState(t, B.LargeOutpost) !== 2 && lg.menuState(t, B.LargeOutpost) !== -1 && !resting(p, B.LargeOutpost, w.tick);
+    // the large outpost once researched and its iron is in stock or the town has a completed mine
+    // (iron cannot be gathered: a site placed without it could wait for good, 2.5 "Iron"); one whose
+    // last search found no site gives way to the small one meanwhile (2.6: a full territory may
+    // still hold the smaller footprint)
+    const st = lg.menuState(t, B.LargeOutpost);
+    const large = st !== 2 && st !== -1 && !resting(p, B.LargeOutpost, w.tick) && (t.stock[IRON] >= (ruleOf(ai, t, B.LargeOutpost)?.cost[IRON] ?? 0) || c.done[B.Mine] > 0);
     const ty = large ? B.LargeOutpost : B.SmallOutpost;
     tg[ty] = Math.max(tg[ty], c.all[ty] + 1);
     expand = ty;
@@ -170,9 +180,10 @@ function targets(plus: AiPlus, t: Town, s: AiTown, p: PlanTown, c: Census): void
   const prioOf = (ty: number) => (ty === B.SmallOutpost || ty === B.LargeOutpost ? prio : BUILD_PRIO[ty] ?? 16);
   const byPrio = [...wanted].sort((a, b) => prioOf(a) - prioOf(b));
   // the building that expansion or storage waits for (an outpost for want of sites, of room or of a
-  // short good, else a wanted warehouse) is reserved like the first wanted building and may be
-  // placed before its goods are in stock
-  const key = room >= 0 && wanted.includes(room) && (room === B.Warehouse || p.goal[2] !== 3) ? room : -1;
+  // short good, else a wanted warehouse; else the first mine of a town short of iron) is reserved
+  // like the first wanted building and may be placed before its goods are in stock
+  const key = room >= 0 && wanted.includes(room) && (room === B.Warehouse || p.goal[2] !== 3) ? room
+    : ironMine && wanted.includes(B.Mine) && !resting(p, B.Mine, w.tick) ? B.Mine : -1;
   demand(ai, t, p, c, byPrio, key);
   if (expand >= 0 && wanted.includes(expand)) makeRoom(plus, t, p, c, expand);
   // while the ground of a torn-down building waits for the outpost it was cleared for, only that
@@ -513,7 +524,9 @@ function firstSite(ai: Ai, t: Town): Entity | undefined {
  * Stuck sites (phase 0): a site whose hit points, goods still needed and goods delivered have not
  * changed for 6,000 ticks while the town has a builder and every good it still needs in stock
  * (so neither builders nor goods are what it waits for: it cannot be reached) is demolished (the
- * player's command); the targets queue it again and the site finder puts it elsewhere.
+ * player's command); the targets queue it again and the site finder puts it elsewhere. So is one
+ * that still needs iron while the town has none and no completed mine (2.5 "Iron"): the targets
+ * then take the small outpost, a house, or wait until the iron is in stock.
  */
 function stuckSites(ai: Ai, t: Town, p: PlanTown, c: Census): void {
   const w = ai.w, tick = w.tick;
@@ -526,7 +539,10 @@ function stuckSites(ai: Ai, t: Town, p: PlanTown, c: Census): void {
     const o = old.get(b.id);
     if (!o || o[0] !== b.hp || o[1] !== b.needed.length || o[2] !== local) { next.push(b.id, b.hp, b.needed.length, local, tick); continue; }
     const goodsThere = b.needed.every(g => t.stock[g] > 0);
-    if (tick - o[3] >= STUCK && goodsThere && c.units[U.Builder] > 0 && (b.oid & 0xffff) !== B.TownHall) {
+    // a site that waits for iron in a town with no iron and no mine waits for good (iron cannot be
+    // gathered, 2.5 "Iron"; e.g. a large outpost of an older save, placed while the conversion ran)
+    const noIron = b.needed.includes(IRON) && t.stock[IRON] === 0 && c.done[B.Mine] === 0;
+    if (tick - o[3] >= STUCK && ((goodsThere && c.units[U.Builder] > 0) || noIron) && (b.oid & 0xffff) !== B.TownHall) {
       w.logistics.buildingAction(b, 'demolish');
       p.miss++;
       continue;

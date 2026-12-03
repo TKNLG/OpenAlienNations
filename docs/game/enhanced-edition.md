@@ -25,8 +25,12 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
    has (2.3): building, training, orders, moves, deactivating, repairing, demolishing,
    patrols, founding, research, market settings, diplomats. It is smarter in deciding, not
    richer. The computer-player rules of Classic (ADT 1.14: happiness fixed at 100, criminal
-   divisor 36, the free goods, free imports, only gang porters haul) stay at first; changing
-   them is a balance decision taken from measurements (section 4).
+   divisor 36, the wood, stone and food gifts, free imports, only gang porters haul) stay at
+   first; changing them is a balance decision taken from measurements (section 4). One is gone:
+   the original's **wood-to-iron conversion** (ADT 1.8: 2 wood into 1 iron every 150 ticks in
+   every town, no mine needed) is not made in the Enhanced Edition (maintainer decision
+   2026-12-03); its computer player gets iron from mines and merchants like a player (2.5
+   "Iron").
 4. **Keep the game simple.** No new units, buildings or screens beyond the options listed
    here. A player who knows the original should recognise everything.
 5. **Measured.** Every change to the computer player is checked with the benchmark (section 4):
@@ -479,8 +483,8 @@ lives in the AI snapshot under its own key. Layers:
 buildings (in queue order), of queued training and of running producers.
 
 **Reserve.** Wood and stone for the next wanted building (at least the school's cost while the
-town has no completed school, else at least 6 wood and 6 stone) are reserved: producers and the
-iron conversion only use goods above the reserve.
+town has no completed school, else at least 6 wood and 6 stone) are reserved: producers only use
+goods above the reserve.
 
 **Producers (fixes S1).** Every 150 ticks per producing building:
 
@@ -491,8 +495,7 @@ iron conversion only use goods above the reserve.
 | luxury works | luxury below 20 and wood above the reserve (luxury is only for the market) | deactivated |
 
 Deactivating is the player's command (the operator walks out); reactivating sends a free unit
-of the operator type in (a worker request). The AI's wood-to-iron conversion (ADT 1.8) only
-fires when wood is above the reserve.
+of the operator type in (a worker request).
 
 **Gatherers (fixes S2).**
 
@@ -540,16 +543,57 @@ garrisons; 1 ledger and gang sizes; 2 the Classic market routine), each every 15
   requests, `units-and-jobs.md` 8.2, and they are served first once it is active): a free unit
   of the operator type, else a gang member of that type, gets the player's right-click order into
   the building; with none, a worker request is filed (the building counts in the unit demand, so
-  the planner trains one). The wood-to-iron conversion also needs iron below the iron wanted
-  (our addition: it converted wood into iron that only went to the market).
+  the planner trains one).
 - **Gatherers, as built.** Sizes as written (base + 1 per 10 of unmet demand = need - stock, at
   most population / 5); "near capacity" = 4 checks (600 ticks) in a row, then half the base, at
   least 1. Woodcutters and stonemasons search the whole map (stonemasons rubble too), hunters and
   bush porters up to 40 cells from a store (they defend the town too); objects nearest to a store
   first, a tree takes one harvester, a stone two, an animal or bush one; objects with nothing left
   unreserved are skipped. A hand-out after which the member stood idle with the object unchanged
-  150 ticks later marks the object unreachable (the last 32, `EcoTown.bad`). The free goods of ADT
-  1.8 stay; with the whole-map search they rarely fire.
+  150 ticks later marks the object unreachable (the last 32, `EcoTown.bad`). The gifts of ADT 1.8
+  stay: the wood and stone gifts by maintainer decision (2026-12-03, "barely noticeable"), the food
+  gift for now, **open for a maintainer decision**. With the whole-map search the wood gift rarely
+  fires and the stone gift mostly once the map's stone is used up, but the food gift is large:
+  hunters and bush porters look only 40 cells far, so once the animals near a town are hunted out
+  it gives 2 food every 150 ticks (measured in section 4: about a third to a half of the computer
+  towns' food). The wood-to-iron conversion is not made (below, "Iron").
+- **Iron, as built (maintainer decision 2026-12-03).** The original's conversion (ADT 1.8) made
+  82..87 % of the computer player's iron (section 4) and fed every town, new ones
+  included, without a mine. The Enhanced computer player gets iron only the ways a player has:
+  - **Mines.** The original's target (ADT 1.4: one mine from 26 people, two above 60) stays.
+    A town without a mine (sites included) whose iron is below 10 and that has at least 26
+    people makes its first mine its **key building** (2.6) when no outpost or warehouse is the key
+    building: the mine's goods are reserved and its site may be placed before they are in stock
+    while no other site is open (the original queues a mine only with its goods in stock, and the
+    Amazon mine's 25 wood or the Pimmon mine's 25 stone are a whole store without a warehouse).
+    In the add-on the mine's site must be on the town's island (2.6; the search reaches across
+    water, and a mine there could never be reached). Producer control as above: a mine runs while
+    iron is below the iron wanted.
+  - **Merchants.** The original's market routine (ADT 4.6) stays: a town buys iron while it has
+    less than 20 and sells above 20; between the nation's own towns this costs nobody money (ADT
+    4.4, as for a player), and the free imports from other races (ADT 1.14) stay too. In practice
+    they move little iron: a new town got 2..6 iron by merchants over its whole life (section 4),
+    since towns with a mine rarely hold more than 20; so a young town in practice waits for its own
+    mine.
+  - **The large outpost** (3 iron) is wanted only while its iron is in stock or the town has a
+    completed mine, else the small one (2.6, 2.7): placed as the key building before its goods,
+    it could otherwise wait for iron that never comes (`stuckSites` only clears a site whose
+    goods are all in stock). The large house (3 iron) needs its iron in stock anyway (the house
+    substitution of ADT 1.5 asks for menu state 1), and so do the bank, creature yard, mage
+    tower and temple (queued only with menu state 1).
+
+  Tried and not kept (benchmark, seeds 473942186 and 1..9; within the noise or worse): the first
+  mine from 16 people (new towns of 16 people spent their goods on a mine: 30..65 people fewer per
+  nation); shipping iron between the own towns through the market settings (a town with a mine
+  selling only the iron above its own want and producing up to 20 more for the nation's towns
+  without a mine; at the mine towns 99 % of the merchant visits found no iron for sale, and the
+  iron moved between the towns did not change); an armoury that leaves 3 iron for buildings, and a
+  higher mine target (both only moved iron from weapons into the stores); the mine search up to 64
+  rings instead of 40 (no town of 26 people or more lacked a mountain site any more, before in
+  about a third of the checks; 10..24 % more mines and 3..10 % more iron, but people 482 / 529 /
+  392 / 461 against 491 / 520 / 416 / 455 with 40 rings, the four rows of section 4 on ten seeds:
+  no gain; and in the add-on 5 of 21 mines of six island worlds stood on another island, which led
+  to the island test above).
 - **Storage, as built.** A warehouse is wanted (`EcoTown.wantWh`) when wood, stone or iron stays
   within 3 of capacity for 20 checks while the wanted buildings ask for more than the capacity,
   or when the nearest wood or stone is more than 25 cells from every store and lies inside the
@@ -586,13 +630,15 @@ builders).
 - **Targets, as built.** `classicTargets` (the original's table, unchanged and shared with
   Classic, with its urgent-need draw), then: a school whenever none is complete (also in the
   porter-shortage branch); one more warehouse when the economy wants one; one more outpost when
-  expansion wants one (the large one once its invention is complete, 2.7). The wanted types are
+  expansion wants one (the large one once its invention is complete and its iron is in stock or
+  the town has a completed mine, 2.5 "Iron", 2.7). The wanted types are
   those below target, without a site, that the build menu offers (menu state 1 or 3); they give
   the demand and the reserve (2.5). A request is queued with the goods in stock (menu state 1,
   as the original), with the original's priorities and house substitution; two exceptions place
   a site before its goods are in stock, as a player does: the school while none is complete, and
   the **key building** (the outpost wanted for want of sites, of room (2.6 "Room for
-  outposts") or of a short good, when the build menu offers it; else a wanted warehouse) while the
+  outposts") or of a short good, when the build menu offers it; else a wanted warehouse; else the
+  first mine of a town short of iron, 2.5 "Iron") while the
   town has no open site.
 - **Site finder, as built.** Candidates are the cells of every block the town owns; the test is
   the player's placement test (`Logistics.canPlace`; the mine, harbour and shipyard, which have no
@@ -609,8 +655,9 @@ builders).
   cell index; a candidate above the mountain height counts only after every level one (not for
   outposts). A territory without such a site is searched once more without the spacing. Mines:
   the nearest cell of the square rings up to 40 around the town centre above the mountain height
-  that passes the test. Add-on harbour and shipyard (no territory flag either): the nearest cell
-  of the square rings up to 64 around the town centre whose footprint grown by one holds no
+  that passes the test (in the add-on on the town's island). Add-on harbour and shipyard (no
+  territory flag either): the nearest cell of the square rings up to 64 around the town centre
+  whose footprint grown by one holds no
   building or nature object and 1 to size_y + 3 land cells, one of them on the town's island, and
   that passes the add-on's shore test (`Logistics.canPlaceShore`, with the open-sea rule of the
   map types). The original searches the padded rectangles within 24 cells of the town centre;
@@ -685,8 +732,9 @@ builders).
 - **Outposts (fixes S4)**: wanted when (a) wanted buildings found no site in the last three
   evaluations, (b) a needed resource (forest, stone, mountain for a mine, a coast for a
   harbour) lies outside the territory within 40 cells, or (c) the town is large (population
-  above 40) and has fewer than population / 20 outposts. Large outposts when researched, else
-  small. Placed at the border cell facing the goal. Research gives the outpost inventions
+  above 40) and has fewer than population / 20 outposts. Large outposts when researched (and, as
+  built, with their iron in stock or a completed mine in the town, 2.5 "Iron"), else small.
+  Placed at the border cell facing the goal. Research gives the outpost inventions
   priority once a town has 15 buildings.
 - **Garrisons (fixes S9)**: an outpost with free garrison places gets archers (worker
   requests) whenever the town has free ones; watchtower scouts are never taken for exploring.
@@ -1137,7 +1185,8 @@ for every change of section 2 and for the balance decisions of principle 3.
 *Our build (December 2026), the economy columns:* `area` counts the cells of the blocks the
 nation's towns own (the AI's own block count is inflated by the count quirk of `economy.md`
 11.5: a Classic nation without outposts showed 8,952 cells for four towns); `wh` the completed
-warehouses; the stall flags by cause: **W** wood at 0 for 5,000 ticks, **B** no new building
+warehouses; `iron` the iron in the stores of the nation's towns; `mines` the completed mines; the
+stall flags by cause: **W** wood at 0 for 5,000 ticks, **B** no new building
 for 20,000 ticks although the town wanted one in the last 2,000 ticks (its build queue, or the
 Enhanced planner's wanted types, not empty), counted as **X** instead of B once the map has no
 stone left (stones never come back, `units-and-jobs.md` 7.5); each report prints the trees and
@@ -1177,6 +1226,79 @@ Classic (44 s against 15 s for seed 3 with three computer players), mostly for t
 (twice the units walking and fighting); the economy and planner jobs are about 14 % of the run
 time.
 
+**Iron without the conversion (maintainer decision 2026-12-03, 2.5 "Iron").** Measured with a
+scratch copy of the tool that counted every iron gain of the computer towns (the instrumentation
+is not in the tree). Enhanced only, seeds 473942186, 1, 2, 3, 4, 120,000 ticks, means per computer
+nation; "before" is the tree of 2026-12-03 with the conversion (its rows differ from the table
+above, which was measured on an older tree).
+
+Where the iron came from before (per nation over the run; idle human / idle human with peace /
+three computer players / three computer players with peace): the conversion 352 / 374 / 227 /
+266, the mines 40 / 41 / 35 / 44, the first town's start goods 15 (free play, resources setting
+of the menu); nothing else (the iron porters brought to the stores was the mines' output). So
+the conversion made 82..87 % of all iron. Merchants moved 30..115 iron per nation between the own
+towns and imported 0.3..9.5 from other races. Iron-cost buildings (`dv.odb`, every race): large
+house 3, large outpost 3, bank 5, temple 1, creature yard (and its counterparts) 8, mage tower
+(and its counterparts) 25; the watchtower costs none.
+
+New towns (ten seeds, 473942186 and 1..9, for the tails; the town counts from its active town
+hall; 10 ticks are one second at normal speed; "3 iron" is read from the store, which an open site
+may empty as the iron arrives, so those times can be late): before, a new town had 3 iron (a large
+house or outpost) after a median 11,750..15,050 ticks (the fastest 4,250..4,750) and placed its
+first iron-cost site after a median 12,300..16,250 ticks; 77 of 385 new towns placed one within
+their first 10,000 ticks, the fastest after 1,850 ticks, every one of them a **large outpost**
+placed as the key building before its iron was there (2.6; the conversion then delivered it).
+These are sites placed, not buildings completed. After: 3 iron after a median 29,900..38,050 ticks
+(the fastest 14,600), the first iron-cost site after 27,950..29,150 ticks, and 1 of 398 new towns
+placed one within its first 10,000 ticks (a large outpost after 7,700 ticks); their first mine site
+after a median 12,200..15,400 ticks, complete after 16,400..20,300. Merchants brought a new town
+2..6 iron over its whole life.
+
+| run | towns | buildings | population | area (cells) | outposts (large) | large houses | fighters | iron in stock | mines | nations with a stalled town | dead nations | gold |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| idle human, before | 4.2 | 245 | 509 | 18,779 | 19.9 (18.7) | 21.1 | 188 | 68 | 4.5 | 0 of 10 | 1 | 544,000 |
+| idle human, after | 4.4 | 273 | 472 | 17,001 | 25.5 (14.1) | 8.2 | 146 | 64 | 6.2 | 1 of 10 (B 1) | 0 | 277,000 |
+| idle human, peace, before | 5.3 | 275 | 569 | 20,182 | 21.6 (18.9) | 19.5 | 226 | 118 | 4.0 | 0 of 10 | 0 | 600,000 |
+| idle human, peace, after | 5.4 | 285 | 515 | 18,068 | 23.9 (11.8) | 8.2 | 203 | 111 | 5.9 | 0 of 10 | 0 | 362,000 |
+| three computer players, before | 3.8 | 216 | 421 | 15,146 | 18.6 (17.5) | 11.4 | 128 | 53 | 3.7 | 4 of 15 (B 4) | 1 | 412,000 |
+| three computer players, after | 3.9 | 229 | 413 | 14,003 | 23.3 (12.2) | 6.6 | 137 | 55 | 4.3 | 1 of 15 (B 1) | 2 | 283,000 |
+| three computer players, peace, before | 4.6 | 247 | 489 | 16,880 | 27.1 (25.4) | 11.9 | 188 | 94 | 3.3 | 0 of 15 | 0 | 466,000 |
+| three computer players, peace, after | 4.4 | 249 | 450 | 14,389 | 26.6 (13.1) | 7.7 | 176 | 88 | 5.1 | 0 of 15 | 0 | 327,000 |
+
+After the change the mines make all the iron: 274 / 330 / 228 / 246 per nation (they run more:
+before they mostly rested with the iron wanted in stock). Towns, buildings and stalls hold, but
+**the aim of no real loss is not met: people are 2..10 % fewer, area 8..15 % smaller and fighters
+up to 22 % fewer** (one row 7 % more; on ten seeds, 473942186 and 1..9: people 528 -> 482,
+580 -> 508, 429 -> 419, 493 -> 455; area 19,319 -> 17,488, 20,323 -> 18,441, 15,405 -> 14,497,
+16,940 -> 14,619; the two halves of those ten seeds differ by up to 4 % in people and 1,000
+cells). The loss sits in the iron-cost buildings: a third to three fifths fewer large houses
+(houses take their place: more buildings for the same people) and a quarter to a half fewer large
+outposts, mostly in young towns, which now wait for their own mine (new towns that never get a
+mine place almost no iron-cost building: 0.0..0.5 per town, before 4.9..6.5). The gap opens early
+(people at 40,000 / 80,000 / 120,000 ticks: idle human 234 / 487 / 509 before, 207 / 438 / 472
+after; three computer players 236 / 405 / 421 before, 202 / 384 / 413 after). None of the further
+supply measures tried (2.5 "Iron") recovered it. The other difficulties (2.12; three computer
+players, seeds 473942186 and 1..4, before -> after): Leicht people 438 -> 427, area 15,181 ->
+13,177, fighters 135 -> 131, stalled nations 1 -> 0 of 15, dead 0 -> 0; Schwer people 395 -> 387,
+area 14,440 -> 13,300, fighters 163 -> 125 (its extra recruits want weapons, and weapons want
+iron), stalled nations 0 -> 4 of 15 (no building), dead 3 -> 2. Gold is 30..49 % lower; most of it is likely the
+bank (5 iron; about 1.8 instead of 3.4 per nation with an idle human, and only an active bank
+raises a town's tax by half, `economy.md` 4.2) and the fewer taxpayers (not measured in detail);
+gold is not used beyond training, as above.
+
+The computer-player rules of ADT 1.14 that stay, measured on the "before" runs (per nation over
+120,000 ticks, the same four rows):
+
+| rule | measured | weight |
+|---|---|---|
+| free imports (4.4) | gold the computer buyers did not pay: 55 / 253 / 128 / 617 (the most for one nation 6,695; after the change 100 / 64 / 302 / 202); 7..35 goods imported from other races, of them 0.3..9.5 iron (after: 0..1.9) | negligible: below 0.2 % of the gold the nations hold; trade with other races needs peace, and the idle human has no market |
+| wood gift | 20 / 0 / 24 / 1 wood | negligible |
+| stone gift | 69 / 87 / 102 / 271 stone | small; mostly after the map's stone is used up |
+| food gift | 2,473 / 3,291 / 2,550 / 3,769 food | large: 32 / 37 / 42 / 52 % of the food the towns received (hunters and bush porters search only 40 cells, 2.5) |
+| criminal divisor 36 | 36 / 14 / 32 / 13 criminals born | a happy human town (divisor 18) would have had 66 / 29 / 58 / 26, an unhappy one (9) 147 / 63 / 133 / 59 |
+| happiness fixed at 100 | the human formula (`economy.md` 5.5, without motivation) on these towns, sampled every 3,000 ticks: mean 52..54, below 80 in 82..86 % of the samples, below 50 in 65..71 % | the largest: below 80 a human town's births start to fail, below 50 its buildings decay; a computer player under the human rules would of course tend its needs and food differently |
+| only gang porters haul, motivation slider 0 | not measured | |
+
 The play-tester's save of IA 7g, loaded as an Enhanced world (the Sajiki town of 34 buildings on
 a full lone-town-hall territory, wood at 0 from two mines, no warehouse, capacity 25): Classic
 places 1 building in 40,000 ticks; Enhanced pauses both mines, places the outpost toward the
@@ -1193,9 +1315,11 @@ Enhanced 15 of 18 / 0; Küsten Classic 8 of 18 / 7, Enhanced 18 of 18 / 0. (Befo
 search of 2.6 the Enhanced site finder looked for harbours only inside the territory, where most
 start towns on a large sea have no coast.)
 
-Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve and
-the conversion, gatherers beyond the original's search, the site finder on a plateau the
-original refuses, the outpost wish, the room count and the outpost priority, making room only for
-an outpost without any site, the lent builder who moves, stuck sites, the research scan and
-re-scan, the founder fixes, the snapshot round trip with older Enhanced saves);
+Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve,
+no wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and
+the first mine as key building, gatherers beyond the original's search, the site finder on a
+plateau the original refuses, the outpost wish, the room count and the outpost priority, making
+room only for an outpost without any site, the lent builder who moves, stuck sites, the research
+scan and re-scan, the founder fixes, the snapshot round trip with older Enhanced saves);
+`test/ai-plus-military.test.ts` (in the add-on, a mine site only on the town's island);
 `test/ai-plus-difficulty.test.ts` (2.12).

@@ -11,8 +11,8 @@
 // cells on every side spread the towns out evenly. The nearest candidate to a reference point wins (the
 // town centre, or the goal of a warehouse or outpost), ties in cell order; a non-mine building
 // avoids mountains while level ground is left. Mines need no territory: the nearest usable
-// mountain within 40 cells of the town centre; nor do the add-on harbour and shipyard: the
-// nearest shore site on the town's island within 64 cells.
+// mountain within 40 cells of the town centre (in the add-on on the town's island); nor do the
+// add-on harbour and shipyard: the nearest shore site on the town's island within 64 cells.
 
 import type { Ai } from '../ai.ts';
 import type { Town } from '../economy.ts';
@@ -23,7 +23,7 @@ import { HARBOUR, SHIPYARD } from '../naval.ts';
 import { discOffsets } from '../territory.ts';
 
 /** mines are searched up to this many rings around the town centre */
-const MINE_RINGS = 40;
+export const MINE_RINGS = 40;
 /** add-on harbours and shipyards (no territory flag either): up to this many rings */
 const SHORE_RINGS = 64;
 /** score added to a candidate on a mountain (non-mine, non-outpost): used only when nothing level is left */
@@ -177,10 +177,13 @@ export function findSite(ai: Ai, t: Town, type: number, goal: [number, number] |
     return null;
   }
   if (type === B.Mine) {
-    // the nearest usable mountain around the town centre, in ring order
+    // the nearest usable mountain around the town centre, in ring order; in the add-on on the
+    // town's island (a mine across the water could never be reached)
+    const island = w.addon ? w.islandAt(t.x, t.y) : -1;
     for (let k = 0; k <= MINE_RINGS; k++) for (const [px, py] of ring(t.x, t.y, k)) {
       const x = px & m, y = py & m;
       if (w.heightAt(x, y) <= w.mountain || w.occupied(x, y)) continue;
+      if (island >= 0 && w.islandAt(x, y) !== island) continue;
       if (siteOk(ai, t, r, x, y)) return [x, y];
     }
     return null;

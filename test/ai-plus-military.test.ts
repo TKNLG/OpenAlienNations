@@ -24,6 +24,8 @@ import {
   type MilNation,
 } from '../src/engine/ai-plus/military.ts';
 import { desiredState, mayOffer, opinionTarget, newDipNation, diplomacyThink, MIN_CHANGE, MIN_PEACE, type Factors } from '../src/engine/ai-plus/diplomacy.ts';
+import { findSite, siteOk, ruleOf, MINE_RINGS } from '../src/engine/ai-plus/sites.ts';
+import { ring } from '../src/engine/ai-defs.ts';
 
 const skip = !existsSync(`${DATA}/dv.odb`) && 'AN_DATA not set';
 const skipGold = !HAS_GOLD && 'AN_GOLD data not found';
@@ -427,4 +429,35 @@ test('add-on: an Enhanced warship patrols near its own town instead of a random 
     w.ai.runJob(w.sched.get(ship.job)!);
     if (ship.path) assert.ok(w.logistics.dist(ship.goalX, ship.goalY, sx, sy) <= 20 + 30, `goal ${ship.goalX},${ship.goalY} near the coast ${sx},${sy}`);
   }
+});
+
+test('add-on: an Enhanced mine site lies on the town\'s island, though its search reaches across the water', { skip: skipGold }, () => {
+  const w = islandFreePlay(6, 'enhanced');
+  const m = w.size - 1;
+  const t = w.economy.towns.find(x => x && x.alive)!;
+  const p = w.economy.players[t.race]!;
+  const r = ruleOf(w.ai, t, 50)!;
+  if (r.invention >= 0) p.progress[r.invention] = p.costs[r.invention];
+  const home = w.islandAt(t.x, t.y);
+  // a cell of the town's island from which a mountain site on another island lies within the
+  // search's reach: the town is moved there
+  let from: [number, number] | null = null;
+  for (let y = 0; y < w.size && !from; y++) for (let x = 0; x < w.size && !from; x++) {
+    if (w.heightAt(x, y) <= w.mountain || w.islandAt(x, y) === home || !siteOk(w.ai, t, r, x, y)) continue;
+    for (let k = 1; k <= MINE_RINGS && !from; k++) for (const [px, py] of ring(x, y, k)) {
+      const cx = px & m, cy = py & m;
+      if (w.islandAt(cx, cy) === home && w.terrain.cls[(cy << w.bits) | cx] !== 11) { from = [cx, cy]; break; }
+    }
+  }
+  assert.ok(from, 'a foreign mountain site within reach of the town\'s island');
+  [t.x, t.y] = from!;
+  // take the town's own mountain sites one after another: the search never crosses the water
+  let placed = 0;
+  for (; placed < 200; placed++) {
+    const site = findSite(w.ai, t, 50, null);
+    if (!site) break;
+    assert.equal(w.islandAt(site[0], site[1]), home, `mine site ${placed + 1} on the town's island`);
+    assert.ok(w.logistics.placeBuilding(t, 50, site[0], site[1]), 'placed');
+  }
+  assert.ok(placed < 200, `${placed} sites on the town's island, then none`);
 });

@@ -7,8 +7,9 @@
 // Everything acts through the player's tools: producers are deactivated with the building's
 // `DEAKTIVIEREN` command (the operator walks out) and reactivated by ordering a unit of the
 // operator type in (the right-click order) or by a worker request; gatherers get the harvest
-// order. The original's computer-player rules (free goods, wood-to-iron conversion, gang porters,
-// ADT 1.14) stay; the conversion only uses wood above the reserve.
+// order. The original's computer-player rules of ADT 1.14 stay (the wood, stone and food gifts,
+// free imports, gang porters), except the wood-to-iron conversion: the Enhanced computer player
+// gets its iron from mines and merchants like a player (maintainer decision 2026-12-03, 2.5).
 
 import type { Job } from '../scheduler.ts';
 import type { Entity } from '../world.ts';
@@ -284,9 +285,9 @@ function loads(ai: Ai, t: Town): Map<number, number> {
  * Gathering (phase 0): for wood, stone and food with more than 5 places free, every gang member
  * without a job takes the nearest usable object of its class from the nearest store, over the
  * whole map (food within 40 cells), skipping objects that already have their harvesters (a tree
- * one, a stone two) and objects found unreachable; then the original's free goods (1.8), the
- * wood-to-iron conversion only above the wood reserve and while iron is wanted, and the add-on
- * fishing boats at the nearest fish to the harbour.
+ * one, a stone two) and objects found unreachable; the add-on fishing boats at the nearest fish to
+ * the harbour; then the original's wood, stone and food gifts (1.8), without its wood-to-iron
+ * conversion (removed in the Enhanced Edition, 2.5).
  */
 function gather(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   const ai = plus.ai, w = ai.w, eco = w.economy, lg = w.logistics;
@@ -338,16 +339,12 @@ function gather(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   const bushOk = room(FOOD) && send(U.Porter, POOL_BUSH, PER_BUSH, FOOD_RANGE, -1);
   // add-on: each fishing boat without a fishing job goes to the nearest fish of the harbour (2.11)
   if (w.addon && eco.space(t, FOOD) > 5) fishing(ai, t, s);
-  // the original's free goods for the computer (1.8)
-  let woodGift = false;
-  if (eco.space(t, WOOD) > 5 && !woodOk && t.stock[WOOD] === 0) { t.stock[WOOD] = Math.min(2, cap); woodGift = true; }
+  // the original's wood, stone and food gifts for the computer (1.8; wood and stone kept by
+  // maintainer decision, food open, 2.5); its wood-to-iron conversion is not made (maintainer
+  // decision 2026-12-03): iron comes from mines and merchants only (2.5 "Iron")
+  if (eco.space(t, WOOD) > 5 && !woodOk && t.stock[WOOD] === 0) t.stock[WOOD] = Math.min(2, cap);
   if (eco.space(t, STONE) > 5 && !stoneOk && t.stock[STONE] === 0) t.stock[STONE] = Math.min(2, cap);
   if (eco.space(t, FOOD) > 5 && !huntOk && !bushOk) eco.addGood(t, FOOD, 2);
-  const armouryOn = buildings(ai, t, B.Armoury).some(b => b.active);
-  if (eco.space(t, IRON) > 5 && t.stock[WOOD] >= 2 && gangIds(ai, t, s, U.Woodcutter).length && !woodGift &&
-    t.stock[WOOD] > reserveOf(plus, t, WOOD) + 2 && t.stock[IRON] < ironTarget(plus, t, armouryOn) && ai.rand() % 10 !== 0) {
-    t.stock[IRON] += 1; t.stock[WOOD] -= 2;
-  }
 }
 
 /** the fish an add-on fishing boat may take (naval `catchable`: types 41..45 of the nature group, not all reserved) */

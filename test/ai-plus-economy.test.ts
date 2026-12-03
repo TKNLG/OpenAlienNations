@@ -105,30 +105,33 @@ test('producers: a luxury works pauses (its operator walks out) when its good is
   assert.ok(!ecoOf(w.ai.plus, t.id).paused.includes(b.id) || b.active);
 });
 
-test('the reserve: the wood-to-iron conversion uses only wood above it; a town without a school keeps the school\'s goods', { skip }, () => {
-  const w = mission4();
-  steps(w, 400);
-  const t = townOf(w, AMAZONS);
-  // the conversion needs a woodcutter gang (1.8)
-  const s = w.ai.town(t.id)!;
-  const wc = w.spawnUnit(t.race, WOODCUTTER, t.x + 3, t.y + 4, t.id);
-  w.economy.joinTown(wc, t);
-  wc.group = Grp.Economy;
-  (s.gangs[WOODCUTTER] ??= []).push(wc.id);
-  const trace: number[] = [];
-  for (let k = 0; k < 20; k++) {
-    t.stock[IRON] = 0; t.stock[WOOD] = planOf(w.ai.plus, t.id).reserve[WOOD] + 2;
-    economyPhase(w, t, 0);
-    trace.push(t.stock[IRON]);
+test('no wood-to-iron conversion in the Enhanced Edition (2.5, Classic keeps it); a town without a school keeps the school\'s goods', { skip }, () => {
+  const converted: Record<string, number> = {};
+  let w = mission4();
+  for (const edition of ['classic', 'enhanced'] as const) {
+    w = mission4(edition);
+    steps(w, 400);
+    const t = townOf(w, AMAZONS);
+    // the original's conversion needs a woodcutter gang (1.8)
+    const s = w.ai.town(t.id)!;
+    const wc = w.spawnUnit(t.race, WOODCUTTER, t.x + 3, t.y + 4, t.id);
+    w.economy.joinTown(wc, t);
+    wc.group = Grp.Economy;
+    (s.gangs[WOODCUTTER] ??= []).push(wc.id);
+    converted[edition] = 0;
+    for (const extra of [2, 10, 20]) {
+      for (let k = 0; k < 20; k++) {
+        t.stock[IRON] = 0;
+        t.stock[WOOD] = Math.min(t.capacity, (edition === 'enhanced' ? planOf(w.ai.plus, t.id).reserve[WOOD] : 0) + extra);
+        const wood = t.stock[WOOD];
+        economyPhase(w, t, 0);
+        converted[edition] += t.stock[IRON];
+        if (edition === 'enhanced') assert.equal(t.stock[WOOD], wood, 'no wood taken');
+      }
+    }
   }
-  assert.ok(trace.every(v => v === 0), 'no conversion at reserve + 2');
-  let converted = 0;
-  for (let k = 0; k < 20; k++) {
-    t.stock[IRON] = 0; t.stock[WOOD] = planOf(w.ai.plus, t.id).reserve[WOOD] + 10;
-    economyPhase(w, t, 0);
-    converted += t.stock[IRON];
-  }
-  assert.ok(converted > 0, 'converts above the reserve');
+  assert.ok(converted.classic > 0, 'Classic converts wood into iron');
+  assert.equal(converted.enhanced, 0, 'Enhanced never converts, whatever the wood');
   // the Sajiki town (a lone town hall) has no school yet: its reserve covers the school
   const sj = townOf(w, SAJIKI);
   const school = ruleOf(w.ai, sj, SCHOOL)!;
@@ -248,6 +251,64 @@ test('outposts: wanted when wanted buildings found no site three times, or when 
   // one at a time
   const c2 = census(w.ai, t);
   if (c2.all[SMALL_OUTPOST] + c2.all[LARGE_OUTPOST] > c2.done[SMALL_OUTPOST] + c2.done[LARGE_OUTPOST]) assert.equal(outpostWanted(w.ai.plus, t, p, c2), false);
+});
+
+test('iron without the conversion (2.5): the large outpost only with its iron in stock or a mine; a town short of iron wants its first mine as its key building', { skip }, () => {
+  const MINE = 50;
+  const outpostOf = (w: World, t: Town): number => {
+    const s = w.ai.town(t.id)!;
+    const b = w.entities.find(e => e.kind === 1 && e.alive && e.town === t.id && !e.complete && ((e.oid & 0xffff) === SMALL_OUTPOST || (e.oid & 0xffff) === LARGE_OUTPOST));
+    return b ? b.oid & 0xffff : s.build.find(r => r[0] === SMALL_OUTPOST || r[0] === LARGE_OUTPOST)?.[0] ?? -1;
+  };
+  // an outpost wanted for want of sites, both outposts researched, wood and stone in stock
+  const wanting = (iron: number, mine = false): number => {
+    const w = mission4();
+    steps(w, 400);
+    const t = townOf(w, AMAZONS);
+    research(w, t, SMALL_OUTPOST); research(w, t, LARGE_OUTPOST);
+    assert.equal(census(w.ai, t).done[MINE], 0, 'the town has no mine');
+    if (mine) staffed(w, t, MINE);
+    // no open site: the key building may be placed before its goods are in stock
+    for (const b of w.entities.filter(b => b.kind === 1 && b.alive && b.town === t.id && !b.complete)) w.logistics.buildingAction(b, 'demolish');
+    const p = planOf(w.ai.plus, t.id), e = ecoOf(w.ai.plus, t.id);
+    e.far = [-1, -1]; p.fails = 2; p.miss = 1; p.room = ROOM_WANT; p.roomAt = w.tick;
+    t.stock[WOOD] = 25; t.stock[STONE] = 25; t.stock[IRON] = iron;
+    const s = w.ai.town(t.id)!;
+    s.build = [];
+    const job = w.sched.get(s.planner)!;
+    job.data[0] = 0;
+    w.ai.runJob(job);
+    assert.equal(p.goal[2], 1, 'an outpost for want of sites');
+    return outpostOf(w, t);
+  };
+  assert.equal(wanting(0), SMALL_OUTPOST, 'no iron, no mine: the small outpost');
+  assert.equal(wanting(25), LARGE_OUTPOST, 'iron in stock: the large one');
+  assert.equal(wanting(0, true), LARGE_OUTPOST, 'no iron but a mine: the large one');
+  // the first mine: from 26 people while iron is below 10, as the key building (its goods reserved,
+  // placed before they are in stock); the original's target also wants it from 26 people, but only
+  // queues it with its goods in stock
+  const w = mission4();
+  steps(w, 400);
+  const t = townOf(w, AMAZONS);
+  research(w, t, MINE);
+  const p = planOf(w.ai.plus, t.id), e = ecoOf(w.ai.plus, t.id);
+  e.far = [-1, -1]; e.wantWh = 0; p.fails = 0; p.miss = 0; p.room = ROOM_WANT; p.roomAt = w.tick;
+  const s = w.ai.town(t.id)!;
+  const job = w.sched.get(s.planner)!;
+  const mineWanted = (pop: number, iron: number): boolean => {
+    t.population = pop; t.stock[IRON] = iron; t.stock[WOOD] = 0; t.stock[STONE] = 0;
+    s.build = []; p.back = [];
+    job.data[0] = 0;
+    w.ai.runJob(job);
+    return s.build.some(r => r[0] === MINE) || w.entities.some(b => b.kind === 1 && b.alive && b.town === t.id && (b.oid & 0xffff) === MINE);
+  };
+  assert.ok(w.entities.every(b => !(b.kind === 1 && b.town === t.id && (b.oid & 0xffff) === MINE)), 'no mine yet');
+  for (const b of w.entities.filter(b => b.kind === 1 && b.alive && b.town === t.id && !b.complete)) w.logistics.buildingAction(b, 'demolish');
+  assert.equal(mineWanted(30, 15), false, 'iron enough: not before its goods are in stock');
+  assert.equal(mineWanted(20, 0), false, 'below 26 people: none');
+  assert.equal(mineWanted(30, 0), true, 'short of iron: the mine, though its goods are missing');
+  const mine = ruleOf(w.ai, t, MINE)!;
+  assert.ok(p.reserve[WOOD] >= mine.cost[WOOD] && p.reserve[STONE] >= mine.cost[STONE], 'its goods are reserved');
 });
 
 /** fill the town's territory with completed houses until the site finder finds no place for one (margin or not) */
@@ -430,7 +491,7 @@ test('builders: a town with a site and no builder borrows one from another town,
   assert.equal(lent.town, t2.id, 'he moved to the new town');
 });
 
-test('stuck sites: a site without progress for 6,000 ticks while builders and its goods are there is demolished', { skip }, () => {
+test('stuck sites: a site without progress for 6,000 ticks while builders and its goods are there, or that waits for iron in a town without iron or a mine, is demolished', { skip }, () => {
   const w = mission4();
   steps(w, 200);
   const t = townOf(w, AMAZONS);
@@ -454,6 +515,26 @@ test('stuck sites: a site without progress for 6,000 ticks while builders and it
   job.data[0] = 0;
   w.ai.runJob(job);
   assert.equal(site2.alive, true, 'kept while its wood is not in stock');
+  // a site that waits for iron in a town with no iron and no mine waits for good (2.5 "Iron"): a
+  // large outpost of an older save, placed while the conversion still ran
+  research(w, t, LARGE_OUTPOST);
+  const lo = findSite(w.ai, t, LARGE_OUTPOST, null)!;
+  const site3 = w.logistics.placeBuilding(t, LARGE_OUTPOST, lo[0], lo[1])!;
+  assert.ok(site3.needed.includes(IRON), 'it needs iron');
+  t.stock[IRON] = 0;
+  assert.equal(census(w.ai, t).done[50], 0, 'no mine');
+  p.sites = [site3.id, site3.hp, site3.needed.length, site3.local.reduce((a, v) => a + v, 0), w.tick - 6000];
+  job.data[0] = 0;
+  w.ai.runJob(job);
+  assert.equal(site3.alive, false, 'demolished: no iron will come');
+  // with iron in stock (though another good is missing) it is only waiting
+  const lo2 = findSite(w.ai, t, LARGE_OUTPOST, null)!;
+  const site4 = w.logistics.placeBuilding(t, LARGE_OUTPOST, lo2[0], lo2[1])!;
+  t.stock[IRON] = 5; t.stock[WOOD] = 0;
+  p.sites = [site4.id, site4.hp, site4.needed.length, site4.local.reduce((a, v) => a + v, 0), w.tick - 6000];
+  job.data[0] = 0;
+  w.ai.runJob(job);
+  assert.equal(site4.alive, true, 'kept while iron is in stock');
 });
 
 test('research: the whole table is scanned; nothing available stays open; another town\'s project is never doubled', { skip }, () => {

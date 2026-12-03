@@ -17,7 +17,8 @@
 //     --difficulty 1       Enhanced worlds: the computer players' difficulty (enhanced-edition.md
 //                          2.12): 0 Leicht, 1 Normal (default), 2 Schwer; Classic ignores it
 // Economy columns (enhanced-edition.md 2.5..2.7): area = cells of the blocks the nation's towns
-// own (counted, not the AI's inflated block count), wh = completed warehouses, and the stall flags
+// own (counted, not the AI's inflated block count), wh = completed warehouses, iron = iron in the
+// stores of the nation's towns, mines = completed mines, and the stall flags
 // split by cause: W wood at 0 for 5,000 ticks, B no new building for 20,000 ticks although the town
 // wanted one in the last 2,000 ticks (its build queue, or the Enhanced planner's wants, not empty),
 // counted as X instead of B (and not as a stall) once the map has no stone left (stones never come
@@ -63,7 +64,7 @@ const hallOf = (race: number) => { const r = rules.rules.get(((race << 16) | 40)
 const base = parseMdb(readFileSync(`${DATA}/Infinite.mdb`))[mode === 'idle' ? humanRace : 0];
 
 const KIND_UNIT = 0, KIND_BUILDING = 1;
-const SOLDIER = (t: number) => t >= 29 && t <= 36, HUNTER = 17, OUTPOST = (t: number) => t === 52 || t === 53;
+const SOLDIER = (t: number) => t >= 29 && t <= 36, HUNTER = 17, OUTPOST = (t: number) => t === 52 || t === 53, MINE = 50, IRON = 3;
 
 function world(seed: number, edition: string): World {
   const m0 = applyFreePlay(base, params, seed);
@@ -79,7 +80,7 @@ function world(seed: number, edition: string): World {
   return new World(g.terrain, g.result.objects, rules.rules, setup);
 }
 
-interface Sample { towns: number; bld: number; sites: number; pop: number; area: number; outposts: number; units: number; fighters: number; research: number; money: number; stalls: number; def: number; mil: Mil; wh: number; wstall: number; bstall: number; xstall: number }
+interface Sample { towns: number; bld: number; sites: number; pop: number; area: number; outposts: number; units: number; fighters: number; research: number; money: number; stalls: number; def: number; mil: Mil; wh: number; wstall: number; bstall: number; xstall: number; iron: number; mines: number }
 /** military metrics per nation (enhanced-edition.md 2.9): armies and raids launched, units lost, towns lost, tick the nation died (-1 alive) */
 interface Mil { armies: number; raids: number; wins: number; retreats: number; raidLost: number; fLost: number; cLost: number; townsLost: number; dead: number; enh: number; razes: number; firstArmy: number; firstRaid: number; fullTowns: number; fullChecks: number }
 const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost: 0, fLost: 0, cLost: 0, townsLost: 0, dead: -1, enh: 0, razes: 0, firstArmy: -1, firstRaid: -1, fullTowns: 0, fullChecks: 0 });
@@ -99,11 +100,11 @@ interface Watch { lastBuild: number; woodZeroSince: number; stalled: boolean; wo
 
 function sample(w: World, race: number, watch: Map<number, Watch>): Sample {
   const eco = w.economy, p = eco.players[race];
-  const s: Sample = { towns: 0, bld: 0, sites: 0, pop: 0, area: 0, outposts: 0, units: 0, fighters: 0, research: 0, money: p?.money ?? 0, stalls: 0, def: 0, mil: { ...(mils.get(race) ?? newMil()) }, wh: 0, wstall: 0, bstall: 0, xstall: 0 };
+  const s: Sample = { towns: 0, bld: 0, sites: 0, pop: 0, area: 0, outposts: 0, units: 0, fighters: 0, research: 0, money: p?.money ?? 0, stalls: 0, def: 0, mil: { ...(mils.get(race) ?? newMil()) }, wh: 0, wstall: 0, bstall: 0, xstall: 0, iron: 0, mines: 0 };
   if (!p) return s;
   for (const t of eco.towns) {
     if (!t || t.race !== race || !t.alive) continue;
-    s.towns++; s.pop += t.population;
+    s.towns++; s.pop += t.population; s.iron += t.stock[IRON];
     const wt = watch.get(t.id);
     if (wt?.stalled) s.stalls++;
     if (wt?.wood) s.wstall++;
@@ -116,7 +117,7 @@ function sample(w: World, race: number, watch: Map<number, Watch>): Sample {
   for (const e of w.entities) {
     if (!e.alive || (e.oid >>> 16) !== race) continue;
     const ty = e.oid & 0xffff;
-    if (e.kind === KIND_BUILDING) { if (e.complete) { s.bld++; if (OUTPOST(ty)) s.outposts++; if (ty === 41) s.wh++; } else s.sites++; }
+    if (e.kind === KIND_BUILDING) { if (e.complete) { s.bld++; if (OUTPOST(ty)) s.outposts++; if (ty === 41) s.wh++; if (ty === MINE) s.mines++; } else s.sites++; }
     else if (e.kind === KIND_UNIT) {
       s.units++;
       if (SOLDIER(ty) || ty === HUNTER) s.fighters++;
@@ -241,7 +242,7 @@ function trackMil(w: World, mw: MilWatch): void {
 
 const fmtMil = (s: Sample) => `def ${String(s.def).padStart(3)} armies ${s.mil.armies} ${s.mil.enh ? `(won ${s.mil.wins}, back ${s.mil.retreats}) raids ${s.mil.raids} (lost ${s.mil.raidLost})` : '(Classic: won/back n/a)'} lost ${s.mil.fLost}f/${s.mil.cLost}c towns lost ${s.mil.townsLost}${s.mil.dead >= 0 ? ` DEAD@${s.mil.dead}` : ''}${s.mil.razes ? ` razed ${s.mil.razes}` : ''}${s.mil.fullTowns ? ` full towns ${s.mil.fullTowns} (${s.mil.fullChecks} checks)` : ''}${s.mil.firstArmy >= 0 ? ` first army ${s.mil.firstArmy}` : ''}${s.mil.firstRaid >= 0 ? ` first raid ${s.mil.firstRaid}` : ''}`;
 
-const fmt = (s: Sample) => `towns ${s.towns} bld ${String(s.bld).padStart(3)}${s.sites ? '+' + s.sites : ''} pop ${String(s.pop).padStart(3)} area ${String(s.area).padStart(5)} outp ${s.outposts} units ${String(s.units).padStart(3)} fight ${String(s.fighters).padStart(3)} res ${String(s.research).padStart(2)} money ${String(s.money).padStart(6)} wh ${s.wh}${s.stalls ? ` STALLED ${s.stalls} (W${s.wstall} B${s.bstall})` : ''}${s.xstall ? ` X${s.xstall}` : ''}`;
+const fmt = (s: Sample) => `towns ${s.towns} bld ${String(s.bld).padStart(3)}${s.sites ? '+' + s.sites : ''} pop ${String(s.pop).padStart(3)} area ${String(s.area).padStart(5)} outp ${s.outposts} units ${String(s.units).padStart(3)} fight ${String(s.fighters).padStart(3)} res ${String(s.research).padStart(2)} money ${String(s.money).padStart(6)} wh ${s.wh} iron ${s.iron} mines ${s.mines}${s.stalls ? ` STALLED ${s.stalls} (W${s.wstall} B${s.bstall})` : ''}${s.xstall ? ` X${s.xstall}` : ''}`;
 
 const finals = new Map<string, Sample[]>();   // edition -> final samples of every computer nation
 const relChanges = new Map<string, number>();  // edition -> relation changes summed over the runs
@@ -289,7 +290,7 @@ for (const [edition, list] of finals) {
   const n = list.length || 1;
   const mean = (k: Exclude<keyof Sample, 'mil'>) => (list.reduce((a, s) => a + s[k], 0) / n).toFixed(1);
   const stalled = list.filter(s => s.stalls > 0).length;
-  console.log(`  ${edition.padEnd(9)} towns ${mean('towns')} bld ${mean('bld')} pop ${mean('pop')} area ${mean('area')} outposts ${mean('outposts')} wh ${mean('wh')} fighters ${mean('fighters')} research ${mean('research')} money ${mean('money')}; nations with a stalled town ${stalled}/${list.length} (wood ${list.filter(s => s.wstall > 0).length}, no building ${list.filter(s => s.bstall > 0).length}; idle with the stone gone ${list.filter(s => s.xstall > 0).length}); dead nations ${list.filter(s => s.towns === 0).length}`);
+  console.log(`  ${edition.padEnd(9)} towns ${mean('towns')} bld ${mean('bld')} pop ${mean('pop')} area ${mean('area')} outposts ${mean('outposts')} wh ${mean('wh')} iron ${mean('iron')} mines ${mean('mines')} fighters ${mean('fighters')} research ${mean('research')} money ${mean('money')}; nations with a stalled town ${stalled}/${list.length} (wood ${list.filter(s => s.wstall > 0).length}, no building ${list.filter(s => s.bstall > 0).length}; idle with the stone gone ${list.filter(s => s.xstall > 0).length}); dead nations ${list.filter(s => s.towns === 0).length}`);
   const mm = (k: keyof Mil) => (list.reduce((a, s) => a + (s.mil[k] as number), 0) / n).toFixed(1);
   const deaths = list.map(s => s.mil.dead).filter(d => d >= 0).sort((a, b) => a - b);
   const enh = list.some(s => s.mil.enh);
