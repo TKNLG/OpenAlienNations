@@ -1243,6 +1243,45 @@ the human formula for a computer town with one open need (83, without the switch
 criminal divisor, a birth rolled below 80 and decay below 50, the paid import limited by money,
 haul group and leisure job, no food gift for towns that find nothing edible).
 
+**Step 2: the maintainer's requirements (2026-12-03, after the step 1 measurements).**
+
+- **Growth.** A computer nation that grows somewhat slower in the late game under the human rules
+  is acceptable: not an aim, not a fault.
+- **Early game.** The room the Enhanced computer player leaves at the start (no early raids with
+  hunters as in Classic) is wanted and must stay: a step-2 change must not bring the first army or
+  the first raid earlier.
+- **Motivation slider.** Costly; players rarely use it because the gold is wanted for training
+  units. The computer player may use it, last of the step-2 items, capped, and with a gold floor
+  kept for training.
+- **Foreign luxuries.** Hard to get for every player, and impossible for one who fights the other
+  nations (no trade at war). The maintainer suggests weakening their weight on happiness in the
+  Enhanced Edition for everyone (a rule, not only for the computer player); the form is to be
+  decided (e.g. both foreign luxuries counted as one need: ceiling 83 for a town with everything
+  else in order; or not counted at all: ceiling 100).
+- **Food.** More gatherers, sized dynamically toward the food goal: hunters and farms. The
+  Enhanced Edition's 4 food per crop (R3) made farms work well for players; the computer player
+  should use farms and the crop conversion too. To be tuned by trying.
+- **Own luxury.** Hard for players as well. The maintainer sees the main cause in the porters:
+  they pile up in front of the stores when carrying crops and wood to the luxury works. To be
+  looked into; an Enhanced Edition change to the original's behaviour is acceptable here (if the
+  pile-up is a deviation of our build from the original, it is a Classic fidelity fix instead).
+- **Police.** Building as many as the town's people need was always fine for a player; the
+  computer player should do the same.
+- **Hauling.** The computer player's porter handling and the pile-ups at the stores may be
+  optimised (with the gang rework that the hauling switch needs, step 1).
+- **Repairs.** With care: when decay strikes every building at once, the computer player must not
+  spend itself repairing 50 buildings instead of expanding. A cap per town, and towers (defence)
+  first, especially while fighting.
+- **Fog of war.** Wanted: the computer player has to find the player and the other nations
+  first, with its scouts (useless in Classic), and gets what a player gets from foreign embassies
+  and markets (`fog-of-war.md`: a foreign embassy adds its vision once diplomatic contact exists,
+  a foreign market at peace). Needs a deterministic vision state per nation in the simulation
+  (saved in the snapshot); a later round.
+
+Order of work: round 1 food and need buildings (step 1: together they lift happiness to about
+82), with a diagnosis of the own luxury and of the porter pile-up; then the own luxury and
+hauling, police, motivation, foreign trade (after the rule decision), repairs, fog.
+
 ## 3. Phases
 
 | phase | content | depends on |
