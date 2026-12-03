@@ -1336,15 +1336,17 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
   - A wanted building (the type's +0xA4 field is 1) shows its building picture at (x, 206).
   - Anything else (a luxury good) shows its goods icon at (x + 7, 213).
   - Tooltip = name.
-  - Icons past the panel's edge are simply cut off: x 185 is the fifth icon, partly visible.
-    Five or more open wishes at once are probably rare.
+  - At most four wishes are ever drawn, the first four of the open set in ascending key order,
+    luxuries first (`economy.md` 5.7: the message fills slots 4..7 and pads the rest; slots 0..3
+    stay empty with the shipped data). A fifth icon at x 185 never occurs.
 - No icon drawn (the pen still at 5): `FESTABHALTEN` at (5,206), and T136 "Keine Wünsche offen" in
   (45,206)-(190,236), `dv7pts2`, white, h-align left, v-align middle (`0041b554`).
 - *Our build* (`hud-pages.ts` `needsPage`): *(until December 2026 T35 was drawn at y 200,
   `FESTABHALTEN` and T136's box 10 px lower at y 216, and T193 at y 153; the wish icons stood in
   rows of four, 47 px apart, from y 216; the summary sentence was clipped to (5,40)-(190,55) and
-  the explanations wrapped across x 40..185.)* Our wish list (`Town.open`) keeps its own order; how it
-  maps to the original's eight slots is not specified.
+  the explanations wrapped across x 40..185.)* Our wish list (`Town.open`) keeps luxuries last
+  and draws every open wish; the original draws at most four, luxuries first (`economy.md` 5.7,
+  open item 8 of section 12).
   Caption and value are two point labels as above (since December 2026); `f51` formats `%5.1f`,
   `needsExplanations` picks the explanation texts per edition (Classic swapped, Enhanced D1).
   The explanations are wrapped in the three rects above (`wrapped`, rect (40,ey)-(190,ey+40)).

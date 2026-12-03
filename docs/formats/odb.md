@@ -105,7 +105,7 @@ points at the record; "town" and "player" are the owning town and nation objects
 | 0x120 | i32 | amount | warehouses: storage added per good to the town; other buildings: local storage per good; nature: units of goods contained | 0..25 | C/h | `0045fa40`, `0045ff30`, `0047c850`, `004638d0` |
 | 0x124 | i32 | slot | list slot: position in the per-race unit/building/goods lists used by UI panels and status messages; same for a type in every race | 0..27 | C | `00457900`, `004251b0` |
 | 0x128 | i32 | need_pop | buildings: population at which the town asks for this building; luxury goods: base population for the luxury need | 0, 15..45, 30 | C | `00458cd0`, `00459e80`, `00459fd0`, `0045a2c0` |
-| 0x12C | i32 | need_pop2 | copy of +0x128; kept and scaled together with it, never compared | same as +0x128 | C (no effect) | `00458cd0`, `00459e80`, `00459fd0` |
+| 0x12C | i32 | need_pop2 | copy of +0x128; kept and scaled together with it; compared once, in the needs-panel message (`0x456cdc`, `economy.md` 5.7), with no effect on the shipped data (equal to +0x128) | same as +0x128 | C (no effect) | `00458cd0`, `00459e80`, `00459fd0`, `00456c10` |
 | 0x130 | i32 | message | advisor line (`Mentor.tdb` id) for "people want this" (buildings, luxuries) or "you lack this" (goods) | 0..41 | C | `0045a2c0`, `0046fa10` |
 | 0x134 | i32 | sound_action | animation action during which +0x08 plays (1 = attack/strike row, 2 = work row, 3 = building); projectiles: 1 = play the sound on launch | 0..3 | C | `00435ad0`, `00434840` |
 | 0x138..0x140 | i32 x 3 | - | always 0 | 0 | U | |
@@ -304,7 +304,8 @@ Harvest rule (`004635f0`): a porter (9) may take bushes (class 9), its own race'
   tavern 15, news 25, police 31, temple 35, circus 45 (same in every race).
 - A need is active while town population (town +0x44) >= threshold. Each time the needs are
   re-evaluated, an active need is (re)announced through the advisor queue as mentor#(+0x130), for example 29 "your people want a tavern" (`0045a2c0`). The most urgent
-  active need is the one with the lowest threshold below the population (`0045a290`).
+  active need is the one with the lowest threshold below the population (`0045a290`): only the
+  first entry of the need list is looked at, the open set is not consulted (`economy.md` 5.3/5.4).
 - When a building of that type becomes **active** (for these operator buildings: when its
   operator is inside, not at completion), both values are multiplied by 2.2 and truncated, the
   entry is re-sorted, and the type is removed from the town's open needs at once (`00459e80`,

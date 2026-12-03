@@ -239,8 +239,8 @@ population, stock, needs, happiness and the per-round budget are all per town. I
 | +0x4AC | i32 | needs percent | C |
 | +0x4B0 | i32 | average building condition percent | C `0045ab60` |
 | +0x4B4 | i32 | **happiness** (motivation), 0..100 | C `0045a7c0` |
-| +0x4B8..+0x4C0 | list | need list {type, threshold, copy}, sorted by threshold (+0x4C0 = count) | C `00458cd0` |
-| +0x4C4..+0x4D0 | set | set of **open needs** (object types; +0x4D0 = size) | C `0045a2c0`, `0045a7c0` |
+| +0x4B8..+0x4C0 | list | need list {type, threshold, copy}, sorted by threshold (+0x4BC = list head, +0x4C0 = count); its first entry is the computer planner's "most urgent need" (5.3, 5.4) | C `00458cd0`, `0045a290` |
+| +0x4C4..+0x4D0 | set | set of **open needs**: an ordered set of numbers kept in ascending order, building needs by object type (51..59), luxury needs by good id (6..8); duplicates rejected (+0x4CC = 0); +0x4D0 = size (5.4) | C `0045a2c0`, `0045a7c0`, `0045c3a0` |
 | +0x4D4..+0x4DC | list | free (idle) porters, rebuilt every 50 ticks | C `0045aed0` |
 | +0x4E0..+0x4E8 | list | **homeless** units (+0x4E8 = count) | C |
 | +0x4EC.. | 9 x 24 | market settings per good (initialised with 25, base price, 0, 0, base price, 0) | I (trade, not analysed) |
@@ -757,6 +757,37 @@ production, so they are **active only while their operator is inside** (`units-a
 So the threshold is base x 2.2^N with truncation at each step, N = number of **active** (staffed)
 need buildings of that type. Tavern thresholds for N = 0..4: 15, 33, 72, 158, 347.
 
+**Order of the need list** (C, instruction level, December 2026: town creation `0x459008..0x459027`,
+activation `0x459f10..0x459f2b`, deactivation `0x45a0b3..0x45a0d2`; Gold the same at creation
+`0x45ef98..0x45efb7` and in `0045fef0` / `00460040`, with the list at town +0x51C / +0x520):
+
+- The list (head town +0x4BC, count +0x4C0) holds pointers to the entries. At town creation the
+  race's building list (`dv.odb` file order, types 37..61) is walked, and every type with odb
+  +0x128 > 0 is inserted **in front of the first entry whose threshold is equal or higher** (at
+  the end if there is none). Activation and deactivation take the entry out (every node of that
+  type) and put it back by the same rule with its new threshold. So the list is always sorted by
+  current threshold, lowest first; among equal thresholds the entry inserted last stands first.
+- No tie can occur with the shipped data (both editions). The five chains, truncated at each step,
+  are tavern 15, 33, 72, 158, 347, 763; news 25, 55, 121, 266, 585; police 31, 68, 149, 327, 719;
+  temple 35, 77, 169, 371, 816; culture 45, 99, 217, 477, 1049. No number appears in two chains.
+- With nothing active the order is tavern (15), news (25), police (31), temple (35), culture
+  (45). Each activation moves its type behind the needs whose thresholds are now lower. Example,
+  one active tavern and one active police station: news 25, tavern 33, temple 35, culture 45,
+  police 68.
+- Saves keep the order. The entries are written in list order (`0045b570`). On load, the town
+  object is created by `0045c010`, which sets up an empty list (count 0, no walk of the building
+  list), and the entries are then appended in the saved order (`0045bb00`, `0x45bcfa`).
+- **The first entry is the computer planner's "most urgent need"** (`0045a290`, Gold `00460300`,
+  confirmed at `0x45a290..0x45a2b8`). It returns that entry's type if its threshold is
+  **strictly below** the population (town +0x44); otherwise, or when the list is empty, it
+  returns none. It reads neither the open-needs set (5.4) nor the luxuries, and it never looks
+  past the first entry (`ai-diplomacy-trade.md` 1.4). So the urgent need is the building need
+  with the lowest current threshold, provided the population is above it. Whether that need is in
+  the open set does not matter. Two cases differ from the set: at population = threshold the
+  need is open but not urgent. After an activation whose new threshold is still below the
+  population, the type stays out of the set until the next re-evaluation, but it can still be
+  the urgent need.
+
 ### 5.4 The open-needs set (C, `0045a2c0`)
 
 The town keeps a set of open needs (town +0x4C4, size +0x4D0). Re-evaluation:
@@ -786,6 +817,31 @@ stays open until the next population or type change even if the luxury is delive
 **Closing a building need** does not wait for a re-evaluation: the activation of a staffed need
 building removes its type from the set immediately (5.3). The happiness rises at the next 50-tick
 update.
+
+**Order of the set** (C, instruction level, December 2026; Gold the same, with the set at town
++0x524..+0x530 and its insert at `004623e0`):
+
+- The set is a balanced search tree of numbers (insert `0045c3a0`: descend left when the new
+  number is smaller than the node's, else right; lower bound `0045cc00`, upper bound `0045cc90`,
+  range erase `0045c5e0`). The town creates it with duplicates rejected (the flag at set +8 =
+  town +0x4CC is 0, `0x458d71`), so adding a number already present changes nothing
+  (`0x45c5a0..0x45c5a7`). Removal erases by number.
+- The numbers are the **building type** for a building need (the entry's type, `0x45a2e4`) and the
+  **good id** for a luxury need (6 cake, 7 brandy, 8 cigarillos; `0x45a47f`, `0x45a509`), not
+  the luxury's index plus some offset.
+- So the set has no insertion order. Walking it always gives ascending numbers: **the luxuries
+  first** (6, 7, 8, those that are open), then news 51, police 54, culture 57, tavern 58,
+  temple 59. The order in which needs open (lowest threshold first) plays no role.
+- The re-evaluation visits the building needs in **need-list order** (current threshold, lowest
+  first, 5.3), then the luxuries 6, 7, 8. Its advisor lines are queued, and its rand() calls drawn,
+  in that order, not in set order.
+- Readers: the happiness update (`0x45a8ab`) and the mission goals "open needs at most / at
+  least n" (`0046f1c0`, `0046f200`; Gold names `NeedsLess`, `NeedsMore`) read only the size.
+  Saving writes the numbers in set order (`0045b570`) and loading inserts them again (`0045bb00`).
+  The **only reader of the order** is the needs panel's message (5.7). The computer planner
+  does not read the set at all: its "most urgent need" is the first entry of the need list (5.3).
+- (Other `+0x4C4` / `+0x4D0` reads in the exe, at `0x47d808`, `0x48094c` and `0x41c17e`, are
+  fields of a different object, the global behind `DAT_004b3908`, not a town.)
 
 ### 5.5 Happiness formula (C, `0045a7c0` every 50 ticks)
 
@@ -851,7 +907,31 @@ happiness) and picks its labels like this:
   -> #213 "beginning to decay"; 30..49 -> #214 "decaying" (same swap).
 - Food label: food% >= 100 -> #215 "well supplied", below 100 -> #216 "too little food". #217
   "starving" is unreachable because of the same threshold-order bug.
-- Then the open needs are listed.
+- Then the open needs are listed. The wish icons come from eight bytes of the message, filled
+  from the open-needs set (C, instruction level, December 2026: `0x456c6d..0x456d65` in the
+  message constructor `00456c10`; Gold `MsgDlgMotivation` `0045c880`, the same at
+  `0x45c8dd..0x45c9d7`). Drawing order is in `docs/ui/side-panel.md` class 8 (slots 0..3 are
+  bytes +0x27..+0x2A, then slots 4..7 are bytes +0x23..+0x26; 0xFF = empty):
+  - The message copies the set and walks it in **ascending number order** (5.4).
+  - A building number (its group-0 record is a building, kind +0xA4 = 1) with population
+    **below** the race record's odb **+0x12C** goes into the next byte from +0x27 (slots 0..3).
+  - Every other number goes into the next byte from +0x23 (slots 4..7). That means every luxury,
+    and every building with population at or above +0x12C.
+  - Neither group has a bound check. Afterwards each group with fewer than four entries is padded
+    with 0xFF up to its fourth byte: first the +0x23 group, then the +0x27 group.
+  - With the shipped data, +0x12C equals the base threshold +0x128 (both editions). A building need
+    is in the set only while the population is at or above its current threshold, which is never
+    below the base. So no entry ever goes to slots 0..3, and everything lands in the +0x23 group.
+  - A fifth to eighth entry there runs on into +0x27..+0x2A. The 0xFF padding of the empty +0x27
+    group then wipes it.
+  - **So the panel shows at most four wishes: the first four numbers of the set.** The open
+    luxuries come first (cake, brandy, cigarillos), then news stand, police, culture building,
+    tavern, temple. Further open needs still count for happiness (5.5) but get no icon. For
+    example, own luxury, news, tavern and temple open shows luxury, news, tavern, temple. Add a
+    foreign luxury and the temple drops out.
+  - The +0x12C test is the only place where that field is compared. A record with +0x12C above
+    +0x128 would put a building need into slots 0..3, shown first, until the population reaches
+    +0x12C. The two groups could then overwrite each other. Neither happens with the shipped data.
 
 Advisor lines from the 50-tick update (human towns). All of them are queued with an interval of
 2 D = 120 s (`docs/ui/side-panel.md` 1.1):
@@ -1490,6 +1570,27 @@ What differed:
    in play between site completion and the founder entering (a few ticks).
 7. **Fixed** (mentor = odb +0x130 of the need building, 39..41 for the luxuries). Advisor lines of the need re-evaluation (mentor#29 ff. with their random delay) are not queued
    in ours (display only; see item 4 for the random numbers).
+8. **Open (December 2026).** **Order of the open set, the wish icons and the urgent need** (5.3,
+   5.4, 5.7). Checked against `economy.ts` (`evaluateNeeds`, `needActivated`, `needDeactivated`,
+   `sortNeeds`), `ai-town.ts` (`urgentNeed`) and `hud-pages.ts` (`needsPage`).
+   - **The need list matches.** `Town.needs` is sorted by current threshold and re-sorted at
+     activation and deactivation, and `evaluateNeeds` visits it in that order with one rand() per
+     open need. Ours breaks threshold ties by type id instead of putting the last re-inserted entry
+     first. That makes no difference: no tie can occur with the shipped data (5.3).
+   - **The open set sorts the luxuries last.** `Town.open` is kept in ascending order too, but
+     luxuries are stored as 1000 + good, so they sort after the buildings. The original's luxury
+     numbers 6..8 sort before them. Only the order differs: the size, which happiness, the mission
+     goals and the hash use, is the same.
+   - **The wish icons.** `needsPage` draws every entry of `Town.open` in that order: buildings
+     first, then luxuries, with a fifth icon partly visible at x 185. The original draws at most
+     four, the first four in its order, luxuries first. A faithful Classic draws the open luxuries
+     6, 7, 8 first, then the building types in ascending order, and stops after four. This is
+     display only: the panel can sort its own copy and the stored encoding can stay, so no snapshot
+     change. Showing every wish could be an Enhanced Edition comfort option.
+   - **The urgent need.** The computer planner's urgent need (`ai-town.ts` `urgentNeed`) reads
+     `Town.open[0]`. The original reads the first entry of the need list (`Town.needs[0]`, if its
+     threshold is strictly below the population, never a luxury). The planner side, and what
+     fixing it changes, is in `ai-diplomacy-trade.md` 1.4.
 
 Not a difference: growth speed. Our births per minute match the original's rules for the same
 house completion times (measurement below). Because a birth needs nothing but a free resident

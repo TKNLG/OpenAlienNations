@@ -2138,6 +2138,194 @@ Remaining differences: our planner is synchronous, so "the blocker's planner is 
 (4.7 case 3) has no exact counterpart; plain move orders still use one search with partial ways;
 the found-town and plant jobs keep their distance test on arrival.
 
+### 5.9 Porters piling up at the stores (diagnosis December 2026; Enhanced proposal, not implemented)
+
+**Observation (play test).** In a human town the porters "pile up in front of the stores" while
+supplying the luxury works (type 44: 2 crops + 1 wood per unit, 8.2).
+
+**Mechanism.** Four rules of the original, each specified above, add up to it:
+
+1. **Unbounded input orders** (8.2 "Input requests do not count goods on the way"): a producer
+   files need − local stock at each ordering moment and subtracts nothing already filed or under
+   way. A producer whose input arrives more slowly than it could use it collects open entries
+   without bound. Measured: at the end of the 40,000-tick Classic short-supply runs below, the
+   building's needed list held 46 to 95 entries, not counting the entries already handed to a
+   porter.
+2. **A porter for every entry while one unit lies in the store** (5.3 "Goods that are short"):
+   the stock test is "town stock of the good is not 0", the stock goes down only at pickup and
+   nothing is reserved. When one crop reaches the store, every crop entry the pass reaches gets
+   a porter, until the free porters run out. So the herd is min(open entries, free porters), and
+   rule 1 makes that "all free porters".
+3. **Empty-handed returns** (5.5): the first porter in takes the unit. Every other one picks up
+   nothing, his transport ends after the leave job, and the need goes back into list 1. The
+   number of open entries does not change. The porter is now idle on or beside the store's
+   entrance (4.10 placement). At the next pass he is the free porter nearest to that store,
+   which is where the hand-out measures from (5.3), so the herd forms again at the same door.
+4. **One unit through the door at a time** (4.4, 4.10): only the head of the queue enters, the
+   others ask again every 10 ticks, and every porter of the herd goes in and comes out again
+   (at least 20 ticks inside, placed 20..35 ticks after the eject).
+   - Measured in our build: the interval between two entries when a unit was already queued at
+     the first one. Median 14 ticks, 40 ticks at the 90th percentile, about 9 % of the intervals
+     40 ticks or more.
+   - The median fits 4.4 / 4.10: 5 ticks for admission plus 0..10 ticks of retry phase.
+   - Samples of the long intervals all showed the same chain. The admitted head was still one
+     or two cells off and waited for its last step: a porter coming out had just been placed on
+     the entrance (4.10). If he was idle he was pushed aside first, and then came the head's own
+     step time. The rules of 4.7 and 4.10 produce this chain.
+   - How often it happens in the original was not measured, so a door-level difference of ours
+     in the tail is not ruled out. It does not change the verdict below: with rule A the queues
+     stay short.
+
+Nothing here is specific to the luxury works. It hits **any building whose good is short**. The
+luxury works is the usual victim in a human town because its crops are the good the player keeps
+short on purpose: the conversion ring turns a share of every crop delivery into food
+(`economy.md` 7) and farms are slow, while its wood is usually in stock. An armoury short of
+wood behaves the same, and so do construction sites short of a good (measurements below).
+
+**Verdict: original behaviour, not a deviation of ours.** Classic keeps it. The specs settle
+every step:
+
+- 5.3 for the stock test and the absent reservation (instruction level `0x46ff03`..`0x470099`).
+  Re-checked for this diagnosis: at `0x46ff5d`..`0x46ff69` the only value read is the town's
+  stock word of that good (town +0x88 + 4 × good), and the branch is "not zero".
+- 8.2 for the ordering. Re-checked: at `0x474c9d`..`0x474d04` the stock is subtracted from the
+  record's need, then one needed entry and one list-2 request are filed per missing unit, and
+  nothing else is subtracted.
+- 5.5 destructor (`0x47c199`..`0x47c239`) for the list-1 re-file.
+- 4.4 / 4.10 for the door.
+
+Our build follows all four: `logistics.ts` `runDispatcher`/`dispatchBuilding`, `orderInputs`,
+`atSource` with the phase-2 failure and `cleanup`, `enter`/`runLeave`. The Enhanced Edition
+currently has no logistics rule of its own, and the measurements were identical in both
+editions. That is partly by construction: food was held with room in the harness, so the
+Enhanced crop conversion (R3, 4 food per converted crop) converted the same share of crops. In a
+real game R3 changes how short the crops are (fewer are needed for food), not the mechanism.
+
+**Measurements** (headless harness, 40,000 ticks, scratch only, not part of the repo):
+
+- Town: Pimmon mission 0 without computer players, the town hall as the only store, 12 porters,
+  and an active luxury works with its operator. Food was kept with room so the conversion ring
+  works.
+- Supply, one of three set-ups: crops and wood added to the town stock at fixed intervals
+  (wood 1 per 100 ticks); two farms and two woodcutters with the crop ring set; or the Amazon
+  mission 0 town (19 porters, its own farm).
+- "Trips per input" counts every transport dispatched for the building, divided by the input
+  units delivered. Its minimum is 1.33 (3 inputs + 1 output pickup per unit), lower when
+  combined trips happen.
+- "At the door" counts the porters within 2 cells of the store's entrance: idle + queued.
+- A and B are the proposed rules below.
+
+| set-up | rules | made | trips per input | empty trips | hall queue mean / max / % of ticks ≥ 3 | door wait mean / p90 (ticks) | at the door idle + queued | free porters (mean) |
+|---|---|---|---|---|---|---|---|---|
+| crops 1 per 100 ticks (enough) | Classic | 120 | 1.34 | 1 | 0.12 / 2 / 0 | 4 / 6 | 0.65 + 0.12 | 9.6 |
+| same | A + B | 120 | 1.34 | 0 | 0.14 / 3 / 0.4 | 8 / 24 | 0.64 + 0.14 | 9.7 |
+| crops 1 per 200 ticks (short) | Classic = Enhanced today | 98 | 5.53 | 1,256 | 2.63 / 10 / 49 | 55 / 118 | 3.8 + 2.6 | 5.1 |
+| same | A only | 98 | 1.33 | 0 | 0.06 / 2 / 0 | 2 / 3 | 0.2 + 0.1 | 10.3 |
+| same | B only | 98 | 1.65 | 100 | 0.07 / 2 / 0 | 3 / 3 | 0.4 + 0.1 | 10.2 |
+| same | A + B | 98 | 1.33 | 0 | 0.05 / 2 / 0 | 2 / 3 | 0.2 + 0.05 | 10.3 |
+| same, 22 porters | Classic | 98 | 5.69 | 1,311 | 11.8 / 21 / 90 | 261 / 381 | 2.9 + 9.3 | 5.8 |
+| same, 22 porters | A + B | 98 | 1.33 | 0 | 0.05 / 2 / 0 | 3 / 5 | 0.2 + 0.05 | 20.3 |
+| farms + woodcutters, ring 50 % | Classic | 72 | 5.70 | 970 | 2.2 / 11 / 40 | 45 / 99 | 3.5 + 1.9 | 4.6 |
+| same | A + B | 73 | 1.27 | 0 | 0.17 / 3 / 0.2 | 5 / 13 | 1.7 + 0.1 | 8.7 |
+| farms + woodcutters, ring 30 % | Classic | 98 | 4.54 | 967 | 2.2 / 11 / 43 | 42 / 93 | 2.9 + 2.0 | 4.2 |
+| same | A + B | 104 | 1.30 | 0 | 0.22 / 4 / 0.4 | 7 / 17 | 1.2 + 0.2 | 8.1 |
+| Amazon town, ring 50 %, no added crops | Classic | 38 | 9.19 | 940 | 6.3 / 21 / 76 | 163 / 325 | 4.7 + 4.3 | 8.8 |
+| same | A + B | 40 | 1.28 | 0 | 0.11 / 3 / 0 | 5 / 9 | 0.7 + 0.1 | 16.5 |
+| Sajiki mission 0, crops 1 per 200 | Classic | 99 | 5.23 | 1,177 | 3.0 / 11 / 53 | 68 / 148 | 3.9 + 2.8 | 5.4 |
+| same | A + B | 99 | 1.13 | 0 | 0.07 / 2 / 0 | 2 / 2 | 0.1 + 0.1 | 11.0 |
+| armoury instead, wood 1 per 200, iron enough | Classic | 103 | 4.39 | 962 | 2.0 / 11 / 38 | 52 / 116 | 3.2 + 2.0 | 6.2 |
+| same | A + B | 103 | 1.33 | 0 | 0.07 / 2 / 0 | 4 / 5 | 0.3 + 0.1 | 10.3 |
+
+More set-ups:
+
+- **One warehouse:** the queue moves to the warehouse nearest the luxury works (mean 2.5, max 9,
+  ≥ 3 in 45 % of ticks); otherwise Classic is much the same (6.4 trips per input, 1,531 empty
+  trips) and A + B removes it (0 empty, queue max 2). The 2 × queue term of
+  store selection (4.3) cannot spread a herd: all its porters are handed out in one pass, while
+  the queue is still empty.
+- **Construction sites:** four house sites, wood 1 per 150 ticks, no producer, 20,000 ticks.
+  Classic: 31 wood transports for 8 units delivered, 23 empty plus 2 empty stone trips; the two
+  sites the stone allowed were finished at ticks 1,334 and 1,847. With A: 8 transports, none
+  empty, finished at 814 and 1,328.
+- **The mine** could not be placed in this harness. The armoury stands in for "another producer".
+
+Output stays the same or rises with the rules: the scarce good sets it, not the porters. One
+set-up removed a crop from the store stock at fixed intervals (a synthetic consumer). There,
+output fell with A + B (92 → 76): in Classic the herd camping at the door had beaten that
+consumer to the crops. The consumer took 149 crops instead of 91, while 303 crops came in instead
+of 277. The original has no such consumer: the ring converts at delivery (`economy.md` 7), and
+the ring rows show no loss. So this set-up is an artifact and is not counted.
+
+**Proposal for the Enhanced Edition (our design; both rules in every town, human and computer;
+Classic unchanged):**
+
+- **A. The dispatcher counts goods already promised.**
+  - What counts as promised: at the start of each transport pass (5.3 step 1, together with the
+    free-porter list), count per good the town's units whose transport (current, or queued
+    behind a leave job) meets all of these:
+    - its source is a store;
+    - a good to fetch is set;
+    - it has not picked the good up yet (still on the way to the source, or in its door queue).
+  - The stock test: during the pass a needed good counts as in stock only while the town stock
+    minus the promised units is above 0.
+  - Counting during the pass: each building entry handed out with a store as source adds 1 for
+    the good it fetches (the front needed good after the reorder).
+  - What promises nothing: a porter who already carries the good and goes straight to the
+    building (5.3), and an output trip.
+  - Scope: the building entries of all four lists (training, construction and production
+    goods). Nature entries (list 3) are unchanged; they have their own reservation.
+  - The advisor's "you lack X" in the branch with nothing to serve is said only when no needed
+    good has town stock above 0 (the Classic condition). A unit that lies in the store but is
+    already promised therefore says nothing. This clause was not in the measured prototype; it
+    changes no numbers.
+  - The count is made from the live jobs at every pass: no new saved state, no snapshot
+    version, the hash is unchanged.
+  - What can still send a porter back empty: stock that leaves between hand-out and pickup by
+    another way (a merchant's sale, the convert-now button, a computer buyer). The need is then
+    re-filed as in 5.5.
+- **B. A producer's input orders count what is already open.** At the three ordering moments of
+  8.2, the amount filed per input good is need − local stock − the building's open needed entries
+  of that good − the units of that good under way to it (transports with this building as
+  requester and that good to fetch, before the drop), not below 0.
+  - This bounds a producer's open requests to one run's need.
+  - With inputs on time it files exactly what Classic files, because both subtractions are 0
+    then.
+  - It is the rule our build had until November 2026 (8.2 "Our build").
+  - No new state.
+
+A alone removes the herd but keeps the unbounded backlog: when supply comes back, the producer
+still takes every unit first. B alone limits the herd to one run's need (2 porters for 1 crop),
+and some empty trips remain. Together they give the A + B rows: no empty trips, short queues,
+and 4 to 15 more free porters for other work. The one-at-a-time door and its 10-tick retry stay:
+with A the queue stays short, and the handbook's jam at a busy store remains possible.
+
+Two further measures, from the same runs:
+
+- **Latency.** Ticks from filing an input request to its delivery, oldest request first.
+  - For the short input: in Classic a mean of 4,100..10,100 ticks (90th percentile up to
+    18,000), because the backlog keeps growing. With A + B a mean of 250..750 ticks.
+  - For the plentiful input (wood for the luxury works, iron for the armoury): 165..465 ticks in
+    Classic and 90..170 ticks with A + B.
+- **Idle porters while a servable request waits.** These are free porters at ticks when some
+  open entry had its good in stock, or an output waiting.
+  - In the short-supply runs, Classic averages 0.4..0.8. With A + B the average is 1.2..3.6,
+    because rule A holds porters back while the unit in the store is already promised.
+  - So idle porters are not the cause. The cause is sending too many.
+
+**Computer players.** The mechanism is the same:
+
+- Their haulers are the porter gang (group 50, 5.3), so a herd is bounded by the gang's size.
+- B bounds each producer's open requests to one run's need there too. It is therefore expected
+  (not measured on a computer town) to ease the hogging described in 8.2, where a computer town
+  with two mines had wood at 0 in 82 % of ticks.
+- Under the Enhanced rules the computer towns would get more porters free for construction and
+  their own luxury works. That changes Enhanced benchmark results, which must be re-measured with
+  the computer-player work (`enhanced-edition.md` 2.13).
+
+*Placement note:* this is Enhanced Edition design, which normally lives in
+`docs/game/enhanced-edition.md`. It was written here because this diagnosis could edit only this
+file, and it should move there when the rules are implemented.
+
 ---
 
 ## 6. Construction

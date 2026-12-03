@@ -175,8 +175,11 @@ other jobs write into:
 Nothing is planned while the town has more construction sites than twice its builders
 (sites > 2 x (builders + builders queued for training)).
 
-Inputs: P = max(1, population); the most urgent open need (`0045a290`: the **first entry** of
-the town's open-need list, if its threshold is **strictly below** the population, or none); the
+Inputs: P = max(1, population); the most urgent need (`0045a290`, Gold `00460300`: the type of
+the **first entry of the town's need list**, town +0x4BC, if its threshold is **strictly below**
+the population, or none). That list holds every need entry sorted by **current threshold**,
+lowest first (`economy.md` 5.3). The **open-needs set is not read**, the luxuries are never
+urgent, and only the first entry is ever looked at (C, `0x45a290..0x45a2b8`); the
 number of **free** porters of group 0 and of free builders of group 0 (section 0); the porter
 count (town list, all porters of the town whatever their group); housing capacity H = number of
 houses x resident places of the first house + number of large houses x resident places of the
@@ -213,7 +216,7 @@ Normal targets (N >= 5):
 | 44 luxury works | number of farms | |
 | 39 barracks | 1 if P > 15 | |
 | 42 embassy | 1 if P > 15 and this is the player's first town | |
-| 54 police station | 1 if P >= 18 | |
+| 54 police station | 1 if P >= 18 | written **after** the urgent-need row (`0x46b9e8`, the urgent write is at `0x46b7f3`; every branch in between rejoins before it), so it replaces whatever the urgent need set for the police station |
 | 48 market | 1 if P > 20 | |
 | 49 bank | 1 if income (town +0x494) > 110 | |
 | 47 library | 1 if research spending (town +0x49C) > 100 | |
@@ -221,7 +224,7 @@ Normal targets (N >= 5):
 | 43 creature yard | 1 if P > 40 and the town id is odd | |
 | 56 mage tower / alchemist / cult site | 1 if P > 40 and the town id is even | |
 | 52 / 53 outposts | current + 1 of the large outpost if it can be built (menu state 1, so also the goods), else of the small one, when the town area (cells) < (buildings + sites) x 20 + 40 | town area = 4 x the number of half-resolution area points (`0044e270`: the territory record's block count, `economy.md` 11.1, 11.5). A lone town hall has 373 blocks = 1,492 cells, so the rule asks for the first outpost only from **73 buildings and sites** on (20 x 73 + 40 = 1,500); with one large outpost more (up to 2,984 cells) from 148 (C for the formula, `0x46b74d..0x46b7a3`; the numbers follow) |
-| most urgent need (tavern, news stand, police, temple, culture) | current + 1, with chance 1/30 per evaluation, only if every existing building of that type is active (state 2; a site or an unstaffed building fails) | rand() is drawn whenever there is an urgent need, **before** the "all active" test |
+| most urgent need (the first need-list entry: tavern, news stand, police, temple or culture) | current + 1 (current = the town's type list, sites included), with chance 1/30 per evaluation, only if every existing building of that type is active (state 2; a site or an unstaffed building fails) | rand() is drawn whenever there is an urgent need, **before** the "all active" test (C, `0x46b7aa..0x46b7fa`). For the police station the result is overwritten by the police row above: the draw is spent and the target stays 1 |
 
 House rule: a new house is wanted only if H < 150 and O > 50 % (O >= 51), and then if any of:
 the porter share is under 50 %; the free share is under 5 %; there is no free porter; or (there
@@ -232,14 +235,84 @@ and either no builder is free, P >= 70, or the wood or the stone store has 20 or
 (C, `0046b490` from `0x46b87d`)
 
 Order of rand() in phase 0: the urgent-need draw (only when there is an urgent need and N >= 5
-without porter shortage), then, in the race's building-list order, one draw for each outpost or
-watchtower request (the sign, 1.5) and one for a house request when the large house is buildable
-and P > 20 (the 2/3 substitution).
+without porter shortage; an urgent police station draws too), then, in the race's building-list
+order, one draw for each outpost or watchtower request (the sign, 1.5) and one for a house
+request when the large house is buildable and P > 20 (the 2/3 substitution).
 
 Then for every building type of the race (in the race's building-list order), the target is
 raised by the extra-want array C. If the current count is below the target and **no building of
 that type is still a construction site**, a build request is queued (one site per type at a
 time). (C)
+
+**Which need buildings the computer player builds, and where it stops** (consequences of the
+rules above and of `economy.md` 5.3; worked out from the rules, not measured in the original).
+The urgent need is the need with the lowest current threshold, and staffing a building of that
+type raises its threshold by x 2.2. So the planner works through the needs in order of their
+current thresholds:
+
+- The best case assumes that every wanted building is built and staffed in time. Then a town gets
+  a tavern from 16 people (threshold 15) and a news stand from 26 (25). Its first police station
+  comes from its own row at 18 people. Once staffed, the police threshold is 68.
+- Then follow a second tavern from 34 (33), a temple from 36 (35), a cultural building from 46
+  (45) and a second news stand from 56 (55).
+- The list is then police 68, tavern 72, temple 77, culture 99, news 121. From **69 people** on,
+  the urgent need is the police station for good. Its draw is overwritten by the police row
+  (target 1), so the rule **never asks for another need building**: no third tavern (72), no
+  second temple (77), no second cultural building (99), however large the town grows. While a
+  police station is active, its 68 is below each of those thresholds, so none of them can come
+  first. So these rules give a computer town at most 2 taverns, 2 news stands, 1 police station,
+  1 temple and 1 cultural building. Going by the targets above and the extra-want writers listed
+  in 1.3 (not re-read for this), no other planner rule asks for need buildings. Without an
+  active police station its entry stays at 31 and stops the chain even earlier (next point).
+- **Nothing is skipped.** While the first entry's building cannot be requested, no other need
+  building is planned through this rule. That covers:
+  - its invention is missing (dv.odb +0xE4: tavern 8, police 10, news stand 11, temple 13,
+    culture 19);
+  - its goods are not in stock (the temple needs 1 iron, 1.5 menu state);
+  - a site of that type exists;
+  - an existing building of that type is unstaffed. An inactive building also keeps the threshold
+    low, so it stays first.
+- Examples: an unstaffed police station (threshold 31) blocks every other need building from 32
+  people once the first tavern and news stand are staffed. A temple waiting for iron or for
+  invention 13 blocks the cultural building and the second news stand.
+- At 1/30 per evaluation (every 100 ticks), a buildable urgent need waits about 3,000 ticks for
+  its draw on average.
+
+*Our build (December 2026, `ai-town.ts` `urgentNeed` and `classicTargets`): differs from the
+original in two points.*
+
+- *The urgent need comes from the open set.* `urgentNeed` reads the first entry of `Town.open`,
+  the open needs sorted by type id with the luxuries (stored as 1000 + good) after them, and
+  checks that entry's threshold against the population. So ours picks the news stand whenever its
+  need is open, then police, culture, tavern and temple. A luxury that stands first draws but
+  builds nothing. The original reads `Town.needs[0]`, the lowest current threshold, and never a
+  luxury. Even the number of draws differs: ours draws when the lowest-id open need is below the
+  population, the original when the lowest-threshold need is.
+- *The police order.* `classicTargets` sets the police target before the urgent-need block. So an
+  urgent police station in ours raises the target to current + 1, and a second police station can
+  come; in the original the police row overwrites it.
+
+*A faithful Classic build would change two things:*
+
+- *(a)* The urgent need becomes the type of `Town.needs[0]` if its threshold is below
+  `Town.population`, else -1, with no luxury branch and no read of `Town.open`.
+- *(b)* The police target (P >= 18) is written after the urgent-need block, or the urgent write is
+  skipped for type 54, but the draw is kept.
+
+*What that changes:*
+
+- *Saves:* no state is added, so no snapshot change.
+- *Random numbers:* the computer players' stream changes (other draws), so seeded games and
+  `ai-bench` numbers change.
+- *Behaviour:* Classic computer towns build taverns first, never a second police station, and
+  stop asking for need buildings as described above.
+- *The Enhanced planner:* in the working tree of December 2026 it starts from `classicTargets`,
+  so it inherits (a) and (b) wherever its own need rules do not replace the urgent-need target.
+  The stall at the police station and behind an unbuildable first entry is an original quirk, a
+  target for the Enhanced Edition's "need buildings when the need opens" (`enhanced-edition.md`
+  2.13). It could, for example, walk the need list in its order and take the first entry it can
+  build, with police stations as the list asks. Gating (a) and (b) on the edition would keep the
+  Enhanced planner's behaviour as it is today.
 
 The **race's building list** and its **unit list** (1.6) are filled when `dv.odb` is read
 (`0040e770`): every record of the race's group with kind 1 (buildings) or kind 0 (units) is
@@ -250,7 +323,9 @@ order 37..61 for all three races. The units come in type order 9..36 for the Saj
 
 Everything else in this section was re-read in December 2026 (every target, condition and
 draw of `0046b490`, branches confirmed in the listing): no other difference to the tables
-above was found.
+above was found. Two points were settled later that month, at instruction level in both editions:
+the urgent need's source (the need list, not the open-needs set) and the police row overwriting
+the urgent write (Gold: urgent write `0x4749e1`, police row `0x474bce`).
 
 ### 1.5 Build queue and placement (C)
 
