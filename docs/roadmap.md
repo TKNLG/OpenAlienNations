@@ -68,7 +68,8 @@ the HD setting; Classic never uses it. An optional `"enhanced"` map in `hd/manif
 language of the player's game data, "*" = any), files under `hd/enhanced/`; format and rules in
 `ui/side-panel.md` 10 "Edition art". Ships (December 2026): the main-menu picture with a plank
 "Enhanced Edition" (in every language, maintainer's choice) mounted on the board's lower edge
-under the title.
+under the title, and a nailed-on paper scrap "Open" at the board's top left, so the board reads
+"Open Alien Nations". *Put aside:* a sharper title (kept original for its nostalgia).
 
 Ideas (Enhanced Edition only):
 
@@ -88,6 +89,12 @@ Ideas (Enhanced Edition only):
   D2: stop quirk, toggle stall, orphaned marks, stale list, library price). *Still ideas:*
   direct switching between projects without a stop (the old one keeps its progress), and maybe
   letting two towns research one invention together
+- Loading (both editions, our addition; not built, maintainer decision December 2026): measurements
+  and a design in `architecture/preload.md`. Preloading all data (150-200 MB) on a startup screen
+  with a progress bar was judged too much over the internet; today's lazy loading is fast on a LAN.
+  Kept for later: the startup screen's bar design "A" (the menu's volume slider on the loading
+  picture), and the smaller fix for the short pop-ins over the internet: fetching the race's
+  building and unit sprites in the background after the mission start
 - Quality-of-life options that the original lacks
 - Smooth unit movement: constant-speed interpolation between cells instead of the original's
   stepwise "hiccup" walk (Classic reproduces the original cadence). *Exists:* setting

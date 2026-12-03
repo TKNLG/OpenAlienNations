@@ -1931,7 +1931,10 @@ player's own small drawing.
   file under `hd/enhanced/` per language of the player's game data (`de`, `en`, `fr`, as
   `i18n.ts` `detectLang` finds it), `*` for any language; the language's own entry wins over
   `*`; no matching entry = the original (or the pack image) stays. File names are plain
-  relative paths (no `..`, no leading `/`). The image is drawn into the picture's logical
+  relative paths (no `..`, no leading `/`). The server sends `hd/` files with a one-day cache
+  time (the manifest itself is checked on every visit), so a changed picture must get a new file
+  name: the shipped files carry the first 8 hex digits of their SHA-256 (`mainmenu-de.<hash>.webp`).
+  The image is drawn into the picture's logical
   rectangle like pack art (scaled once to the shown resolution), so any pixel size works; 4x
   (3200 x 2400 for an 800 x 600 menu picture) matches the pack. It is linked when the picture is
   first decoded in the Enhanced Edition (or when the edition switches to it) and dropped from
@@ -1940,13 +1943,21 @@ player's own small drawing.
   copies (sprite buttons, race figures) keep the original. Code: `pickEditionArt` in
   `src/client/edition.ts` (test `test/edition.test.ts`), loading and drawing in `ui-assets.ts`.
   The pack tools (`tools/hdpack`) do not write this map: keep it when the manifest is rebuilt.
-- **Shipped edition art:** `MAINMENU` frame 0. On the original board, right under the title, a
-  plank with the words "Enhanced Edition" (the same in every language, maintainer's choice). The
-  plank's wood and riveted strips are cut from the board itself, and the lettering is the HD
-  title font (`dv18pt`), gold with a dark rim. `hd/enhanced/mainmenu-de.webp` is drawn on the
-  German "Die Völker" picture (`de`); `mainmenu-en.webp` on the "Alien Nations" picture (`en`,
-  `fr`, `*`). Both are 3200 x 2400 and were made with local tooling (not in the repo). Like `hd/`,
-  they are derived from the original art (NOTICE).
+- **Shipped edition art:** `MAINMENU` frame 0, two additions to the original board.
+  - Right under the title, a plank with the words "Enhanced Edition" (the same in every language,
+    maintainer's choice). Its wood and riveted strips are cut from the board itself, and the
+    lettering is the HD title font (`dv18pt`), gold with a dark rim.
+  - At the board's top left, a torn scrap of the menu's own parchment with the word "Open", in the
+    menu's dark brown and the title font, fixed with two nails and tilted a little. With the title
+    it reads "Open Alien Nations", the project's name (on the German board "Open" stands next to
+    "Die Völker"; maintainer's choice, December 2026).
+  - `hd/enhanced/mainmenu-de.<hash>.webp` is drawn on the German "Die Völker" picture (`de`),
+    `mainmenu-en.<hash>.webp` on the "Alien Nations" picture (`en`, `fr`, `*`). Both are
+    3200 x 2400 and were made with local tooling (not in the repo). Like `hd/`, they are derived
+    from the original art (NOTICE).
+  - *Considered and put aside (December 2026):* a sharper title (the original letters sharpened
+    in place, keeping shapes, bevel and glow). It looked crisper, but the maintainer kept the
+    original for its nostalgia.
 
 ## 11. Open points
 
