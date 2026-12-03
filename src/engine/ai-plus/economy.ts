@@ -14,6 +14,7 @@
 import type { Job } from '../scheduler.ts';
 import type { Entity } from '../world.ts';
 import type { Town } from '../economy.ts';
+import { HumanRule } from '../economy.ts';
 import type { Ai } from '../ai.ts';
 import type { AiTown } from '../ai-town.ts';
 import type { AiPlus } from './index.ts';
@@ -340,11 +341,12 @@ function gather(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   // add-on: each fishing boat without a fishing job goes to the nearest fish of the harbour (2.11)
   if (w.addon && eco.space(t, FOOD) > 5) fishing(ai, t, s);
   // the original's wood, stone and food gifts for the computer (1.8; wood and stone kept by
-  // maintainer decision, food open, 2.5); its wood-to-iron conversion is not made (maintainer
-  // decision 2026-12-03): iron comes from mines and merchants only (2.5 "Iron")
+  // maintainer decision, food open, 2.5; no food gift under the measuring switch of 2.13); its
+  // wood-to-iron conversion is not made (maintainer decision 2026-12-03): iron comes from mines
+  // and merchants only (2.5 "Iron")
   if (eco.space(t, WOOD) > 5 && !woodOk && t.stock[WOOD] === 0) t.stock[WOOD] = Math.min(2, cap);
   if (eco.space(t, STONE) > 5 && !stoneOk && t.stock[STONE] === 0) t.stock[STONE] = Math.min(2, cap);
-  if (eco.space(t, FOOD) > 5 && !huntOk && !bushOk) eco.addGood(t, FOOD, 2);
+  if (!eco.humanRule(HumanRule.Food) && eco.space(t, FOOD) > 5 && !huntOk && !bushOk) eco.addGood(t, FOOD, 2);
 }
 
 /** the fish an add-on fishing boat may take (naval `catchable`: types 41..45 of the nature group, not all reserved) */

@@ -21,6 +21,42 @@ export const CROP_FOOD_ENHANCED = 4;
 /** food per converted crop for an edition (both conversion paths and the raw-material page use it) */
 export const cropFood = (edition: string | undefined): number => (edition === 'enhanced' ? CROP_FOOD_ENHANCED : CROP_FOOD_CLASSIC);
 
+/**
+ * Enhanced Edition measuring switches (docs/game/enhanced-edition.md 2.13, "Human rules"): bits of
+ * `World.humanRules`, each giving the Enhanced computer towns one rule of a human town instead of
+ * the computer-player rule of ai-diplomacy-trade.md 1.14. Off by default, set only by the
+ * benchmark tool (no menu); Classic worlds always have 0.
+ * - Happiness: the human happiness formula (5.5) and the human criminal divisor 9 / 18 (3.2), so
+ *   births, criminal births and decay (5.8) follow happiness as in a human town;
+ * - Food: no +2 food gift (ai-diplomacy-trade.md 1.8; the wood and stone gifts stay);
+ * - Imports: computer buyers pay for merchant imports from other races (ai-diplomacy-trade.md 4.4);
+ * - Hauling: the human porter rules: every free porter of group 0 hauls (not only the porter gang,
+ *   1.10), and idle porters get the leisure job of a human town (units-and-jobs.md 5.7).
+ */
+export const HumanRule = { Happiness: 1, Food: 2, Imports: 4, Hauling: 8 } as const;
+/** all bits of `HumanRule` */
+export const HUMAN_RULES_ALL = 15;
+/** the switch names in bit order (the benchmark's `--rules` list) */
+export const HUMAN_RULE_NAMES = ['happiness', 'food', 'imports', 'hauling'] as const;
+
+/**
+ * The happiness formula (5.5, `0045a7c0`) as a pure function: crime%, food%, needs% and the
+ * happiness with the motivation bonus (`bonus` 1 when the bonus branch was taken). Population > 0.
+ */
+export function happinessFormula(criminals: number, population: number, food: number, openNeeds: number,
+  motivationSpent: number, income: number): { crime: number; foodPct: number; needsPct: number; h: number; bonus: number } {
+  const crime = Math.trunc((criminals * 100) / population);
+  const foodPct = Math.min(100, Math.trunc((food * 100) / Math.max(1, Math.trunc(population / 5))));
+  const needsPct = Math.trunc(100 / (openNeeds + 1));
+  let h = Math.trunc((needsPct - crime + 100 + foodPct) / 3);
+  let bonus = 0;
+  if (h < 100 && income !== 0) {
+    bonus = 1;
+    h = Math.min(100, h + Math.trunc((motivationSpent * 100) / income));
+  }
+  return { crime, foodPct, needsPct, h, bonus };
+}
+
 /** goods indices (odb.md); luxuries are 6 + race */
 export const Good = { Crop: 0, Wood: 1, Stone: 2, Food: 4 } as const;
 export const GOODS = 9;
@@ -186,6 +222,8 @@ export interface EconomyHost {
   /** the world's edition (World.edition); absent = classic. The Enhanced Edition converts a crop
    *  into 4 food (`cropFood`, enhanced-edition.md R3) */
   readonly edition?: string;
+  /** Enhanced Edition measuring switches (`HumanRule` bits, World.humanRules); absent or 0 = none */
+  readonly humanRules?: number;
   /** computer players (ai-diplomacy-trade.md 1.11): a laboratory of a computer town became active */
   aiLabActive?(t: Town): void;
   /** computer players (1.11): a computer town completed its research project */
@@ -307,9 +345,17 @@ export class Economy {
     const sch = this.host.sched;
     sch.create(JobKind.Consumption, t.id, ROUND, [0, 0, 0, 0]);
     sch.create(JobKind.TownStatus, t.id, 1, [0]);
-    if (!p.computer) sch.create(0x03, t.id, 199);   // leisure visits for idle porters (units-and-jobs.md 5.7)
+    // leisure visits for idle porters (units-and-jobs.md 5.7); a computer town only under the
+    // human hauling switch (enhanced-edition.md 2.13)
+    if (!p.computer || this.humanRule(HumanRule.Hauling)) sch.create(0x03, t.id, 199);
     return t;
   }
+
+  /** an Enhanced measuring switch is set (`HumanRule` bit; always false in Classic) */
+  humanRule(bit: number): boolean { return ((this.host.humanRules ?? 0) & bit) !== 0; }
+
+  /** the town's nation is a human, or a computer nation under the human happiness switch (5.5, 3.2; enhanced-edition.md 2.13) */
+  private humanHappiness(p: Player): boolean { return !p.computer || this.humanRule(HumanRule.Happiness); }
 
   /** a town founded in play gets its goods when its town hall becomes active (units-and-jobs.md
    *  11.4): column 1 of the mission table if it is the race's only town, else 10 wood/stone/food */
@@ -476,7 +522,7 @@ export class Economy {
     if (!t || !r || b.occupancy >= r.residents) return null;
     b.occupancy++;
     const p = this.players[t.race];
-    const d = p?.computer ? 36 : t.happiness < 90 ? 9 : 18;
+    const d = p && !this.humanHappiness(p) ? 36 : t.happiness < 90 ? 9 : 18;
     const unitType = t.population !== 0 && t.population % d === 0 ? T.Criminal : type;
     // born inside (resident, not on the map) and ejected through the leave job (units-and-jobs.md 4.10)
     const [dx, dy] = [r.doorDx, r.doorDy];
@@ -850,22 +896,20 @@ export class Economy {
     const hall = this.host.get(t.hall);
     // the bonus flag is cleared for every town, whatever follows (5.5)
     t.bonus = 0;
-    // only for human towns with population whose first town hall is active (5.5)
-    if (!p || p.computer || t.population <= 0 || !hall || !hall.active) {
+    // only for human towns with population whose first town hall is active (5.5); Enhanced
+    // computer towns too under the human happiness switch (enhanced-edition.md 2.13)
+    if (!p || !this.humanHappiness(p) || t.population <= 0 || !hall || !hall.active) {
       t.crime = 0; t.foodPct = 100; t.needsPct = 100; t.happiness = 100;
       return;
     }
     const before = t.happiness;
-    const criminals = this.count(t, T.Criminal, false);
-    t.crime = Math.trunc((criminals * 100) / t.population);
-    t.foodPct = Math.min(100, Math.trunc((t.stock[Good.Food] * 100) / Math.max(1, Math.trunc(t.population / 5))));
-    t.needsPct = Math.trunc(100 / (t.open.length + 1));
-    let h = Math.trunc((t.needsPct - t.crime + 100 + t.foodPct) / 3);
-    if (h < 100 && t.income !== 0) {
-      t.bonus = 1;
-      h = Math.min(100, h + Math.trunc((t.motivationSpent * 100) / t.income));
-    }
+    const f = happinessFormula(this.count(t, T.Criminal, false), t.population, t.stock[Good.Food], t.open.length, t.motivationSpent, t.income);
+    t.crime = f.crime; t.foodPct = f.foodPct; t.needsPct = f.needsPct;
+    if (f.bonus) t.bonus = 1;
+    const h = f.h;
     t.happiness = h;
+    // computer players have no advisor (ai-diplomacy-trade.md 1.14)
+    if (p.computer) return;
     // advisor lines (5.7, side-panel.md 1.1.3): each with 2 D, arming the others of the group;
     // mentor#28 "dissatisfied" is never said (its branch is unreachable in the original)
     if (t.foodPct < 100) {

@@ -26,7 +26,9 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
    patrols, founding, research, market settings, diplomats. It is smarter in deciding, not
    richer. The computer-player rules of Classic (ADT 1.14: happiness fixed at 100, criminal
    divisor 36, the wood, stone and food gifts, free imports, only gang porters haul) stay at
-   first; changing them is a balance decision taken from measurements (section 4). One is gone:
+   first; changing them is a balance decision taken from measurements (section 4). The aim is
+   the human rules for the computer player too (2.13: the inventory of every computer/human
+   difference and the measuring switches; section 4 "Human rules, step 1: measured"). One is gone:
    the original's **wood-to-iron conversion** (ADT 1.8: 2 wood into 1 iron every 150 ticks in
    every town, no mine needed) is not made in the Enhanced Edition (maintainer decision
    2026-12-03); its computer player gets iron from mines and merchants like a player (2.5
@@ -1159,6 +1161,88 @@ clearly stronger. Missions (also Enhanced campaigns) play on Normal.
   per level, an army that launches on Schwer only, Leicht's first attack tick, offence recruiting
   and gold).
 
+### 2.13 Human rules for the computer player (step 1: measuring switches, not a rule yet)
+
+The maintainer's aim (December 2026): the Enhanced computer player plays by exactly the rules of
+a human player, with no computer-player rule of ADT 1.14 and no information a player would not
+have, so it has to look after its towns' needs, need buildings and food like a player. The worry
+is that under these rules it bricks itself, as the original computer player often did even with
+its rules. Three steps: (1) measure what today's computer player does under the human rules,
+**without changing how it decides anything** (this section and section 4 "Human rules, step 1:
+measured"); (2) teach it to look after the needs; (3) switch the rules on for real. Until step 3
+nothing changes in a game: the switches below exist for the benchmark only.
+
+**Inventory.** Every place where a rule depends on a nation being a computer player, from the
+specs (ADT 1.14, 1.15, `economy.md` 3.2, 5.5, 5.8, `units-and-jobs.md` 5.7, 11, `fog-of-war.md` 6,
+9, `addon.md` 5.1, `combat.md` 9.2) and from our engine (every reader of `Player.computer` and
+`Ai.isComputer`, the AI groups, the AI's own scans of the world). "Advantage" and "handicap" are
+for the computer player:
+
+| # | difference | where | kind | weight | switch |
+|---|---|---|---|---|---|
+| 1 | happiness not computed: always 100 (crime% 0, food% and needs% 100) | `economy.md` 5.5; `Economy.updateHappiness` | advantage: births never fail (3.2), no decay from unhappiness (5.8) | the largest (section 4) | **happiness** |
+| 2 | criminal divisor 36 instead of 9 (happiness below 90) or 18 | `economy.md` 3.2; `Economy.birth` | advantage: a half to a quarter of the criminals | medium (section 4) | **happiness** (with 1) |
+| 3 | building decay below happiness 50 never applies (decay at money 0 does, for every nation) | `economy.md` 5.8; `Economy.decay` | advantage | follows from 1 | **happiness** (follows) |
+| 4 | food gift: +2 food every 150 ticks when the hunters and bush porters found nothing | ADT 1.8; `ai-plus/economy.ts` `gather` | advantage | large: a third to a half of the computer towns' food (section 4) | **food** |
+| 5 | wood and stone gifts: the stock set to 2 at 0 when nothing was found | ADT 1.8 | advantage | negligible / small (section 4) | none: kept (maintainer decision 2026-12-03) |
+| 6 | imports from other races are free for a computer buyer, and its money does not limit them | ADT 4.4; `Trade.exchange` | advantage | negligible (section 4) | **imports** |
+| 7 | only the porter gang (group 50) hauls; the other porters are the trainees | ADT 1.10; `Logistics.haulGroup` | structural: it caps hauling and keeps trainees free; the AI's own mechanism, a player has no such group | today's planner is built on it | **hauling** |
+| 8 | no leisure job: idle porters never walk off to full houses, taverns and circuses | `units-and-jobs.md` 5.7, 11.2; `Economy.foundTown` | advantage (small: porters stay at hand) | small | **hauling** (with 7) |
+| 9 | the free-play start: an active town hall with the builder, two porters and the start goods at once; a player starts with a lone founder | ADT 1.14; `world/populate.ts` | advantage (the founder's walk and the hall's completion, a few hundred ticks); the player chooses his site | small | listed: map setup, and the benchmark has no acting player to compare |
+| 10 | no fog of war: every AI scan reads the simulation. The Enhanced gatherers search the whole map for wood and stone (2.5), the site finder and the mine search take unexplored cells, founding sites are searched anywhere (2.7), and the military knows every enemy town and the power of its defenders (`rankTargets`, `powerNear`, 2.9) | `fog-of-war.md` 6 ("AI: no vision"), 9; `ai-plus/*` | information advantage | not measured; likely large for the whole-map gatherers and the target choice | listed: fog is display state of each machine, the simulation keeps no vision per nation; a switch needs a vision model in the simulation (a step 3 question) |
+| 11 | placement: a player's click needs the footprint plus one cell currently visible; the simulation does not test it, so the computer player places in unseen cells | `fog-of-war.md` 6; `units-and-jobs.md` 6.1.1 | information advantage | part of 10 | listed (with 10) |
+| 12 | intruders: every step of a foreign unit in a computer town's territory and every strike on its units are recorded for its defence; a player hears "town attacked" only for buildings | ADT 2.2; `Ai.stepped`, `Ai.alert` | information advantage | small | listed |
+| 13 | the outpost garrison: a completed outpost of a computer town files one archer worker request per garrison place; a player orders archers in by hand | `combat.md` 9.2; `Logistics.complete` | neutral (an automation of a player's order) | - | listed |
+| 14 | AI groups 50..54 (porter gang, gatherer gangs, defence, founder): units in them are not free, so worker requests and the dispatcher leave them alone; a player's selection groups do nothing of that kind | ADT 0, 1.8, 1.10; `Logistics.free` | neutral (structural, as 7) | - | listed |
+| 15 | founding: the AI calls the founding without the command's placement test at that moment (its own test checked the site when it was chosen) | ADT 1.12; `units-and-jobs.md` 11.7; `Logistics.found(..., false)` | neutral apart from 10 | - | listed |
+| 16 | add-on: the head of a computer ship's door queue is admitted from any distance, a human ship's only from closer than 4 | `addon.md` 5.1; `Naval` boarding | advantage (faster boarding) | small, add-on only | listed: the benchmark builds no island worlds |
+| 17 | no advisor, no goal job (computer nations have no mission goals), no cheats, no human-only player jobs | ADT 1.14; `Economy.setupPlayers`, `World` cheat command | neutral (display, missions) | - | - |
+| 18 | a new computer town's research slider starts at 40 (the AI writes it every 150 ticks anyway) | `units-and-jobs.md` 11.2 | neutral | - | - |
+| 19 | the Enhanced fix D2-3 (a destroyed town's orphaned research mark) applies only to nations played by a person | D2; `Economy.releaseLostTownMark` | neutral (a panel fix) | - | - |
+| 20 | the motivation slider is always 0 | ADT 1.9; `ai-town.ts` `sliders` | a decision of the computer player, not a rule (it forgoes the bonus) | section 4 | none: the AI's decisions stay in step 1 |
+| 21 | Classic only: the computer planner's site is placed without the simulation's placement test, with the mask + 0x100 (no mountains); the Enhanced planner uses the player's test | ADT 1.5; `Logistics.placeSite` | Classic | - | - |
+| 22 | network games have no computer players | ADT 1.1 | - | - | - |
+| 23 | the computer's army and defence walks are plain follow-path walks, not player orders, so the walkers answer strikes and the help rule on the way; a player's move order suppresses retaliation and fleeing while it lasts (his way around it is the patrol button); the Classic army's shared-cell group move exists only for computer armies | `combat.md` 7.2 ("What is a player order"); `units-and-jobs.md` 4.7 "Moves of a computer army"; `ai-plus/military.ts` `moveGroup` | small advantage (or just different) | not measured | listed |
+| 24 | attack assignment: the army and the defence give each fighter an attack on a target chosen anywhere (with the retarget flag, like a player's attack); a player's attack order is a click on a drawn target | `fog-of-war.md` 6; `ai-plus/military.ts` `assignTargets`, `respond` | information advantage | part of 10 | listed (with 10) |
+| 25 | add-on navy: units of a computer nation file transport requests and wait at the shore, the naval planner sends ships and ferries them; a player loads and steers his ships himself | `addon.md` 8; `Naval` requests | neutral (an automation of ship orders) | add-on only | listed |
+| 26 | the computer's scouts use the explore job (0x28), which no player command creates; it keeps no exploration memory | `fog-of-war.md` 6; ADT 2.3 | neutral (cosmetic) | - | - |
+
+Searched and not found (as ADT 1.15 for the original): no extra money, goods (beyond 4 and 5),
+units, training price or speed, research speed, combat values or vision for computer players.
+Open questions that the specs do not settle: none for the computer/human rules above (row 10
+reads the harvest order as a click on a drawn object, `fog-of-war.md` 6, so a player cannot harvest
+what he cannot see). One question about the computer player itself came up in the measurement:
+the order of the open-need set, which decides the planner's "most urgent need" (section 4, "Human
+rules, step 1", at its end).
+
+**The switches.** `WorldSetup.humanRules` / `World.humanRules`: bits of `HumanRule`
+(`src/engine/economy.ts`), Enhanced worlds only (a Classic world keeps 0 whatever it is given),
+each off by default, each giving every Enhanced computer town one rule of a human town:
+
+| switch | bit | what changes for an Enhanced computer town | code |
+|---|---|---|---|
+| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula` |
+| food | 2 | no +2 food gift (ADT 1.8; the wood and stone gifts stay) | `ai-plus/economy.ts` `gather` |
+| imports | 4 | a computer buyer pays the seller's price for an import from another race, and its money limits the amount, as for a human (ADT 4.4) | `Trade.exchange` |
+| hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7) | `Logistics.haulGroup`, `Economy.foundTown` |
+
+Stored in the snapshot from version 31 only when set (older saves load with none), mixed into the
+hash only when set, so every other world hashes as before; no menu, no multiplayer setup, no
+text: only `tools/ai-bench.ts --rules happiness,food,imports,hauling` (or `all`) sets them. **Off
+is unchanged**: the off paths draw no new rand() and reorder nothing. Checked: the world hashes at
+10,000 / 20,000 / 30,000 ticks of free-play worlds (Classic and Enhanced, idle human and three
+computer players, seeds 473942186, 1, 2, the Enhanced three-computer worlds also with
+`--peace 120000`) are identical to the tree before the switches, with the switches absent and
+with 0 given; Classic worlds given all four switches too. Rows 9..16 and 23..26 are listed, not switched:
+rows 10, 11 and 24 need vision in the simulation, rows 9, 16 and 25 cannot be measured with the
+benchmark (no acting player, no island worlds), rows 12..15, 23 and 26 are neutral or minor.
+
+Tests: `test/human-rules.test.ts` (the setting and Classic ignoring it, the snapshot round trip
+with a version-30 save, the hash only when set, the formula as a function; on a free-play world:
+the human formula for a computer town with one open need (83, without the switch 100), the
+criminal divisor, a birth rolled below 80 and decay below 50, the paid import limited by money,
+haul group and leisure job, no food gift for towns that find nothing edible).
+
 ## 3. Phases
 
 | phase | content | depends on |
@@ -1194,7 +1278,25 @@ stones left. `--peace <ticks>` gives Enhanced worlds a peace time (R1), so the e
 measured without wars; `--difficulty 0|1|2` the computer players' level (2.12). Also counted per
 nation: buildings torn down to make room (2.6, from the planner's `razed` tick), towns that had no
 house site left at a check every 3,000 ticks (the site finder, read-only), and the ticks of the
-first army and the first raid.
+first army and the first raid. For the human rules (2.13): `--rules happiness,food,imports,hauling`
+(or `all`) sets the measuring switches, and the needs columns (read-only, also with every switch
+off) give per nation and report the happiness as the world keeps it (h) and what the human
+formula of `economy.md` 5.5 gives on the same towns (hf, the same function, `happinessFormula`),
+their means and the towns below 80 and 50, the open needs per kind, food% and the towns below one
+round's food, birth attempts and those failed by happiness, births, criminals born and alive,
+decay (hit points lost, building hits), need buildings completed and staffed per kind, merchant
+imports from other races (goods, luxuries, gold paid and not paid), the motivation that would lift
+every town to 80, and the porters in the gang and outside it; birth rolls, births, decay and the
+merchant's exchange are counted by wrapping the world's methods (no state of their own).
+`--json` prints the same as one line per nation and report, plus one line per computer town (its
+first tick below 80 and 50 with its population and open needs then) and one per run (the share of
+the time each pair of nations was at peace). Found while checking the tool (December 2026, not
+changed): the room check above calls the Enhanced site finder, which draws two rand() per call
+(its padding, 2.6), so every 3,000 ticks the benchmark draws two numbers per computer town from
+the world's generator. Its worlds are therefore not bit-identical to unobserved ones and its
+hashes cannot be compared with a plain world's; every row is perturbed the same way, so the
+comparisons hold (saving and restoring the generator's state around the check would make it a
+pure observer, at the price of every table above changing a little).
 
 *Measured (December 2026; seeds 473942186, 1, 2, 3, 4; 120,000 ticks; free-play menu defaults;
 means per computer nation; the Enhanced military and diplomacy of 2.9, 2.10 included, peace =
@@ -1298,8 +1400,8 @@ The computer-player rules of ADT 1.14 that stay, measured on the "before" runs (
 | stone gift | 69 / 87 / 102 / 271 stone | small; mostly after the map's stone is used up |
 | food gift | 2,473 / 3,291 / 2,550 / 3,769 food | large: 32 / 37 / 42 / 52 % of the food the towns received (hunters and bush porters search only 40 cells, 2.5) |
 | criminal divisor 36 | 36 / 14 / 32 / 13 criminals born | a happy human town (divisor 18) would have had 66 / 29 / 58 / 26, an unhappy one (9) 147 / 63 / 133 / 59 |
-| happiness fixed at 100 | the human formula (`economy.md` 5.5, without motivation) on these towns, sampled every 3,000 ticks: mean 52..54, below 80 in 82..86 % of the samples, below 50 in 65..71 % | the largest: below 80 a human town's births start to fail, below 50 its buildings decay; a computer player under the human rules would of course tend its needs and food differently |
-| only gang porters haul, motivation slider 0 | not measured | |
+| happiness fixed at 100 | the human formula (`economy.md` 5.5, without motivation) on these towns, sampled every 3,000 ticks: mean 52..54, below 80 in 82..86 % of the samples, below 50 in 65..71 % | the largest: below 80 a human town's births start to fail, below 50 its buildings decay; a computer player under the human rules would of course tend its needs and food differently (measured with the switch below, "Human rules, step 1") |
+| only gang porters haul, motivation slider 0 | hauling: with the human rule today's computer player freezes at its start (below, "Human rules, step 1"); motivation: below | |
 
 The play-tester's save of IA 7g, loaded as an Enhanced world (the Sajiki town of 34 buildings on
 a full lone-town-hall territory, wood at 0 from two mines, no warehouse, capacity 25): Classic
@@ -1316,6 +1418,314 @@ record 0) Classic 16 of 18 / 1, Enhanced 16 of 18 / 0; Binnenmeer Classic 7 of 1
 Enhanced 15 of 18 / 0; Küsten Classic 8 of 18 / 7, Enhanced 18 of 18 / 0. (Before the shore
 search of 2.6 the Enhanced site finder looked for harbours only inside the territory, where most
 start towns on a large sea have no coast.)
+
+**Human rules, step 1: measured (December 2026, 2.13).** Today's Enhanced computer player (this
+tree, the iron change of 2.5 included, its decisions unchanged) with the measuring switches of
+2.13, rung by rung: `tools/ai-bench.ts --edition enhanced --rules ... --json`, Normal, ten seeds
+(473942186 and 1..9), 120,000 ticks, free-play menu defaults, a report every 10,000 ticks; means
+per computer nation (20 with an idle human, 30 with three computer players). "Halves": the people
+on the seeds 473942186, 1..4 and on 5..9; with a switch on, the random stream parts within the
+first few thousand ticks, so the seeds are not paired, and a difference smaller than the gap
+between the two halves (2..4 % with every switch off, up to 12 % with a switch on) is noise. h is the towns' happiness as the world
+keeps it (100 for computer towns without the happiness switch), hf what the human formula of
+`economy.md` 5.5 gives on the same towns (with the happiness switch off a passive column: no
+birth, criminal or decay follows from it); towns below 80 / 50 are counted per nation. The "off"
+rows reproduce the ten-seed figures of the iron paragraph above to the unit (482 / 508 / 419 / 455
+people, 17,488 / 18,441 / 14,497 / 14,619 cells), so the new columns and their wrapped methods
+change nothing in the worlds.
+
+| run | people (halves) | area (cells) | fighters | towns | buildings | dead / stalled nations | h (hf) | towns below 80 / 50 | births failed of tried | decay (hit points) | criminals born / alive | gold |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **idle human**, off | 482 (472 / 492) | 17,488 | 156 | 4.7 | 276 | 0 / 1 of 20 | 100 (48) | 0 / 0 (hf 4.2 / 3.6) | 0 of 969 | 0 | 26 / 0.8 | 273,000 |
+| + happiness | 427 (421 / 432) | 16,270 | 139 | 4.5 | 255 | 1 / 4 of 20 | 51 | 4.2 / 3.0 | 3,024 of 3,852 | 43,704 | 84 / 5.4 | 148,000 |
+| + no food gift | 383 (398 / 368) | 14,351 | 131 | 4.0 | 226 | 3 / 2 of 20 | 44 | 3.9 / 3.2 | 2,888 of 3,618 | 43,127 | 76 / 6.3 | 159,000 |
+| + paid imports | 390 (411 / 368) | 14,142 | 133 | 4.0 | 227 | 3 / 2 of 20 | 44 | 3.9 / 3.2 | 2,914 of 3,648 | 43,386 | 77 / 5.6 | 161,000 |
+| **idle human, peace**, off | 508 (515 / 500) | 18,441 | 199 | 5.5 | 286 | 0 / 0 of 20 | 100 (50) | 0 / 0 (hf 4.9 / 4.0) | 0 of 493 | 0 | 12 / 0.1 | 329,000 |
+| + happiness | 497 (485 / 509) | 18,005 | 183 | 5.5 | 280 | 0 / 0 of 20 | 50 | 5.0 / 3.8 | 1,686 of 2,211 | 47,061 | 54 / 3.8 | 232,000 |
+| + no food gift | 489 (493 / 485) | 16,885 | 185 | 5.3 | 274 | 0 / 0 of 20 | 45 | 5.1 / 4.3 | 1,988 of 2,514 | 53,051 | 55 / 4.5 | 243,000 |
+| + paid imports | 496 (506 / 486) | 16,831 | 188 | 5.3 | 276 | 0 / 0 of 20 | 45 | 5.2 / 4.2 | 2,008 of 2,537 | 53,250 | 55 / 3.4 | 240,000 |
+| **three computer players**, off | 419 (413 / 425) | 14,497 | 133 | 4.0 | 240 | 3 / 3 of 30 | 100 (48) | 0 / 0 (hf 3.5 / 3.1) | 0 of 920 | 0 | 25 / 0.4 | 264,000 |
+| + happiness | 345 (332 / 358) | 13,424 | 119 | 3.6 | 212 | 4 / 1 of 30 | 50 | 3.2 / 2.5 | 2,558 of 3,261 | 41,371 | 71 / 3.0 | 169,000 |
+| + no food gift | 334 (334 / 334) | 11,936 | 106 | 3.8 | 205 | 2 / 3 of 30 | 46 | 3.7 / 3.0 | 3,027 of 3,737 | 40,961 | 74 / 3.8 | 146,000 |
+| + paid imports | 343 (338 / 349) | 12,173 | 112 | 3.9 | 207 | 3 / 5 of 30 | 47 | 3.7 / 2.9 | 3,055 of 3,776 | 41,129 | 75 / 3.3 | 151,000 |
+| **three computer players, peace**, off | 455 (450 / 461) | 14,619 | 178 | 4.5 | 257 | 0 / 0 of 30 | 100 (47) | 0 / 0 (hf 4.1 / 3.6) | 0 of 444 | 1,349 | 11 / 0.4 | 322,000 |
+| + happiness | 411 (405 / 416) | 14,089 | 156 | 4.4 | 230 | 0 / 0 of 30 | 50 | 4.1 / 2.8 | 1,485 of 1,924 | 43,378 | 45 / 4.7 | 218,000 |
+| + no food gift | 397 (392 / 403) | 13,606 | 154 | 4.3 | 224 | 0 / 0 of 30 | 44 | 4.2 / 3.6 | 1,880 of 2,348 | 45,514 | 49 / 5.8 | 218,000 |
+| + paid imports | 416 (409 / 422) | 13,864 | 157 | 4.4 | 231 | 0 / 0 of 30 | 43 | 4.3 / 3.7 | 1,915 of 2,389 | 46,372 | 50 / 4.9 | 226,000 |
+
+The happiness rule is the one that bites; the food gift counts once happiness counts; paid
+imports cost each nation 120..410 gold over the run and change nothing else (with imports alone
+every other column equals "off", since the payment draws no random number). At the ladder's end
+against "off": people -19 % with an idle human, -2 % with peace, -18 % with three computer players,
+-9 % with peace; area -19 / -9 / -16 / -5 %; fighters -15 / -6 / -16 / -12 %; gold -41 / -27 /
+-43 / -30 %. Four fifths of the birth attempts fail, buildings lose 41,000..53,000 hit points per
+nation, three to five times as many criminals are born. **No nation dies or stalls in peace**;
+with wars 3 of 20 nations died in the idle-human runs instead of none (the two computer nations
+fight each other) and 3 of 30 with three computer players as before, too few to tell from noise;
+the stall flags (B) stay within the noise (1..5).
+
+The food-gift rung on top of the happiness rule moves the people by -2..-10 %, within the
+halves' gap in three of the four modes; what it does move is h (by 4..7 points), the share of
+town samples below one round's food (61..65 % -> 80..84 %) and the first break of the start towns
+(about 9,000 -> 5,500 ticks, below).
+
+The other rungs alone (people (halves), area, fighters, dead / stalled nations, gold):
+
+| run | idle human | idle human, peace | three computer players | three computer players, peace |
+|---|---|---|---|---|
+| food alone | 479 (505 / 454) people, 18,083 cells, 169 fighters, dead / stalled 0 / 2, gold 287,156 | 497 (509 / 484) people, 17,997 cells, 191 fighters, dead / stalled 0 / 0, gold 335,435 | 381 (367 / 394) people, 13,545 cells, 115 fighters, dead / stalled 3 / 7, gold 255,834 | 446 (435 / 456) people, 14,772 cells, 173 fighters, dead / stalled 0 / 0, gold 296,872 |
+| imports alone | 482 (472 / 492) people, 17,488 cells, 156 fighters, dead / stalled 0 / 1, gold 273,180 | 508 (515 / 500) people, 18,441 cells, 199 fighters, dead / stalled 0 / 0, gold 328,450 | 419 (413 / 425) people, 14,497 cells, 133 fighters, dead / stalled 3 / 3, gold 263,614 | 455 (450 / 461) people, 14,619 cells, 178 fighters, dead / stalled 0 / 0, gold 321,804 |
+| hauling alone | 4 (4 / 4) people, 1,492 cells, 0 fighters, dead / stalled 0 / 0, gold 6,722 | 4 (4 / 4) people, 1,492 cells, 0 fighters, dead / stalled 0 / 0, gold 6,722 | 4 (4 / 4) people, 1,492 cells, 0 fighters, dead / stalled 0 / 0, gold 7,388 | 4 (4 / 4) people, 1,492 cells, 0 fighters, dead / stalled 0 / 0, gold 7,388 |
+
+Food alone (without the happiness rule) changes no rule the computer player feels: food is only
+eaten (nothing costs food, there is no starvation, `economy.md` 3.5), so an empty store does
+nothing without the formula; what moves is the market settings and how often the gatherers go out
+(they work while the store has room), within or near the noise (people -1..-9 %, the -9 % with
+three computer players and wars, where the halves differ by 7 %). Hauling alone: below.
+
+**Human hauling cannot be measured with today's computer player: every town freezes at its
+start.** A free-play computer town starts with two porters; the porter gang (ADT 1.10, 2.5
+"Porters") wants 2 below six porters and leaves nobody outside at that size, so both porters
+join group 50 as soon as each is free. Under the human porter rule only group 0 hauls: the two
+porters carry goods until the gang has taken them (within the first 200..800 ticks; in some towns
+that was enough for the school), then nothing is hauled any more, and the training gate (a free
+group-0 porter, ADT 1.7) never opens: in all 80 runs (four modes, ten
+seeds, hauling alone and all four switches) every computer town stood at 4 people, its
+town hall, the school (complete or still a site) and a house site waiting for goods, for 120,000
+ticks. This is not a measure of transport capacity; the rule can only be measured once step 2
+drops the gang (a player has no such group: his free porters both haul and become trainees,
+which is what the gang was made to separate, IA 7a item B). The "all on" rung is therefore the
+same freeze, and the ladder above ends at paid imports.
+
+Over time (the ladder's three main rows; h, food% and failed births per nation's towns):
+
+| run | people at 20,000 / 40,000 / 60,000 / 80,000 / 100,000 / 120,000 ticks | h (hf when off), same ticks | food% (towns), same ticks | births failed in the interval before (%), same ticks |
+|---|---|---|---|---|
+| **idle human**, off | 78 / 210 / 330 / 440 / 468 / 482 | 72 / 58 / 54 / 50 / 51 / 48 | 84 / 51 / 37 / 28 / 28 / 22 | 0 / 0 / 0 / 0 / 0 / 0 |
+| happiness on | 61 / 139 / 237 / 326 / 404 / 427 | 76 / 63 / 59 / 53 / 53 / 51 | 96 / 60 / 51 / 36 / 34 / 27 | 56 / 71 / 79 / 81 / 82 / 82 |
+| happiness, food, imports on | 52 / 128 / 216 / 293 / 370 / 390 | 70 / 59 / 52 / 48 / 48 / 44 | 66 / 43 / 28 / 22 / 22 / 13 | 66 / 76 / 80 / 81 / 82 / 83 |
+| **idle human, peace**, off | 79 / 206 / 368 / 495 / 508 / 508 | 70 / 64 / 55 / 52 / 52 / 50 | 79 / 60 / 42 / 33 / 30 / 24 | 0 / 0 / 0 / 0 / 0 / 0 |
+| happiness on | 61 / 147 / 269 / 404 / 483 / 497 | 75 / 68 / 57 / 55 / 52 / 50 | 94 / 68 / 47 / 44 / 32 / 31 | 56 / 71 / 78 / 81 / 82 / 82 |
+| happiness, food, imports on | 54 / 142 / 264 / 394 / 480 / 496 | 69 / 55 / 53 / 48 / 45 / 45 | 63 / 35 / 31 / 23 / 14 / 14 | 65 / 76 / 80 / 82 / 82 / 84 |
+| **three computer players**, off | 78 / 196 / 307 / 381 / 408 / 419 | 71 / 57 / 52 / 51 / 50 / 48 | 82 / 45 / 33 / 30 / 26 / 19 | 0 / 0 / 0 / 0 / 0 / 0 |
+| happiness on | 59 / 135 / 226 / 310 / 338 / 345 | 75 / 62 / 56 / 56 / 53 / 50 | 90 / 55 / 36 / 36 / 30 / 25 | 58 / 73 / 79 / 80 / 82 / 81 |
+| happiness, food, imports on | 55 / 122 / 209 / 274 / 319 / 343 | 65 / 56 / 47 / 46 / 47 / 47 | 61 / 34 / 16 / 11 / 17 / 11 | 64 / 78 / 81 / 84 / 83 / 83 |
+| **three computer players, peace**, off | 78 / 207 / 339 / 420 / 442 / 455 | 72 / 57 / 53 / 52 / 49 / 47 | 82 / 44 / 35 / 31 / 24 / 17 | 0 / 0 / 0 / 0 / 0 / 0 |
+| happiness on | 59 / 144 / 252 / 348 / 393 / 411 | 75 / 64 / 57 / 53 / 50 / 50 | 91 / 61 / 44 / 37 / 28 / 27 | 57 / 74 / 80 / 82 / 82 / 84 |
+| happiness, food, imports on | 54 / 131 / 228 / 326 / 386 / 416 | 67 / 55 / 47 / 46 / 44 / 43 | 61 / 38 / 19 / 14 / 10 / 8 | 64 / 79 / 82 / 83 / 83 / 84 |
+
+The loss opens early: at 20,000 ticks the nations have 22..24 % fewer people with the happiness
+rule and 29..33 % fewer at the ladder's end, at 40,000 ticks 29..34 % and 31..39 %; it closes again
+where the map fills up: with peace the nations reach the plateau of the "off" runs about
+20,000..40,000 ticks later. Longer runs (300,000 ticks, seeds 473942186, 1,
+2; happiness, food and imports on; the 20,000-tick report):
+
+| run (300,000 ticks, seeds 473942186, 1, 2) | people at 60,000 / 120,000 / 180,000 / 240,000 / 300,000 ticks | fighters, same ticks | h (hf when off), same ticks | decay in the 20,000 ticks before, same ticks | dead nations at the end |
+|---|---|---|---|---|---|
+| **idle human**, off | 321 / 467 / 497 / 495 / 495 | 76 / 138 / 190 / 214 / 237 | 56 / 44 / 42 / 40 / 42 | 0 / 0 / 0 / 0 / 0 | 2 of 6 |
+| happiness, food, imports on | 213 / 386 / 410 / 396 / 392 | 54 / 128 / 162 / 160 / 157 | 58 / 43 / 45 / 41 / 48 | 6,570 / 14,233 / 9,363 / 4,085 / 2,413 | 2 of 6 |
+| **idle human, peace**, off | 398 / 516 / 516 / 516 / 516 | 121 / 202 / 202 / 202 / 202 | 57 / 50 / 48 / 52 / 47 | 0 / 0 / 0 / 0 / 0 | 0 of 6 |
+| happiness, food, imports on | 272 / 511 / 514 / 513 / 513 | 78 / 192 / 194 / 194 / 194 | 54 / 44 / 44 / 43 / 47 | 7,448 / 16,818 / 9,869 / 2,367 / 946 | 0 of 6 |
+| **three computer players**, off | 318 / 426 / 431 / 430 / 453 | 72 / 125 / 133 / 139 / 161 | 54 / 47 / 45 / 48 / 45 | 0 / 0 / 0 / 0 / 0 | 3 of 9 |
+| happiness, food, imports on | 214 / 342 / 293 / 328 / 359 | 50 / 107 / 90 / 117 / 134 | 47 / 47 / 46 / 43 / 40 | 6,653 / 12,021 / 7,751 / 5,309 / 5,347 | 3 of 9 |
+| **three computer players, peace**, off | 355 / 451 / 454 / 454 / 454 | 111 / 179 / 183 / 183 / 183 | 51 / 48 / 49 / 48 / 49 | 0 / 0 / 0 / 0 / 2,529 | 0 of 9 |
+| happiness, food, imports on | 239 / 426 / 462 / 463 / 463 | 70 / 162 / 183 / 185 / 185 | 48 / 41 / 43 / 41 / 42 | 6,940 / 14,710 / 9,112 / 3,568 / 2,446 | 0 of 9 |
+
+With peace the populations end at the same plateau (513 against 516, 463 against 454); without
+peace the gap stays (392 against 495, 359 against 453, three seeds only) and the same number of
+nations dies. No late spiral: happiness settles at 40..48 and births fail at 84 % throughout. The
+decay ebbs after 120,000 ticks because it never takes a building below a tenth of its hit points
+(`economy.md` 5.8) and more and more buildings reach that floor: on one seed (three computer
+players, 120,000 ticks) the towns' condition stood at 32..89 % and 37 of 667 buildings at the
+floor, and no computer routine repairs. That decayed towns fall more easily in a war is likely
+but was not measured. (Gold runs out without any switch too: one nation of the baseline, seed 8, Sajiki, three
+computer players with peace, reached 0 gold at about 85,000 ticks with 464 people and 311 buildings,
+its upkeep above its tax, and decays from then on like every nation without money, `economy.md`
+4.8; in the 300,000-tick runs another one, seed 1, at about 250,000.)
+
+Difficulty (three computer players, seeds 473942186, 1..4, off / happiness, food, imports on):
+Leicht people 427 / 353 (-17 %), area 13,177 / 12,262, fighters 131 / 111, dead 0 / 0, stalled 0 / 1
+of 15; Normal on the same seeds 413 / 338 (-18 %), dead 2 / 2; Schwer 387 / 305 (-21 %), area
+13,299 / 11,166, fighters 125 / 112, dead 2 / 3, stalled 4 / 1. The rule costs every level about the
+same share.
+
+*What breaks first.* With the happiness rule alone, every start town falls below 80 at a median of 9,050..9,300
+ticks, at 25 people, when the tavern (from 15) and the news stand (from 25) are both open; below 50
+at a median of 21,600..24,000 ticks at 43..50 people (the tavern and the temple, culture or first
+foreign luxury). New towns fall below 80 at a median age of 10,200..10,400 ticks at 25 people (the
+tavern open in 80..93 % of them, the news stand in 54..67 %), below 50 at 15,700..16,750 ticks of age
+and 28..30 people. Without the food gift it starts with food instead: the start towns fall below 80
+at a median of 5,450..5,750 ticks at 12 people (a need open in only 20..30 % of them: the store is
+empty), below 50 at 12,650..14,725 ticks and 28..30 people; a new town falls below 80 about 3,000
+ticks after its founding at 7 people (the 10 food of its founding eaten), below 50 after
+10,200..10,800 ticks at 19..21. So the small and the new towns break first, and then nearly all
+stay down: 80..85 % of the town samples are below 80 with the happiness rule, 91..92 % at the
+ladder's end. (With every switch off the passive formula draws the same picture: the start towns
+below 80 at 8,875..8,925 ticks and 25 people, new towns at an age of 9,800..10,100 and 25.)
+
+*Is there a spiral?* Food -> happiness -> births, yes, but slow and bounded. As a town grows it
+opens another need every 5..15 people and its food share falls (food% of the towns from 91..97 at
+10,000 ticks to 8..31 at 120,000), happiness falls from 74..77 to 43..51, births fail 56..66 % of the
+time at 20,000 ticks and 82..84 % from 80,000 on, and the population grows a third more slowly.
+Decay takes the buildings down to a tenth of their hit points but destroys none; criminals (3..6
+alive per nation) attack porters now and then. Fewer workers show as fewer fighters (-6..-16 %)
+and less gold (-27..-43 %, fewer taxpayers). It does not run away: towns do not shrink in peace,
+and no nation dies in peace.
+
+*Which needs are open* (share of the town samples with that need open, by town size; the
+thresholds in brackets):
+
+Every switch off (the planner as it is today; all four modes; the town samples of every report from 20,000 ticks on, 4,318 of them):
+
+| people | share of the town samples | tavern (15) | news (25) | police (31) | temple (35) | culture (45) | own luxury (30) | first foreign luxury (45) | second foreign luxury (75) | mean h (hf when off) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0..14 | 10 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 96 |
+| 15..24 | 6 % | 96 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 81 |
+| 25..30 | 3 % | 92 % | 99 % | 0 % | 0 % | 0 % | 12 % | 0 % | 0 % | 69 |
+| 31..34 | 6 % | 95 % | 87 % | 21 % | 0 % | 0 % | 100 % | 0 % | 0 % | 65 |
+| 35..44 | 7 % | 98 % | 53 % | 14 % | 100 % | 0 % | 89 % | 0 % | 0 % | 58 |
+| 45..74 | 16 % | 93 % | 68 % | 20 % | 100 % | 97 % | 73 % | 100 % | 0 % | 50 |
+| 75 and more | 52 % | 99 % | 36 % | 54 % | 100 % | 95 % | 74 % | 100 % | 100 % | 41 |
+
+Happiness, food and imports on (likewise, 4,090 samples):
+
+| people | share of the town samples | tavern (15) | news (25) | police (31) | temple (35) | culture (45) | own luxury (30) | first foreign luxury (45) | second foreign luxury (75) | mean h (hf when off) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0..14 | 12 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 77 |
+| 15..24 | 8 % | 96 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 0 % | 57 |
+| 25..30 | 10 % | 89 % | 96 % | 0 % | 0 % | 0 % | 21 % | 0 % | 0 % | 56 |
+| 31..34 | 6 % | 87 % | 87 % | 26 % | 0 % | 0 % | 98 % | 0 % | 0 % | 54 |
+| 35..44 | 10 % | 94 % | 48 % | 4 % | 100 % | 0 % | 83 % | 0 % | 0 % | 52 |
+| 45..74 | 14 % | 79 % | 57 % | 25 % | 100 % | 95 % | 69 % | 100 % | 0 % | 45 |
+| 75 and more | 39 % | 95 % | 33 % | 51 % | 100 % | 92 % | 71 % | 100 % | 100 % | 40 |
+
+*Need buildings* per nation at the end, completed / staffed / needed to close every building
+need of its towns at their populations (`economy.md` 5.3: the threshold grows by 2.2 per staffed
+building, so a town of 100 needs 3 taverns, 2 news stands, 2 police stations, 2 temples and 2
+cultural buildings):
+
+| run | tavern | news stand | police | temple | culture |
+|---|---|---|---|---|---|
+| idle human, off | 2.1 / 2.0 / 11.6 | 8.8 / 8.8 / 10.1 | 7.8 / 7.4 / 8.9 | 0.0 / 0.0 / 7.2 | 1.4 / 1.3 / 6.8 |
+| idle human, peace, off | 2.5 / 2.5 / 13.1 | 8.8 / 8.8 / 10.6 | 7.8 / 7.8 / 9.7 | 0.1 / 0.0 / 7.7 | 0.8 / 0.8 / 6.7 |
+| three computer players, off | 1.1 / 1.1 / 9.6 | 6.8 / 6.8 / 8.5 | 5.9 / 5.6 / 7.7 | 0.0 / 0.0 / 6.0 | 0.7 / 0.7 / 5.8 |
+| three computer players, peace, off | 1.4 / 1.4 / 10.9 | 6.9 / 6.9 / 9.5 | 6.1 / 6.1 / 8.7 | 0.0 / 0.0 / 6.7 | 0.6 / 0.6 / 5.9 |
+| idle human, happiness, food, imports on | 3.3 / 3.2 / 9.6 | 6.8 / 6.8 / 8.2 | 5.9 / 5.8 / 7.0 | 0.1 / 0.1 / 5.7 | 1.1 / 1.1 / 5.1 |
+| idle human, peace, happiness, food, imports on | 4.2 / 4.2 / 12.7 | 8.1 / 8.1 / 10.3 | 7.4 / 7.4 / 9.4 | 0.4 / 0.2 / 7.5 | 1.4 / 1.4 / 6.3 |
+| three computer players, happiness, food, imports on | 2.9 / 2.8 / 8.6 | 6.0 / 6.0 / 7.0 | 5.2 / 4.8 / 6.0 | 0.2 / 0.2 / 5.1 | 1.0 / 1.0 / 4.5 |
+| three computer players, peace, happiness, food, imports on | 2.7 / 2.6 / 10.2 | 6.1 / 6.1 / 8.5 | 5.5 / 5.4 / 7.7 | 0.1 / 0.0 / 6.0 | 0.8 / 0.7 / 5.2 |
+
+The planner builds need buildings and staffs them (staffed = completed within a few tenths), but
+only the ones its rules reach: the first police station from 18 people (the table of ADT 1.4), and
+every other one only as the "most urgent need", with chance 1/30 per evaluation, for the first
+entry of the open set; our open set is sorted by type id (see the open question below), so that
+is the news stand whenever it is open. Taverns come only where nothing of a lower id is open (in
+towns of 15..24, or once news, police and culture are closed), temples almost never (1 iron,
+queued only with the iron in stock, ADT 1.5), cultural buildings rarely.
+So the tavern need, open from 15 people, stays open in 90..99 % of the towns of every size, the
+temple's in all towns from 35, the culture's in 95 % from 45.
+
+*The formula's parts* (all town samples from 20,000 ticks on, the four modes together; the last
+three columns recompute h with one part perfect):
+
+| run | needs% (open needs) | food% | crime% | h | h with food% 100 | h with every building need closed | h with no open need at all | h with food% 100 and every building need closed |
+|---|---|---|---|---|---|---|---|---|
+| off (the formula as a passive column) | 26 (4.9) | 36 | 0.1 | 54 | 75 | 60 | 78 | 82 |
+| + happiness | 30 (4.1) | 44 | 2.8 | 57 | 75 | 65 | 80 | 83 |
+| + no food gift, + paid imports | 31 (4.0) | 24 | 3.4 | 50 | 76 | 58 | 73 | 83 |
+
+Food is short most of the time: below one round's food (the store under population / 5) in 70..73 % of
+the 50-tick town samples with every switch off (where nothing follows from it), 61..65 % with the
+happiness rule and 80..84 % without the food gift. The computer player's food comes from three hunters
+and two bush porters at most, within 40 cells of a store (ADT 1.8, 2.5), and the gift; its farms
+feed only the luxury works, since no computer routine sets the crop conversion ring (ADT 7 item 8).
+A town of 100 eats 20 food a round. Food at 100 % alone lifts the mean h from 50..57 to 75..76;
+every building need closed alone (the luxuries still open, food as it is) only to 58..65; both
+together to 82..83.
+
+*What building can fix and what it cannot (the luxury ceiling).* With all three races in play
+(both modes: the idle human's nation exists) a town's own luxury is wanted from 30 people, the
+first foreign one from 45 and the second from 75 (`economy.md` 5.2). For a town with every building
+need closed, food at 100 %, no criminal and no motivation, needs% = 100 / (open + 1): below 45 people
+with its own luxury in stock h = 100 (without it 83); from 45 one foreign luxury is open and h =
+(50 + 100 + 100) / 3 = **83** (births certain, but below 90, so every 9th birth is a criminal); from
+75 both are open and h = (33 + 200) / 3 = **77**, below 80: two of three births fail, whatever the
+town builds. Foreign luxuries come only from other races' markets, and trade with another race
+needs peace (ADT 4.3; the peace time of R1 makes nations not hostile but does not make peace).
+Towns above the thresholds, at 120,000 ticks (towns of 45 or more / of 75 or more / all towns, ten
+seeds together) and as a share of the town samples from 20,000 ticks on:
+
+| mode | every switch off | happiness, food, imports on |
+|---|---|---|
+| idle human | 78 / 62 / 93 (69 % / 52 %) | 57 / 49 / 80 (53 % / 37 %) |
+| idle human, peace | 82 / 65 / 110 (66 % / 48 %) | 75 / 62 / 107 (56 % / 40 %) |
+| three computer players | 96 / 83 / 119 (69 % / 53 %) | 76 / 67 / 116 (52 % / 38 %) |
+| three computer players, peace | 104 / 91 / 134 (68 % / 53 %) | 86 / 77 / 131 (52 % / 39 %) |
+
+Trade with another race is possible, but rare: two computer nations were at peace 8..10 % of the
+time with an idle human (in 2..3 of 10 runs) and 7..18 % per pair with three computer players, also
+without peace time (in 7..8 of 10 runs; peace time itself makes nobody's relation peace); the
+foreign luxuries imported over a whole run were 0.0..1.8 per nation. With an idle human it is worse
+by construction: he never builds a market, and his race's luxury is the first foreign one
+(threshold 45) of both computer races, so their towns of 45 or more can never close it. So no amount of building reaches 80 in a town of 75 or more; only trade or motivation does.
+
+*Motivation* (`economy.md` 4.3, 5.5): the bonus is about the slider's percent in points (and is
+granted even when the money could not be paid, though money at 0 makes every building decay).
+The motivation that would have lifted every town to 80 at each report costs 37..40 % of the
+towns' tax income per round, with every switch off (from the passive formula) as at the ladder's
+end; over a run that is 270,000..370,000 gold per nation at the ladder's end against
+150,000..240,000 in hand at the end (56..70 %), and 350,000..410,000 against 264,000..329,000 with
+every switch off (71..83 %). So the piled-up gold would pay for most of it, but not all, at today's
+state of the towns (happier towns would also grow faster and pay more tax, not modelled). Once
+food and the building needs are tended, what is left is the luxuries: 77 -> 80 in a town of 75 or
+more is about 3 % of its income, 83 -> 90 (the gentler criminal divisor) about 7 %: cheap. Gold is
+not endless, though: upkeep can exceed tax (the baseline nation above), and money at 0 decays every
+building.
+
+*What step 2 must teach the computer player* (ranked by the measured effect):
+
+1. **Food** (the largest part): keep every town's store at one round's food (population / 5).
+   The tools exist: the farms' crop through the conversion ring (a player's setting, 4 food per
+   crop in the Enhanced Edition, R3), more food gatherers while the store is short (today at most
+   3 hunters and 2 bush porters within 40 cells), fishing in the add-on. Measured: food short in
+   80..84 % of the samples without the gift; food at 100 % alone lifts h by 21..26 points (to
+   75..76); the gift itself was a third to a half of the computer towns' food (above).
+2. **Need buildings when the need opens**, every kind and as many as the thresholds ask (11 for a
+   town of 100), instead of one chance in 30 for the lowest type id: above all taverns (1.1..4.2
+   built per nation against 8.6..13.1 needed), temples (0.0..0.4 against 5.1..7.7; keep its iron)
+   and cultural buildings (0.6..1.4 against 4.5..6.8); news stands and police stations are nearly
+   covered today; staffing works. With food at 100 %, closing them lifts h from 75..76 to 82..83.
+3. **The own luxury in stock** from 30 people: it is open in 69..100 % of the towns of 31 or more.
+   The luxury works are run for the market (2.5 "Producers") and need the farms' crop; why the
+   store is so often empty (production, sales above 5, or both) was not measured. A few in the
+   store close the need at the next population change (`economy.md` 5.4).
+4. **The motivation slider** for the rest: towns of 75 or more cannot pass 77 without foreign
+   luxuries; 3 % of their income lifts them to 80, 7..13 % to 90. Today every town at 80 would cost
+   37..40 % of the income; after 1..3 a few percent. Watch the gold (upkeep).
+5. **Trade for foreign luxuries**: peace with a partner (2.10) and merchant routes that buy
+   luxuries; two computer nations were at peace 7..18 % of the time here and almost no foreign
+   luxury arrived.
+6. **Criminals**: the divisor 9 below 90 gives three to five times as many (45..84 born per nation
+   instead of 11..26);
+   the first police station exists today; h >= 90 (no open need at all) gives the gentler 18.
+7. **Before the hauling rule**: drop the porter gang (with the human porter rule it freezes every
+   town at its start) and let the planner keep porters free for training itself, since then
+   hauling and training compete for the same free porters (IA 7a item B).
+8. **Repairs**: decay brings the towns' condition down to a third in places (above), and no
+   computer routine repairs (repair is a player action, 2.3).
+9. Then the rest of 2.13 for step 3: the information advantages (rows 10..12 and 24, no switch
+   yet) and the start (row 9).
+
+*Not measured:* the add-on's island maps (the benchmark builds only base free-play worlds; a Gold
+island world would need the island generator in the tool, as the tests have it, which step 1 did
+not add); human hauling (above); the information advantages of 2.13 rows 10..12 (no switch); the
+leisure job alone (bundled with hauling); whether a player could keep a town of 75 above 80 by
+trade in practice (peace was too rare in these runs to see foreign luxuries arrive). *Open
+question for the specs:* which need is the "most urgent" (ADT 1.4, `0045a290`: the first entry of
+the open-need set) depends on the set's order, which the specs do not give; our build sorts it by
+type id (news 51, police 54, culture 57, tavern 58, temple 59, then the luxuries). If the original
+keeps the order in which needs open (by threshold: tavern first), Classic and today's Enhanced
+planner would build taverns first. Settling it needs the exe (not done here, clean-room rule).
 
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve,
 no wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and

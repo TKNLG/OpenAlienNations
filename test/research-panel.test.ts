@@ -189,7 +189,7 @@ test('marks: a selection marks the invention for the nation, the stop clears the
   // a version-29 save (no marks) gets the projects of the living towns
   const old = w.snapshot();
   assert.equal(old.v, SNAPSHOT_VERSION);
-  assert.equal(SNAPSHOT_VERSION, 30);
+  assert.ok(SNAPSHOT_VERSION >= 30);
   old.v = 29;
   for (const q of old.economy.players) if (q) delete q.started;
   const tr = w.terrain;

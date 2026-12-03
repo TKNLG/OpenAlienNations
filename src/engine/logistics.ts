@@ -9,7 +9,7 @@
 import type { Job } from './scheduler.ts';
 import type { World, Entity, BuildOrder } from './world.ts';
 import { Kind, Action, SUB } from './world.ts';
-import { T, Good, ADVISOR_REPEAT_MS, MAX_TOWNS, type Town } from './economy.ts';
+import { T, Good, ADVISOR_REPEAT_MS, MAX_TOWNS, HumanRule, type Town } from './economy.ts';
 import { BuildingFlag, type ObjectRule } from '../formats/odb.ts';
 import { MAX_PLANS, WalkResult } from './motion.ts';
 import { needsTerritory } from './territory.ts';
@@ -202,10 +202,11 @@ export class Logistics {
 
   /**
    * The group whose porters haul (transport requests, leisure): 50, the porter gang, in a town of a
-   * running computer player (ai-diplomacy-trade.md 1.10, 5.4 here); otherwise 0. Worker requests
-   * (operators, builders, trainees) always take group 0 (ai-diplomacy-trade.md 1.7).
+   * running computer player (ai-diplomacy-trade.md 1.10, 5.4 here); otherwise 0, also in an
+   * Enhanced computer town under the human hauling switch (enhanced-edition.md 2.13). Worker
+   * requests (operators, builders, trainees) always take group 0 (ai-diplomacy-trade.md 1.7).
    */
-  haulGroup(t: Town): number { return this.w.ai?.isComputer(t.race) ? 50 : 0; }
+  haulGroup(t: Town): number { return this.w.ai?.isComputer(t.race) && !this.w.economy.humanRule(HumanRule.Hauling) ? 50 : 0; }
 
   /**
    * Nearest free unit of a type to a cell for a worker request (5.2, `0045b2f0`): strict <, the

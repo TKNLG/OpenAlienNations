@@ -10,6 +10,7 @@
 import type { Job } from './scheduler.ts';
 import type { World, Entity } from './world.ts';
 import type { Town } from './economy.ts';
+import { HumanRule } from './economy.ts';
 import { BuildingFlag } from '../formats/odb.ts';
 import { cellOf, enterDoor, goLost, leaveQueues, nearEntity, nearestTo, setIdle, stopWalking, walkDelay, walkToEntity } from './visit.ts';
 
@@ -453,7 +454,8 @@ export class Trade {
     let n = Math.min(bestN, CARRY_MAX - u.carryAmount);
     const price = this.get(m.id, best, MF.MinPrice);
     const seller = eco.players[m.race], buyer = eco.players[dTown.race];
-    const buyerHuman = !!buyer && !buyer.computer;
+    // an Enhanced computer buyer pays like a human under the paid-imports switch (enhanced-edition.md 2.13)
+    const buyerHuman = !!buyer && (!buyer.computer || eco.humanRule(HumanRule.Imports));
     if (races && buyerHuman && price !== 0) n = Math.min(n, Math.floor(buyer.money / price));
     // n = 0 (no room, no money): the chosen good is still set, nothing moves (4.4 step 3)
     if (n <= 0) { u.carryGood = best; return -1; }
