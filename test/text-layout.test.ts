@@ -8,7 +8,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { parseDvf, type Font } from '../src/formats/dvf.ts';
 import { parseTdb } from '../src/formats/tdb.ts';
 import {
-  alignOffset, glyphOf, layoutText, lookupByte, measureText, placeAtPoint, placeInBox, placeInEdit, spacingOf, wrapText, type Spacing,
+  alignOffset, glyphOf, layoutText, listLineHeight, listVisibleLines, lookupByte, measureText, placeAtPoint, placeInBox, placeInEdit, spacingOf,
+  wrapText, type Spacing,
 } from '../src/formats/text-layout.ts';
 import { DICT } from '../src/client/i18n.ts';
 
@@ -105,6 +106,36 @@ test('text layout: box alignment truncates toward zero; point labels align in th
   assert.deepEqual(placeAtPoint({ w: 30, h: 13 }, 150, 50, 2, 3), { x: 151, y: 50, clip: { x: 150, y: 50, w: 30, h: 13 } });
   assert.equal(placeAtPoint({ w: 30, h: 13 }, 150, 50, 1, 4).x, 150);
   assert.equal(placeAtPoint({ w: 30, h: 13 }, 150, 50, 0, 5).y, 51);
+});
+
+test('text layout: list line height (font height + 1) x spacing, visible lines from the inclusive box (front-end.md 1.4)', {}, () => {
+  // spacing 1.2: dv7pts2 (13) 16 px; dv14pt 24 px German / Gold (19), 21 px English / French (17);
+  // dv10pt 16 px German (13), 15 px English / French (12)
+  assert.equal(listLineHeight(13, 1.2), 16);
+  assert.equal(listLineHeight(19, 1.2), 24, '20 x 1.2 stays 24');
+  assert.equal(listLineHeight(17, 1.2), 21);
+  assert.equal(listLineHeight(12, 1.2), 15);
+  // spacing 1.0 (briefing text, chat log, side-panel lists): dv7pts2 14 px
+  assert.equal(listLineHeight(13, 1.0), 14);
+  // mission list (220,330)-(580,450): 7; load / save list (265,320)-(550,465): 9;
+  // briefing (220,260)-(597,450): 13; town list (20,200)-(140,270): 4
+  assert.equal(listVisibleLines(330, 450, 16), 7);
+  assert.equal(listVisibleLines(320, 465, 16), 9);
+  assert.equal(listVisibleLines(260, 450, 14), 13);
+  assert.equal(listVisibleLines(200, 270, 16), 4);
+  // side panel: research list (8,14)-(154,64), history / trade lists (8,11)-(154,59): 3 each
+  assert.equal(listVisibleLines(14, 64, 14), 3);
+  assert.equal(listVisibleLines(11, 59, 14), 3);
+});
+
+test('text layout: list rows sit at y1 + n x line height; centred rows are offset by (line height - 13) / 2', {}, () => {
+  // the save list's rows (265,320)-(550,465), centre / middle: 16-px rows at 320, 336, 352, 368,
+  // a 13-px text one line down in each (the original's ink rows start at 324, 340, 356, 372)
+  const lh = listLineHeight(13, 1.2);
+  assert.deepEqual([0, 1, 2, 3].map(n => placeInBox({ w: 50, h: 13 }, 265, 320 + n * lh, 532, 320 + (n + 1) * lh - 1, 1, 4).y), [321, 337, 353, 369]);
+  // the briefing's rows (220,y)-(579,y+13), left / top: text tops 260, 274, 288 (ink from 263)
+  const lb = listLineHeight(13, 1.0);
+  assert.deepEqual([0, 1, 2].map(n => placeInBox({ w: 50, h: 13 }, 220, 260 + n * lb, 579, 260 + (n + 1) * lb - 1, 0, 3)), [260, 274, 288].map(y => ({ x: 220, y, clip: { x: 220, y, w: 359, h: 13 } })));
 });
 
 test('text layout: edit fields centre with the size minus one until the text changes', {}, () => {

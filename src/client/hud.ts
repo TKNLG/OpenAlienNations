@@ -11,7 +11,7 @@ import type { Town } from '../engine/economy.ts';
 import type { GameData } from './data.ts';
 import type { ObjectDesc } from '../formats/od.ts';
 import { format } from '../formats/tdb.ts';
-import { placeInBox } from '../formats/text-layout.ts';
+import { listLineHeight, listVisibleLines, placeInBox } from '../formats/text-layout.ts';
 import { drawPage, pageFor, infoBuilding, MissingOperatorLine, MENTOR_NO_OPERATOR, PanelPages, defaultTypePage, pageObj, type PageCtx } from './hud-pages.ts';
 import type { ResearchDialog } from './research-panel.ts';
 import { marketPagesAllowed } from './hud-pages-trade.ts';
@@ -431,17 +431,18 @@ export class Hud {
   private drawTownList(w: World, host: HudHost): void {
     const f = this.font('dv7pts2'), ui = this.ui!;
     const towns = w.economy.towns.filter(t => t.race === host.player && t.alive);
-    const rows = 4;
+    // the list (20,200)-(140,270) at spacing 1.2: 16-px rows, 4 visible (3.5, front-end.md 1.4)
+    const lh = listLineHeight(f.height, 1.2), rows = listVisibleLines(200, 270, lh);
     this.townScroll = Math.max(0, Math.min(this.townScroll, towns.length - rows));
     for (let i = 0; i < rows && this.townScroll + i < towns.length; i++) {
       const t = towns[this.townScroll + i];
-      const y = 200 + i * 15, id = `town:${t.id}`;
+      const y = 200 + i * lh, id = `town:${t.id}`;
       const name = this.townName(t);
       const color = t.id === host.currentTown ? '#ffff00' : this.hover === id ? '#ff0000' : '#ffffff';
-      // the row box (20, y)-(122, y + 14), left / top: the name at the row's top, clipped to
-      // x 20..121 and the row's first 14 lines (3.5)
-      f.draw(this.ctx, name, 20, y, color, { x: 20, y, w: 102, h: 14 });
-      this.addButton({ x: 20, y, w: 121, h: 15, id, tip: name,
+      // the row box (20, y)-(122, y + 15), left / top: the name at the row's top, clipped to
+      // x 20..121 and the row's first 15 lines (3.5)
+      f.draw(this.ctx, name, 20, y, color, { x: 20, y, w: 102, h: lh - 1 });
+      this.addButton({ x: 20, y, w: 121, h: lh, id, tip: name,
         onClick: () => { host.currentTown = t.id; },
         onRight: () => { host.currentTown = t.id; host.centerOn(t.x, t.y); } });
       // status icons, right to left from x = 123: ordinary buttons with the hover look, the
@@ -468,6 +469,7 @@ export class Hud {
         });
       }
     }
+    // the arrows at (140,200) and (140,247) as 3.5 states them
     const up = ui.get('SIDE_PFEILOBEN'), down = ui.get('SIDE_PFEILUNTEN');
     if (up && this.townScroll > 0) this.imageButton(up, 140, 200, { id: 'towns:up', tip: '', onClick: () => { this.townScroll--; } });
     if (down && this.townScroll + rows < towns.length) this.imageButton(down, 140, 247, { id: 'towns:down', tip: '', onClick: () => { this.townScroll++; } });

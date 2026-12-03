@@ -196,8 +196,9 @@ rows, the money counter and all labels given a rectangle work this way.
 Every glyph is clipped to the widget's visible rectangle: the widget's rectangle intersected with
 its parents', **right and bottom edges exclusive**. For a widget made from (x1,y1)-(x2,y2) that is
 x1 <= x < x2, y1 <= y < y2: the box's last column and last row are **not drawn**. So a text wider
-than its box is cut at x2; a bottom-aligned text loses its last pixel row; list rows of the
-briefing text (13-px rows for 13-px glyphs) lose each glyph's last row. `DVText` and edit fields
+than its box is cut at x2; a bottom-aligned text loses its last pixel row. List rows are one row taller than the font
+(front-end.md 1.4: 14-px rows at spacing 1.0, 16-px at 1.2 for `dv7pts2`), so a top-aligned
+row keeps the whole glyph. `DVText` and edit fields
 keep their full inclusive rectangle (their rectangle is never reset, so they clip at x2 + 1,
 y2 + 1). The French `AN.exe` builds its screens with the same rectangles (checked for the graphics
 screen's value buttons, French `0042abe0`, the same code as German `0042afc0`), so its longer texts

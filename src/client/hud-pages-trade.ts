@@ -10,6 +10,7 @@ import type { BitmapFont, FontName } from './ui-assets.ts';
 import { MF, type Trade, type TradeCommand, type MarketField } from '../engine/trade.ts';
 import { Rel, type Diplomacy, type DiplomacyCommand } from '../engine/diplomacy.ts';
 import { isMarketLike } from './addon-ui.ts';
+import { listLineHeight } from '../formats/text-layout.ts';
 
 const GOODS_GROUP = 6;
 const WHITE = '#ffffff', SELECTED = '#ffff00', RED = '#ff0000';
@@ -90,15 +91,16 @@ function valueSlider(pc: PageCtx, id: string, x: number, y: number, value: numbe
 /** LISTBOX sprite (191x72) at page y with up to 3 rows; `selected` row in yellow */
 function listBox(pc: PageCtx, key: string, y: number, rows: { id: number; text: string }[], selected: number, pick: ((id: number) => void) | null): void {
   img(pc, pc.hud.ui!.get('LISTBOX'), -3, y);
-  const fo = f(pc, 'dv7pts2'), visible = 3, scrollKey = key + ':scroll';
+  // line spacing 1.0: 14-px rows, 3 visible (5.5 class 13, front-end.md 1.4)
+  const fo = f(pc, 'dv7pts2'), lh = listLineHeight(fo.height, 1.0), visible = 3, scrollKey = key + ':scroll';
   const sc = Math.max(0, Math.min(pc.hud.pageState[scrollKey] ?? 0, rows.length - visible));
   for (let i = 0; i < visible && sc + i < rows.length; i++) {
     const r = rows[sc + i];
-    const ry = y + 14 + i * fo.height, id = `${key}:${r.id}`;
+    const ry = y + 14 + i * lh, id = `${key}:${r.id}`;
     let s = r.text;
     while (fo.measure(s) > 146 && s.length > 3) s = s.slice(0, -2) + '.';
     fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, r.id === selected ? SELECTED : pick && pc.hud.isHover(id) ? RED : WHITE);
-    if (pick) pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: fo.height, id, tip: r.text, onClick: () => pick(r.id) });
+    if (pick) pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: lh, id, tip: r.text, onClick: () => pick(r.id) });
   }
   if (sc > 0) button(pc, 'SIDE_PFEILOBEN', 160, y + 10, { id: `${key}:up`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc - 1; } });
   if (sc + visible < rows.length) button(pc, 'SIDE_PFEILUNTEN', 160, y + 52, { id: `${key}:down`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc + 1; } });

@@ -86,15 +86,25 @@ town (C + manual). In RGB:
 
 ### 1.4 List boxes (C)
 
-- Line height = font height x 1.2, truncated (`dv7pts2`: 15 px, `dv14pt`: 22 px). Visible lines =
-  box height / line height. The briefing text and the chat log use spacing 1.0 (13 px).
+- Line height = (measured height + 1) x line spacing, truncated (C, constructor `00421b10` at
+  `00421bcb..00421bee`, setter `00422150`). The measured height is that of "ABC...Z", which is the
+  font height, and the `+ 1` is the original's (it treats the measured rectangle as inclusive).
+  The spacing is 1.2 by default and 1.0 where a screen sets it.
+  - At 1.2: `dv7pts2` 16 px; `dv14pt` 24 px German and Gold, 21 px English / French; `dv10pt`
+    16 px German, 15 px English / French.
+  - At 1.0 (the briefing text, the chat log and the side panel's lists): `dv7pts2` 14 px.
+  - Visible lines = box height (y2 - y1 + 1) / line height, truncated (`00422199..0042219f`).
+  - *Checked against the running original (Wine, German GOG version, December 2026): the save
+    list's rows are 16 px apart and the briefing's 14 px. Our build used font height x spacing
+    (15 / 13 px) until then.*
 - Each line is a text button covering the box width minus 18 px on the right (room for arrows):
   line *n* of the shown ones is the box (x1, y1 + n x line height)-(x2 - 18, y1 + (n + 1) x line
   height - 1), aligned and clipped by the box rule (1.2). A list is **left / top** aligned unless
   its screen sets otherwise (C, `00421c3c`); the mission list (3.5, `00427762`), the load / save /
   delete lists (3.10, `004292d6`), the connection list (3.13.2, `0042be42`) and the session list
   (3.13.3, `0042c56b`) are set to **centre / middle**; the briefing text and the chat log stay
-  left / top (with their 13-px lines the vertical code makes no difference). Lines use the list's
+  left / top (with 14-px rows for the 13-px font, middle would give the same offset, 0). Lines use
+  the list's
   normal / hover colours; the selected line is yellow, marked lines dark red.
 - When there are more lines than fit, scroll arrows appear at the right edge: `SIDE_PFEILOBEN`
   (18 x 12) at the top while the list is scrolled down, `SIDE_PFEILUNTEN` (18 x 12) at the bottom
@@ -274,7 +284,7 @@ Click actions:
 | element | rect | font / colour | notes |
 |---|---|---|---|
 | title `#196 "Wähle die Mission"` | (230,270)-(565,299) | `dv14pt` blue, C | |
-| list box | (220,330)-(580,450) | `dv7pts2`, brown / red hover, lines centred; 15 px lines, 8 visible | one line per mission, text = mission title (record +0x04), in index order |
+| list box | (220,330)-(580,450) | `dv7pts2`, brown / red hover, lines centred; 16 px lines, 7 visible | one line per mission, text = mission title (record +0x04), in index order |
 | `#75 "Zurück"` | (345,470)-(455,490) | `dv14pt` brown / red | campaign: race selection; tutorials: single-player menu |
 
 Only missions with index `<= progress[mode]` are listed (section 5). Clicking a line opens the
@@ -291,7 +301,7 @@ in [addon.md](../formats/addon.md) 11.3.
 | element | rect / position | font / colour | notes |
 |---|---|---|---|
 | mission title (record +0x04) | (230,220)-(565,240) | `dv14pt` blue, C | |
-| briefing text (record +0x44) | text area (220,260)-(580,450), scroll arrows just right of it (to x 597) | `dv7pts2` brown, left aligned, word-wrapped, 13 px lines (14 visible) | read-only scrolling text: wrapped to the text area's width, 361 px (C, `004263e0`; the rule of [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Word wrap"), then shown as a list box (1.4) at (220,260)-(597,450) (the text area with x2 + 17), line spacing 1.0, left / top, rows (220, y)-(579, y + 12) |
+| briefing text (record +0x44) | text area (220,260)-(580,450), scroll arrows just right of it (to x 597) | `dv7pts2` brown, left aligned, word-wrapped, 14 px lines (13 visible) | read-only scrolling text: wrapped to the text area's width, 361 px (C, `004263e0`; the rule of [os-dvf-tdb.md](../formats/os-dvf-tdb.md) "Word wrap"), then shown as a list box (1.4) at (220,260)-(597,450) (the text area with x2 + 17), line spacing 1.0, left / top, rows (220, y)-(579, y + 13) |
 | scroll ring | ring `SCHIEBERING-SOUND0` on a vertical track (672,258)-(702,454) | | drags the text; top = first line, bottom = last page |
 | `AMABRIEF` (117 x 140) | (344,20) | | only if Amazons present (record +0xB1C != 0) |
 | `PIMBRIEF` (137 x 122) | (138,70) | | only if Pimmons present (+0xC70) |
@@ -599,7 +609,7 @@ session. Clicking a free race: mode 4, `Infinite.mdb` record = race index, apply
 | element | rect / position | font / colour | notes |
 |---|---|---|---|
 | title `#121 "Chat"` | (230,240)-(565,259) | `dv18pt` blue | |
-| chat log | (250,260)-(550,420) | `dv7pts2` black, 13 px lines, not selectable | first line `#122 "Server initialisiert."`; system lines `#119 "Spieler %s wählt %s und tritt in das Spiel ein."`, `#120`, `#123 "Warte auf %d Spieler"`, `#124 "Alle Spieler komplett!"`, `#194`/`#195` |
+| chat log | (250,260)-(550,420) | `dv7pts2` black, 14 px lines, not selectable | first line `#122 "Server initialisiert."`; system lines `#119 "Spieler %s wählt %s und tritt in das Spiel ein."`, `#120`, `#123 "Warte auf %d Spieler"`, `#124 "Alle Spieler komplett!"`, `#194`/`#195` |
 | `INPUT1` + edit | plate (227,430), field (260,451)-(526,470) | `dv7pts2` black, max 30 chars | Enter sends the line |
 | `#75 "Zurück"` | (260,500)-(370,520) | `dv14pt` brown / red | leave the session |
 | `#115 "Spiel starten"` | (400,500)-(580,520) | same | host only, appears when all players have joined. Sends "start" with world size bits and seed; everybody goes to the loading screen |

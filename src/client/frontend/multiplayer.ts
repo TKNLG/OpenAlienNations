@@ -240,7 +240,8 @@ export class Multiplayer {
   private chatScreen(): void {
     this.setView('chat');
     const app = this.app;
-    // the log is 6 lines shorter than the original's (250,260)-(550,420): the seat rows below it
+    // the log shows 6 of its 14-px lines, 5 fewer than the original's (250,260)-(550,420): the
+    // seat rows below it (our addition) start at y 360
     const log = new ListBox(R(250, 260, 550, 356), { onPick: null, color: C.black, align: 'L', spacing: 1.0 }).layout(app.a);
     const f = app.a.font('dv7pts2');
     const lines: ListLine[] = [];

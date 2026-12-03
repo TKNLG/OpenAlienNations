@@ -569,9 +569,10 @@ player's race. *Our build* (`hud.ts`) tests the active flag too.
 Widget `00421b10` with rows built by `00422410`.
 
 - Rect (20,200)-(140,270) (C, `004233d8..0042340a`); font `dv7pts2.dvf`; row height =
-  int(13 * 1.2) = 15 px, so **4 rows** are visible (rows at y = 200, 215, 230, 245). The list keeps
-  the default **left / top** alignment: a name is drawn at (20, row y), clipped to x 20..121 and
-  the row's first 14 lines (row box (20, y)-(122, y + 14), front-end.md 1.4).
+  int((13 + 1) * 1.2) = 16 px (front-end.md 1.4), so **4 rows** are visible (rows at y = 200, 216,
+  232, 248). The list keeps the default **left / top** alignment: a name is drawn at (20, row y),
+  clipped to x 20..121 and the row's first 15 lines (row box (20, y)-(122, y + 15), front-end.md
+  1.4). *(Our build used 15-px rows until December 2026.)*
 - One row per town of the player's race, text = town name. Names come from the town-name
   strings T142.. ("Joyshire", "Wood Creek", ...). The current town is the selected row.
 - Row text colour white; hover colour red (255,0,0) (C: the rows are text buttons, 3.1). Rows
@@ -1372,8 +1373,9 @@ other page in between destroys it, and the next research page builds a new one.
     x 5.
 - `FORSCHUNGEIN` (10,79), tooltip T19 "Forschung starten"; `FORSCHUNGSTOP` (40,79), tooltip T20
   "Forschung abbrechen". Separator (-3,74).
-- A `LISTBOX` sprite (191x72) at **panel** (1,441); inside it a list at (8,14)-(154,64), row
-  height = font height (13); `RING` scrollbar track (158,12)-(189,70) relative to the list box.
+- A `LISTBOX` sprite (191x72) at **panel** (1,441); inside it a list at (8,14)-(154,64), line
+  spacing 1.0, so row height = font height + 1 = 14 (front-end.md 1.4; our build used 13 until
+  December 2026); `RING` scrollbar track (158,12)-(189,70) relative to the list box.
   Rows "%s (%d)" (T23): the invention's name and its **price, 4 x cost**; with the library flag
   set, **4 x cost x 2/3, truncated** (C, `0x41a831`..`0x41a84c`, the double 2/3 at `0x4a6000`).
   The second number is a display quirk: a project costs 4 x cost in money with or without a
@@ -1468,8 +1470,9 @@ buttons from the town, and showed the research page for an unstaffed laboratory.
 #### Class 5: research history (logical 3; `0041ab90`)
 
 Header `HISTORY`, T24 "Geschichte"; T25 "Bisher erfunden:" at (10,44) and T26 "%d Erfindung(en)"
-at (100,44). `LISTBOX` at panel (1,401) with the list of finished inventions at (8,11)-(154,59),
-scrollbar as above; selecting one shows its description.
+at (100,44). `LISTBOX` at panel (1,401) with the list of finished inventions at (8,11)-(154,59) (line spacing
+1.0 at `0041acef`, so 14-px rows, front-end.md 1.4), scrollbar as above; selecting one shows its
+description.
 
 ### 5.5 Building-specific pages
 
@@ -1537,7 +1540,8 @@ race (data byte +0x117, the town owner's race) equals the local player's race (`
 Header `HANDEL`, T50 "Handelsroute". `HANDELSTART` (10,35) T51 "Handelsroute starten",
 `HANDELSTOP` (40,35) T52 "Handelsroute stoppen". T255 "Von Stadt" at (110,55) and a town list
 in a `LISTBOX` at panel (1,401); T256 "Zu Stadt" at (110,155) and a second list in a `LISTBOX`
-at panel (1,501) (lists at (8,11)-(154,59) inside each box, with `RING` scrollbars).
+at panel (1,501) (lists at (8,11)-(154,59) inside each box, with `RING` scrollbars; line spacing
+1.0 at `0041edad` / `0041ee56`, so 14-px rows, front-end.md 1.4).
 
 **There is no row of good buttons** (C, instruction level `0041f013`..`0041f0ec`; Gold
 `004226e7`..`004227b2`, identical; an earlier version of this section misread it). The row at

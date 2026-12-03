@@ -9,7 +9,7 @@ import type { ObjectRule } from '../formats/odb.ts';
 import { LJ, HG, HV, HuntChild } from '../engine/logistics.ts';
 import { marketPage, tradeRoutePage, diplomacyPage, marketPagesAllowed } from './hud-pages-trade.ts';
 import type { BitmapFont, FontName } from './ui-assets.ts';
-import { placeInBox, type HAlign, type VAlign } from '../formats/text-layout.ts';
+import { listLineHeight, placeInBox, type HAlign, type VAlign } from '../formats/text-layout.ts';
 import { NJ } from '../engine/naval.ts';
 import { TradeJob } from '../engine/trade.ts';
 import { CJ, GD } from '../engine/combat.ts';
@@ -984,18 +984,20 @@ function listBox(pc: PageCtx, y: number, rows: { key: number; text: string }[], 
   const box = pc.hud.ui!.get('LISTBOX');
   img(pc, box, -3, y);
   const fo = f(pc, 'dv7pts2');
+  // line spacing 1.0: 14-px rows, 3 visible (5.4 classes 4 and 5, front-end.md 1.4)
+  const lh = listLineHeight(fo.height, 1.0);
   const visible = 3;
   const scrollKey = stateKey + ':scroll';
   const sc = Math.max(0, Math.min(pc.hud.pageState[scrollKey] ?? 0, rows.length - visible));
   for (let i = 0; i < visible && sc + i < rows.length; i++) {
     const r = rows[sc + i];
-    const ry = y + 14 + i * fo.height;
+    const ry = y + 14 + i * lh;
     const id = `${stateKey}:${r.key}`;
     const color = marked === r.key ? '#ffff00' : pc.hud.isHover(id) ? RED : WHITE;
     let s = r.text;
     while (fo.measure(s) > 146 && s.length > 3) s = s.slice(0, -2) + '.';
     fo.draw(pc.hud.g, s, pc.x0 + 5, pc.y0 + ry, color);
-    pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: fo.height, id, tip: r.text, onClick: () => pick(r.key) });
+    pc.hud.addButton({ x: pc.x0 + 5, y: pc.y0 + ry, w: 146, h: lh, id, tip: r.text, onClick: () => pick(r.key) });
   }
   if (sc > 0) button(pc, 'SIDE_PFEILOBEN', 160, y + 10, { id: `${stateKey}:up`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc - 1; } });
   if (sc + visible < rows.length) button(pc, 'SIDE_PFEILUNTEN', 160, y + 52, { id: `${stateKey}:down`, tip: '', onClick: () => { pc.hud.pageState[scrollKey] = sc + 1; } });

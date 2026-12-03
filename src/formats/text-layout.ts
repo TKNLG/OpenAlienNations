@@ -152,6 +152,20 @@ export function alignOffset(box: number, size: number, align: 'start' | 'centre'
 export const hAlign = (a: HAlign): 'start' | 'centre' | 'end' => (a === 1 ? 'centre' : a === 2 ? 'end' : 'start');
 export const vAlign = (a: VAlign): 'start' | 'centre' | 'end' => (a === 4 ? 'centre' : a === 5 ? 'end' : 'start');
 
+/**
+ * A list box's line height (front-end.md 1.4): (font height + 1) x line spacing, truncated. The
+ * spacing is 1.2 by default (`dv7pts2` 16 px) and 1.0 where a screen sets it (briefing text, chat
+ * log, the side panel's lists: `dv7pts2` 14 px).
+ */
+export function listLineHeight(fontHeight: number, spacing: number): number {
+  return Math.trunc((fontHeight + 1) * spacing);
+}
+
+/** the lines a list box (y1..y2 inclusive) shows: (y2 - y1 + 1) / line height, truncated (front-end.md 1.4) */
+export function listVisibleLines(y1: number, y2: number, lineHeight: number): number {
+  return Math.trunc((y2 - y1 + 1) / lineHeight);
+}
+
 /** where a text sits and what is visible of it (inclusive-rectangle widgets) */
 export interface TextPlace { x: number; y: number; clip: { x: number; y: number; w: number; h: number }; }
 

@@ -2,7 +2,7 @@
 // Rectangles are inclusive: width = x2 - x1 + 1 (1.1).
 
 import type { MenuAssets, MenuFontName } from './assets.ts';
-import { placeInBox, placeInEdit, type HAlign, type VAlign } from '../../formats/text-layout.ts';
+import { listLineHeight, listVisibleLines, placeInBox, placeInEdit, type HAlign, type VAlign } from '../../formats/text-layout.ts';
 
 export interface Rect { x1: number; y1: number; x2: number; y2: number; }
 export const R = (x1: number, y1: number, x2: number, y2: number): Rect => ({ x1, y1, x2, y2 });
@@ -182,7 +182,7 @@ export interface ListLine { text: string; value: number; marked?: boolean; }
 
 export interface ListOptions {
   font?: MenuFontName; color?: string; hoverColor?: string; align?: Align;
-  /** line spacing factor: 1.2 for lists, 1.0 for the briefing text and chat log (1.4) */
+  /** line spacing factor: 1.2 for lists (`dv7pts2` 16-px lines), 1.0 for the briefing text and chat log (14 px) (1.4) */
   spacing?: number;
   /** null = lines are not clickable */
   onPick?: ((value: number, index: number) => void) | null;
@@ -193,7 +193,7 @@ export class ListBox extends Widget {
   lines: ListLine[] = [];
   top = 0;
   selected = -1;
-  font: MenuFontName; color: string; hoverColor: string; align: Align; lineH = 13;
+  font: MenuFontName; color: string; hoverColor: string; align: Align; lineH = 16;
   onPick: ((value: number, index: number) => void) | null;
   /** notified when the scroll position changes (briefing scroll ring) */
   onScroll: (() => void) | null = null;
@@ -204,9 +204,9 @@ export class ListBox extends Widget {
     this.font = opt.font ?? 'dv7pts2'; this.color = opt.color ?? C.brown; this.hoverColor = opt.hoverColor ?? C.red;
     this.align = opt.align ?? 'C'; this.spacing = opt.spacing ?? 1.2; this.onPick = opt.onPick ?? null;
   }
-  /** set the font-dependent line height (needs the assets) */
-  layout(a: MenuAssets): this { this.lineH = Math.trunc(a.font(this.font).height * this.spacing); return this; }
-  get visibleLines(): number { return Math.max(1, Math.floor((this.rect.y2 - this.rect.y1 + 1) / this.lineH)); }
+  /** set the font-dependent line height (needs the assets): (font height + 1) x spacing (1.4) */
+  layout(a: MenuAssets): this { this.lineH = listLineHeight(a.font(this.font).height, this.spacing); return this; }
+  get visibleLines(): number { return Math.max(1, listVisibleLines(this.rect.y1, this.rect.y2, this.lineH)); }
   get maxTop(): number { return Math.max(0, this.lines.length - this.visibleLines); }
   setLines(lines: ListLine[]): void { this.lines = lines; this.top = Math.min(this.top, this.maxTop); this.onScroll?.(); }
   scrollTo(top: number): void {
