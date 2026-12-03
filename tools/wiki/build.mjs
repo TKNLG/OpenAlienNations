@@ -114,10 +114,6 @@ const find = (folder, prefix) => {
   if (!hit) throw new Error(`no picture ${folder}/${prefix}`);
   return `ui/${folder}/${hit}`;
 };
-const goodIcon = (g, race = 1) => pic(
-  g === 8 ? `ui/pimons/${readdirSync(join(root, 'hd/ui/pimons')).find(n => n.startsWith('RS_MI_MADEN') && n.endsWith('.en.webp'))}`
-    : find(NATIONS[g === 0 ? race : 1].hd, `RS_MI_${GOOD_SPRITE[g]}_MS0`),
-  `good-${g}${g === 0 ? '-' + NATIONS[race].key : ''}.webp`);
 const objPic = o => o.kind === 'building' ? pic(`b-${o.race}-${o.type}.webp`, undefined, 'wiki/art')
   : pic(o.icon);
 const artPic = n => pic(n, undefined, 'wiki/art');
@@ -144,6 +140,10 @@ for (const lang of LANGS) {
   const num = s => lang === 'en' ? s : String(s).replace(/(\d)\.(\d)/g, '$1,$2');
   const name = o => o.names[lang];
   const good = g => rules.goods[g].names[lang];
+  // the English game draws the Sajiki luxury good as a lollipop, the German and French ones as a cigar (docs/game/editions.md)
+  const goodIcon = (g, race = 1) => g === 8 && lang === 'en'
+    ? pic(`ui/pimons/${readdirSync(join(root, 'hd/ui/pimons')).find(n => n.startsWith('RS_MI_MADEN') && n.endsWith('.en.webp'))}`, 'good-8-lollipop.webp')
+    : pic(find(NATIONS[g === 0 ? race : 1].hd, `RS_MI_${GOOD_SPRITE[g]}_MS0`), `good-${g}${g === 0 ? '-' + NATIONS[race].key : g === 8 ? '-cigar' : ''}.webp`);
   const search = [], pages = [];
   const pageOf = p => `${p.kind === 'unit' ? 'units' : 'buildings'}/${SLUG[p.id]}.html`;
   const img = (up, src, alt = '', cls = '') => `<img src="${up}../${src}" alt="${esc(alt)}"${cls ? ` class="${cls}"` : ''} loading="lazy">`;
