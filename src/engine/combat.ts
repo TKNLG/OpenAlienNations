@@ -953,10 +953,15 @@ export class Combat {
     let stone = r?.cost[2] ?? 0, k = 9;
     if (!b.complete) {
       const o = b.order;
-      const owed = b.needed.filter(g => g === 2).length;
-      stone = Math.max(0, stone - owed - (b.local[2] ?? 0)) + (b.local[2] ?? 0);
-      k = o && o.T ? Math.trunc(((o.T - o.R) * 10) / o.T) : 0;
-      if (this.type(b) === T.TownHall) k = 0;
+      if (this.type(b) === T.TownHall) k = 0;   // its stone cost (0) and stage 0
+      else if (o && o.kind === 'build') {
+        // all the stone delivered: cost - the order's still-to-consume stone + the stone lying at
+        // the site. The needed-goods list is not read: stone on its way stays with its porter, a
+        // paused site leaves only what it received (10.3 step 2)
+        const left = o.list.find(([g]) => g === 2)?.[1] ?? 0;
+        stone = stone - left + (b.local[2] ?? 0);
+        k = o.T ? Math.trunc(((o.T - o.R) * 10) / o.T) : 0;
+      } else k = 0;   // no construction order: full stone cost (a branch no site reaches)
     } else this.w.economy.deactivate(b);
     // the construction job is cancelled: its deletion sends the builders away (units-and-jobs.md 6.4)
     if (!b.complete) this.w.logistics.siteDied(b);

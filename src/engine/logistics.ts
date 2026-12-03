@@ -3232,7 +3232,7 @@ export const AnimalMode = { Wander: 0, Idle: 1, Eat: 2 } as const;
 
 /** job data slots */
 /** transport job data; slots 6 and 7 (once "fetched" / "output taken" flags) are no longer used: the good to fetch stays set until delivered, an output is cleared when taken (5.5) */
-const TR = { Phase: 0, Dest: 1, Source: 2, Requester: 3, Fetch: 4, Output: 5, Size: 8 } as const;
+export const TR = { Phase: 0, Dest: 1, Source: 2, Requester: 3, Fetch: 4, Output: 5, Size: 8 } as const;
 /** harvest job data; Attack: a hunter's attack state (combat.ts initAttack, 12 slots; 6 before snapshot version 9) */
 export const HV = { Phase: 0, Target: 1, Good: 2, Amount: 3, Trips: 4, Auto: 5, Class: 6, Type: 7, Reserved: 8, Store: 9, TX: 10, TY: 11, Spot: 12, Attack: 13, Size: 25 } as const;
 /**

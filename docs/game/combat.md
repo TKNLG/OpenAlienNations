@@ -1628,13 +1628,60 @@ Nothing else happens: no loot and no mentor line.
 **Phase 1** (the first call):
 
 1. Alive = 0. The building can no longer be targeted.
-2. **Rubble amount** S:
-   - completed building: S = its stone cost (rec cost[2]). Deactivate it (`0045ff30`: upkeep,
-     storage capacity and stock scaling, need thresholds, see economy.md). Collapse stage k = 9;
-   - construction site: S = stone cost - stone still owed + stone lying in the site's local
-     stock, i.e. the stone already used or delivered. k = the construction stage
-     (T - R) × 10 / T;
-   - town-hall site: k = 0.
+2. **Rubble amount** S (C, re-read December 2026 at instruction level, `0x45f90a`..`0x45f98f`;
+   Gold `0x465bc3`..`0x465c48`, the same code):
+   - completed building (state ≠ 1): S = its stone cost (rec cost[2], record +0xF8). Deactivate
+     it (`0045ff30`: upkeep, storage capacity and stock scaling, need thresholds, see
+     economy.md). Collapse stage k = 9;
+   - town-hall site (record type 40): S = its stone cost, which is 0, and k = 0;
+   - any other site whose current job is its construction job (0x11): S = stone cost − the
+     stone entry of the construction order's **still-to-consume list** (`units-and-jobs.md` 6.2,
+     the list the builders' consume step lowers; 0 when the entry is gone) + the stone lying in
+     the site's local stock (building +0x84). That is the stone already used by the builders
+     plus the stone lying at the site, i.e. **all the stone delivered to the site, in full**.
+     k = the construction stage (T − R) × 10 / T;
+   - a site whose current job is not a construction job: S = the full stone cost and k is read
+     from an uninitialised stack slot (branch `0x45f98f`). No site in play reaches it *(I)*: of
+     the five callers of the building constructor `0045f0d0`, the player's placement (`0x4519d1`)
+     and the computer player's (`0x46c5fa`) create the construction job right after it
+     (`0045f410`, `units-and-jobs.md` 6.1), and the founded town-hall site (`0x4590ae`, the only
+     site without one, `units-and-jobs.md` 11.2) is caught by the town-hall test first. Not
+     traced: the loader at `0x41166d` kills a freshly created building whose loaded HP is not
+     positive (`0x4116ae`); such a building would take this branch if it is still in state 1.
+
+   What a site's S does **not** count (C):
+   - The **needed-goods list** (deliveries not yet sent, `units-and-jobs.md` 6.1, 5.3) is not
+     read. A porter sent for the site takes his entry off that list at once (5.5), and a pause
+     empties it (6.8); neither changes S.
+   - **Stone on its way** to the site is not rubble. The porter's transport ends when he finds
+     the site dead; the dead requester gets nothing re-filed, and the porter keeps the stone in
+     his hands until his next job puts it into a store (`units-and-jobs.md` 5.5 "Early end"). A
+     porter still walking to the store has taken nothing yet.
+   - **Wood, iron and every other good** delivered to the site are lost, whether already used or
+     still lying there: nothing reads them, nothing is credited to the town's stock, and no
+     goods pile is made. Phase 2 creates rubble (type 38) and nothing else. The call targets of
+     phase 2 (`0x45f5d3`..`0x45f909`), of the collapse job's run (`0047bd60`) and of the
+     construction job's destructor (`004752f0`: sends the builders away, frees the order) are
+     list, message, allocation, mentor, request and object routines; none touches a stock
+     (call targets from the machine code, bodies read in the decompile). This is the handbook's
+     "the rock comes back, the wood is lost" (`rules-from-manual.md` 5.3).
+
+   Consequences: a site that has had **no stone delivered** (just placed, only wood so far, or
+   stone still being carried) leaves **no rubble**, paused or not. The share is the whole
+   delivered stone, not a fraction, the same rule as for a completed building, whose stone was all
+   delivered. A site that received more stone than its order still needed (deliveries re-filed
+   around a pause, `units-and-jobs.md` 6.7, 6.8) leaves that surplus as rubble too, so S can
+   exceed the stone cost.
+
+   Examples, Pimmon school (wood 2, stone 4, 2×2): demolished at once, or paused and then
+   demolished: no rubble. Both wood used and two stone porters under way: no rubble; the two
+   stone go back to a store with their porters. One stone used and one lying at the site: S = 2,
+   one pile of 2.
+
+   *(Our build before December 2026 subtracted the needed-goods list instead of the
+   still-to-consume list: a paused site left rubble for its full stone cost, and stone on its way
+   was counted as rubble and then came back a second time with its porter. Fixed for both
+   editions.)*
 3. Cancel the building's job and give the building a **collapse job (0x25)**:
    - it sends (0x49,7) with k (the display shows the construction picture `BU0` at that stage
      and plays the collapse sound, 10.3.1);

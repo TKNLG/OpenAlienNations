@@ -2702,6 +2702,12 @@ request only while the building's current job is a construction job that is not 
 the death the current job is the collapse job, so **no builder is called to a dying site**, and
 the dismissed builders are not re-sent.
 
+The site's goods (`combat.md` 10.3 phase 1 step 2): the stone delivered to it (used by the
+builders plus lying in the local stock) comes back as rubble, nothing at all when no stone has
+arrived; wood, iron and the other goods are lost. Stone still being carried stays with its porter
+(5.5 "Early end") and reaches a store through his next job. Nothing is refunded to the town's
+stock.
+
 *Our build (November 2026):* the dismissal comes at the construction job's next 10-tick slot
 after the death, counted from the site's placement (its first run 10 ticks after placement);
 earlier versions left the builders walking to the dead site until they arrived.

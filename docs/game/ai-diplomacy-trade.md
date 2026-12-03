@@ -1514,7 +1514,7 @@ Notes:
   site gates of 1.5 permitting), normally on the same spot. A school site starts with HP 50 (one
   tenth of 500) and gains HP only with construction, so while an army stands at the town, every new
   site falls within a few hits (2 to 5 hunter strikes), and the wood already delivered to it is
-  lost (the stone comes back as rubble).
+  lost (the stone delivered to it comes back as rubble, `combat.md` 10.3).
 - When an army ends for any reason, every surviving member gets group 0 and walks back to its home
   town (`004657c0`), and the player's army slot is cleared. In detail (C, the army's destructor,
   `rand()` call at `0x4659e6`; the same in Gold `0046bd40`): the member list is walked in order;

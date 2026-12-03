@@ -795,7 +795,9 @@ Mechanics the handbook names without numbers; measure from AN.exe or the origina
 7. Porter carry capacity outside construction (fruit, crops, rubble): always 1?
 8. How porters pick jobs (nearest, queue order) beyond "construction and training first".
 9. Bush, tree, rock, animal yields (odb +0x11C/+0x120?) and whether bushes/trees regrow.
-10. Rubble yield: how much rock per demolished building (full stone cost?).
+10. Rubble yield: how much rock per demolished building (full stone cost?). *Answered
+    (`combat.md` 10.3): a completed building leaves its full stone cost, a site the stone
+    delivered to it (used plus lying there); wood and the other goods are lost.*
 11. Building decay rate without upkeep money / at low motivation; repair cost formula.
 
 **Population**
