@@ -12,6 +12,8 @@ It is **not** the game itself and contains **no game files**: you need your own 
 
 **[⬇ Download the latest release](../../releases/latest)** (Windows and Linux; Docker: see [Quick start](#quick-start))
 
+**[📖 Open the wiki](https://tknlg.github.io/OpenAlienNations/)**: the nations, buildings, units, goods and research explained (English, German, French)
+
 ## What you need
 
 - **Alien Nations installed**: the GOG version, or the original CD / Gold Edition.
@@ -84,8 +86,8 @@ More in [docs/faq.md](docs/faq.md).
 
 ## More
 
-[Installing](docs/install.md) · [Options](docs/options.md) · [Server, NAS & multiplayer](docs/server.md) · [FAQ](docs/faq.md) · [Contributing](CONTRIBUTING.md) · [Project status](docs/status.md)
+[Wiki](https://tknlg.github.io/OpenAlienNations/) · [Installing](docs/install.md) · [Options](docs/options.md) · [Server, NAS & multiplayer](docs/server.md) · [FAQ](docs/faq.md) · [Contributing](CONTRIBUTING.md) · [Project status](docs/status.md)
 
 ## License
 
-The code and documentation are licensed under the **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)). The HD interface pack (`hd/`) and the banner images (`docs/images/`) show the original game's artwork and are **not** covered by the GPL. Details: [NOTICE](NOTICE).
+The code and documentation are licensed under the **GNU General Public License v3.0 or later** ([LICENSE](LICENSE)). The HD interface pack (`hd/`), the wiki pictures (`wiki/art/`) and the banner images (`docs/images/`) show the original game's artwork and are **not** covered by the GPL. Details: [NOTICE](NOTICE).

@@ -12,6 +12,8 @@ Es ist **nicht** das Spiel selbst und enthält **keine Spieldateien**: Du brauch
 
 **[⬇ Neueste Version herunterladen](../../releases/latest)** (Windows und Linux; Docker: siehe [Schnellstart](#schnellstart))
 
+**[📖 Zum Wiki](https://tknlg.github.io/OpenAlienNations/de/)**: Völker, Gebäude, Einheiten, Waren und Forschung erklärt (Deutsch, Englisch, Französisch)
+
 ## Was du brauchst
 
 - **Die Völker / Alien Nations installiert**: die GOG-Version oder die Original-CD / Gold-Edition.
@@ -88,4 +90,4 @@ Mehr in [docs/faq.md](docs/faq.md) (englisch).
 
 ## Lizenz
 
-Code und Dokumentation stehen unter der **GNU General Public License v3.0 oder neuer** ([LICENSE](LICENSE)). Das HD-Oberflächenpaket (`hd/`) und die Bannerbilder (`docs/images/`) zeigen die Grafiken des Originalspiels und fallen **nicht** unter die GPL. Einzelheiten (englisch): [NOTICE](NOTICE).
+Code und Dokumentation stehen unter der **GNU General Public License v3.0 oder neuer** ([LICENSE](LICENSE)). Das HD-Oberflächenpaket (`hd/`), die Wiki-Bilder (`wiki/art/`) und die Bannerbilder (`docs/images/`) zeigen die Grafiken des Originalspiels und fallen **nicht** unter die GPL. Einzelheiten (englisch): [NOTICE](NOTICE).
