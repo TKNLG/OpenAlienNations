@@ -32,12 +32,18 @@ export const cropFood = (edition: string | undefined): number => (edition === 'e
  * - Imports: computer buyers pay for merchant imports from other races (ai-diplomacy-trade.md 4.4);
  * - Hauling: the human porter rules: every free porter of group 0 hauls (not only the porter gang,
  *   1.10), and idle porters get the leisure job of a human town (units-and-jobs.md 5.7).
+ * Two more bits measure the foreign-luxury variants of 2.13 "Step 2, round 3" for every town (human
+ * and computer), a rule the maintainer is to decide on, not a human rule:
+ * - ForeignLuxOne (variant A): the open foreign luxuries count as one open need in needs% (5.5);
+ * - ForeignLuxNone (variant B): they do not count in needs% at all (it wins if both are set).
  */
-export const HumanRule = { Happiness: 1, Food: 2, Imports: 4, Hauling: 8 } as const;
-/** all bits of `HumanRule` */
+export const HumanRule = { Happiness: 1, Food: 2, Imports: 4, Hauling: 8, ForeignLuxOne: 16, ForeignLuxNone: 32 } as const;
+/** the four human rules of 2.13 (the benchmark's `--rules all`) */
 export const HUMAN_RULES_ALL = 15;
+/** every known bit of `HumanRule` (the human rules and the foreign-luxury variants) */
+export const HUMAN_RULE_MASK = 63;
 /** the switch names in bit order (the benchmark's `--rules` list) */
-export const HUMAN_RULE_NAMES = ['happiness', 'food', 'imports', 'hauling'] as const;
+export const HUMAN_RULE_NAMES = ['happiness', 'food', 'imports', 'hauling', 'foreignluxone', 'foreignluxnone'] as const;
 
 /**
  * The happiness formula (5.5, `0045a7c0`) as a pure function: crime%, food%, needs% and the
@@ -356,6 +362,22 @@ export class Economy {
 
   /** the town's nation is a human, or a computer nation under the human happiness switch (5.5, 3.2; enhanced-edition.md 2.13) */
   private humanHappiness(p: Player): boolean { return !p.computer || this.humanRule(HumanRule.Happiness); }
+
+  /**
+   * The open needs that needs% counts (5.5): the size of the open-needs set; under the measuring
+   * bits of the foreign-luxury variants (enhanced-edition.md 2.13 "Step 2, round 3"; Enhanced only,
+   * set only by the benchmark) the open luxuries of other races than the town's count as one need
+   * (ForeignLuxOne) or not at all (ForeignLuxNone). The set itself is unchanged (its re-evaluation,
+   * advisor lines and rand() draws, the mission goals and the needs page read it as before).
+   */
+  openNeedsCounted(t: Town): number {
+    const n = t.open.length;
+    if (!this.humanRule(HumanRule.ForeignLuxOne | HumanRule.ForeignLuxNone)) return n;
+    let foreign = 0;
+    for (const o of t.open) if (o >= 1000 && o !== 1006 + t.race) foreign++;
+    if (!foreign) return n;
+    return this.humanRule(HumanRule.ForeignLuxNone) ? n - foreign : n - foreign + 1;
+  }
 
   /** a town founded in play gets its goods when its town hall becomes active (units-and-jobs.md
    *  11.4): column 1 of the mission table if it is the race's only town, else 10 wood/stone/food */
@@ -903,7 +925,7 @@ export class Economy {
       return;
     }
     const before = t.happiness;
-    const f = happinessFormula(this.count(t, T.Criminal, false), t.population, t.stock[Good.Food], t.open.length, t.motivationSpent, t.income);
+    const f = happinessFormula(this.count(t, T.Criminal, false), t.population, t.stock[Good.Food], this.openNeedsCounted(t), t.motivationSpent, t.income);
     t.crime = f.crime; t.foodPct = f.foodPct; t.needsPct = f.needsPct;
     if (f.bonus) t.bonus = 1;
     const h = f.h;

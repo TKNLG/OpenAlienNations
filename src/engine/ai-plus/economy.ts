@@ -21,12 +21,13 @@ import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
 import { aliveTown, gangIds, gangOf, resize, sliders, markets, haulers, GANG_FACTOR, HAUL_MIN } from '../ai-town.ts';
 import { Grp, U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from '../ai-defs.ts';
-import { LJ, HV, NC } from '../logistics.ts';
+import { LJ, HV, NC, BJ } from '../logistics.ts';
 import { ShipType, HARBOUR, SHIPYARD, NJ } from '../naval.ts';
 import { planOf, humanHauling, DEFAULT_RESERVE } from './planner.ts';
 import { researchRescan } from './expansion.ts';
 import { ruleOf } from './sites.ts';
-import { humanFood, humanPickers, humanPolice, cropRing, cropPickers, foodGangs, foodMarket, luxWanted } from './needs.ts';
+import { humanFood, humanPickers, humanRepairs, humanLuxDeliver, cropRing, cropPickers, foodGangs, foodMarket, luxWanted, foodGoal } from './needs.ts';
+import { milTown } from './military.ts';
 
 export const CROP = 0, WOOD = 1, STONE = 2, IRON = 3, FOOD = 4, WEAPONS = 5;
 const GOODS = 9;
@@ -88,13 +89,16 @@ export function economyRun(plus: AiPlus, job: Job): number | undefined {
   if (ai.w.gold.aiCapacitySkip && t.capacity === 0) return 50;
   const e = ecoOf(plus, t.id);
   const phase = job.data[0] % 3;
+  // the human rules (2.13 step 2, round 3): crops carried by the crop pickers and wood carried by the
+  // woodcutters go straight to a luxury works that asks for it (every run: a carry lasts only a few
+  // dozen ticks)
+  if (humanLuxDeliver(ai)) toWorks(ai, t, s);
   if (phase === 0) {
     producers(plus, t, s, e);
     gather(plus, t, s, e);
-    // the human rules (2.13 step 2): the crop conversion ring for food; round 2: police stations
-    // without their officer get one back
+    // the human rules (2.13 step 2): the crop conversion ring for food; round 3: repairs
     if (humanFood(ai)) cropRing(plus, t);
-    if (humanPolice(ai)) staffPolice(ai, t, s);
+    if (humanRepairs(ai)) repairs(plus, t);
     sliders(ai, t);
     researchRescan(plus, t, e);
     garrisons(ai, t);
@@ -247,17 +251,93 @@ function reactivate(ai: Ai, t: Town, s: AiTown, b: Entity, op: number): void {
   lg.order([pick], b);
 }
 
+// ---------------------------------------------------------------- repairs (2.13 step 2, round 3)
+
+/** at most this many builders of a town repair at once; the others build (expansion first) */
+const REPAIR_MAX = 1;
+/** while the town is under attack, one more for a damaged tower, outpost or town hall */
+const REPAIR_MAX_ATTACK = 2;
+/** a building is repaired below this share of its hit points (percent) */
+const REPAIR_BELOW = 75;
+/** a tower, outpost or town hall of a town under attack is repaired below this share (percent) */
+const REPAIR_DEFENCE_BELOW = 95;
+/** no repair starts below this much gold (a repair tick costs 1 coin for 20 hit points) */
+const REPAIR_GOLD = 50;
+/** the defence the repairs look after first while the town is under attack */
+const DEFENCE: readonly number[] = [B.Watchtower, B.SmallOutpost, B.LargeOutpost, B.TownHall];
+
 /**
- * Police stations without their officer (round 2 of 2.13, `humanPolice`): a completed station that
- * is not active gets one back as a paused producer does (`reactivate`: a free officer of the town
- * is ordered in, else a worker request). A station loses its officer when his arrest job is
- * destroyed under way, and only his death files a worker request (`combat.md` 12.2); a player
- * sends him back in. In the benchmark this changed no world next to the station rule: a station
- * without its officer had its worker request open and waited for an officer from the school
- * (enhanced-edition.md section 4).
+ * Repairs (every 150 ticks, the human rules of 2.13 "Step 2, round 3"): the player's repair, a
+ * builder ordered onto a damaged building of his town (`units-and-jobs.md` 3.2, 6.4: 20 hit points
+ * for 1 coin per repair tick, until the building is whole or the money is gone). Expansion first:
+ * no repair starts while a site of the town waits for a builder, and a builder repairing something
+ * other than the defence of a town under attack is sent to such a site; otherwise at most
+ * REPAIR_MAX builders repair at once (REPAIR_MAX_ATTACK while the town is under attack, the
+ * further one only for its defence), each started from a free builder, the nearest to the
+ * building, while the nation holds REPAIR_GOLD. Which building (`repairTarget`): while the town is
+ * under attack (its military job saw hostile intruders, `MilTown.uat`) a tower, outpost or town
+ * hall below REPAIR_DEFENCE_BELOW % of its hit points, the most damaged first; otherwise a building
+ * below REPAIR_BELOW % (decay below happiness 50, economy.md 5.8, or old damage), the most valuable
+ * first. The original's computer player never repairs (combat.md 13).
  */
-function staffPolice(ai: Ai, t: Town, s: AiTown): void {
-  for (const b of buildings(ai, t, B.Police)) if (b.complete && !b.active) reactivate(ai, t, s, b, U.Police);
+function repairs(plus: AiPlus, t: Town): void {
+  const ai = plus.ai, w = ai.w, lg = w.logistics;
+  const p = w.economy.players[t.race];
+  if (!p) return;
+  const attack = milTown(plus, t.id).uat === 1;
+  const repairing: [Entity, Entity][] = [], free: Entity[] = [];
+  for (const u of w.entities) {
+    if (u.kind !== KIND_UNIT || !u.alive || u.town !== t.id || (u.oid & 0xffff) !== U.Builder || (u.oid >>> 16) !== t.race) continue;
+    const j = u.job ? w.sched.get(u.job) : undefined;
+    // a builder job on a completed building, not yet on its walk to the door (phases 4 and 5: a
+    // builder who finished a site walks to its entrance first, units-and-jobs.md 6.4.1)
+    const b = j && !j.cancelled && j.kind === LJ.Builder && j.data[BJ.Phase] < 4 ? w.get(j.data[BJ.Building]) : undefined;
+    if (b && b.alive && b.complete) repairing.push([u, b]);
+    else if (ai.free(u) && u.inside < 0) free.push(u);
+  }
+  // a site of the town waiting for a builder (its request is open): expansion first
+  let site: Entity | undefined;
+  for (const [ty, id] of t.workerReqs) {
+    const b = ty === U.Builder ? w.get(id) : undefined;
+    if (b && b.alive && !b.complete && !b.paused) { site = b; break; }
+  }
+  if (site) {
+    const pull = repairing.find(([, b]) => !(attack && DEFENCE.includes(b.oid & 0xffff)));
+    if (pull) lg.order([pull[0]], site);
+    return;
+  }
+  if (!free.length || p.money < REPAIR_GOLD) return;
+  if (repairing.length >= (attack ? REPAIR_MAX_ATTACK : REPAIR_MAX)) return;
+  const b = repairTarget(ai, t, attack, repairing.map(([, x]) => x.id), repairing.length >= REPAIR_MAX);
+  if (!b) return;
+  const [bx, by] = ai.cell(b);
+  let pick = free[0], pd = Infinity;
+  for (const u of free) { const d = ai.distTo(u, bx, by); if (d < pd) { pd = d; pick = u; } }
+  lg.order([pick], b);
+}
+
+/**
+ * The building to repair (`repairs`): a completed building of the town that nobody repairs yet;
+ * while the town is under attack, a tower, outpost or town hall below REPAIR_DEFENCE_BELOW % of its
+ * hit points, the most damaged first (`defenceOnly`: only those); otherwise one below REPAIR_BELOW %,
+ * the most valuable first (the town hall first, then by its cost: wood + stone + 3 x iron, iron
+ * being scarce, 2.5 "Iron"), the most damaged among equals.
+ */
+export function repairTarget(ai: Ai, t: Town, attack: boolean, taken: number[], defenceOnly: boolean): Entity | undefined {
+  const w = ai.w;
+  let best: Entity | undefined, bv = -Infinity;
+  for (const b of w.entities) {
+    if (b.kind !== KIND_BUILDING || !b.alive || !b.complete || b.town !== t.id || (b.oid >>> 16) !== t.race || taken.includes(b.id)) continue;
+    const r = w.rules.get(b.oid);
+    if (!r || r.hp <= 0 || b.hp >= r.hp) continue;
+    const pct = (b.hp * 100) / r.hp, ty = b.oid & 0xffff;
+    let v: number;
+    if (attack && DEFENCE.includes(ty) && pct < REPAIR_DEFENCE_BELOW) v = 1e9 - pct;
+    else if (defenceOnly || pct >= REPAIR_BELOW) continue;
+    else v = (ty === B.TownHall ? 1e6 : (r.cost[WOOD] + r.cost[STONE] + 3 * r.cost[IRON]) * 1000) - pct;
+    if (v > bv || (v === bv && best && b.id < best.id)) { bv = v; best = b; }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------- gathering (2.5, fixes S2)
@@ -370,17 +450,19 @@ function gather(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   let bushOk: boolean;
   if (crop > 0) {
     const g = gangIds(ai, t, s, U.Porter), now = pickers(ai, t, s);
+    // the food gift's test reads what `send` returns for the bush porters: a gang list that is not
+    // empty (dead entries still counted, as in `send`) and a bush within reach while the store has room
+    const listed = g.length > 0;
+    // dead members leave the gang list here (1.8)
     for (let m = g.length - 1; m >= 0; m--) if (!w.get(g[m])?.alive) g.splice(m, 1);
     let bushLeft = Math.max(0, g.length - crop - now.bush);
     pools ??= candidates(ai, t, stores, e.bad);
     const near = (k: number) => pools![k].filter(c => c.d <= FOOD_RANGE);
     const lists = [room(FOOD) ? near(POOL_BUSH) : [], room(CROP) ? near(POOL_CROP) : []];
     const at = [0, 0];
-    bushOk = lists[0].length > 0;
+    bushOk = listed && lists[0].length > 0;
     for (let m = 0; m < g.length;) {
-      const u = w.get(g[m]);
-      // dead members leave the gang list here (1.8)
-      if (!u || !u.alive) { g.splice(m, 1); continue; }
+      const u = w.get(g[m])!;
       m++;
       const visiting = u.inside >= 0 && u.idle === -1 && w.get(u.inside)?.kind === KIND_BUILDING;
       if (u.job !== 0 || (u.inside >= 0 && !visiting)) continue;
@@ -420,6 +502,49 @@ function releasePorters(ai: Ai, t: Town, s: AiTown, n: number): number {
     k++;
   }
   return g.length;
+}
+
+/** a gatherer carrying a crop or wood goes to a luxury works at most this many cells farther than to the nearest store */
+const DELIVER_SLACK = 6;
+
+/**
+ * Crops and wood straight to the luxury works (round 3 of 2.13, `humanLuxDeliver`): a member of the
+ * porter gang (a crop picker, group 51) carrying a crop from the fields, or of the woodcutters' gang
+ * carrying wood, outside the buildings, is ordered to the nearest completed, active luxury works of
+ * his town that asks for that good and is at most DELIVER_SLACK cells farther from him than the
+ * nearest store: the player's delivery order (`units-and-jobs.md` 3.2, a unit carrying goods
+ * right-clicked on an own building whose needed list holds the good, which takes one entry off it).
+ * The works' inputs otherwise come from the store by a porter of the production list, which the
+ * dispatcher reaches after the construction list in 13 of 15 passes (5.3), and in a growing town its
+ * porters are busy there. Crops not while the town has less than one round's food (food first, as
+ * the crop ring). After the delivery the gatherer is idle until the next gathering run sends him
+ * back to work.
+ */
+function toWorks(ai: Ai, t: Town, s: AiTown): void {
+  const w = ai.w;
+  const all = buildings(ai, t, B.Luxury).filter(b => b.complete && b.active && b.needed.length > 0);
+  if (!all.length) return;
+  let stores: [number, number][] | null = null;
+  // food first (round 2, `cropRing`): below one round's food every crop goes to the store as food
+  for (const [type, good] of foodGoal(t).low ? [[U.Woodcutter, WOOD]] : [[U.Porter, CROP], [U.Woodcutter, WOOD]]) {
+    const works = all.filter(b => b.needed.includes(good));
+    if (!works.length) continue;
+    for (const id of gangIds(ai, t, s, type)) {
+      const u = w.get(id);
+      if (!u || !u.alive || u.inside >= 0 || u.carryAmount <= 0 || u.carryGood !== good) continue;
+      const [ux, uy] = ai.cell(u);
+      stores ??= storeCells(ai, t);
+      let ds = Infinity;
+      for (const [sx, sy] of stores) ds = Math.min(ds, ai.dist(ux, uy, sx, sy));
+      let pick: Entity | undefined, pd = Infinity;
+      for (const b of works) {
+        if (!b.needed.includes(good)) continue;
+        const [bx, by] = ai.cell(b), d = ai.dist(ux, uy, bx, by);
+        if (d < pd) { pd = d; pick = b; }
+      }
+      if (pick && pd <= ds + DELIVER_SLACK) w.logistics.order([u], pick);
+    }
+  }
 }
 
 /** members of the town's porter gang (group 51) harvesting bushes and crops now (their harvest job's object) */

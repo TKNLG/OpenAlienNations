@@ -42,7 +42,9 @@
 //                          keeps no porter gang, 2.13 "Step 2, round 2"). With happiness on, the
 //                          Enhanced computer player also looks after food, need buildings, its own
 //                          luxury, crop pickers and police (2.13 "Step 2", rounds 1 and 2,
-//                          ai-plus/needs.ts)
+//                          ai-plus/needs.ts) and repairs (round 3). The foreign-luxury variants of
+//                          round 3, for every town: foreignluxone = the open foreign luxuries count
+//                          as one need in needs%, foreignluxnone = not at all (not part of `all`)
 //     --json               also print one machine-readable line per nation and report (prefix
 //                          `JSON `), one per computer town at the end of a run and one per run
 // Needs columns (read-only, also with every switch off): h = the towns' happiness as the world
@@ -58,7 +60,12 @@
 // lift every town to 80 (sum of max(0, 80 - hf) x income / 100 per round) against the income;
 // porters in the porter gang (group 50) and outside it; luxury works and farms completed / active,
 // houses, stone in the stores, stones left on the map and porters of group 51 (bush porters, crop
-// pickers) (JSON only). By town size (under 45, 45..74, 75 and
+// pickers) (JSON only); repairs (round 3, JSON only, read-only): hit points builders gave back to
+// completed buildings (the rise between two 50-tick samples plus the decay in between), builder
+// samples on a repair (a builder job on a completed building), the mean condition of the towns
+// (economy.md 5.8: hit points in percent of the maximum, a site 100), completed buildings below half
+// their hit points, and the mean condition of the towers, outposts and town halls; the ticks the
+// luxury works' and the barracks' inventions were complete (JSON only). By town size (under 45, 45..74, 75 and
 // more people; the foreign luxuries open from 45 and 75): the 50-tick town samples from tick
 // 20,000 on, their mean h and hf, the shares below 80 / 50 and below one round's food, and the
 // share with each need open (summary line; `bands` in the JSON needs counters).
@@ -68,7 +75,7 @@ import { parseOs } from '../src/formats/os.ts';
 import { parseIdb } from '../src/formats/idb.ts';
 import { CLASS_TILESET } from '../src/world/terrain.ts';
 import { World, humanRulesOf, type WorldSetup, type Entity } from '../src/engine/world.ts';
-import { happinessFormula, HUMAN_RULE_NAMES, type Town } from '../src/engine/economy.ts';
+import { happinessFormula, HUMAN_RULE_NAMES, HUMAN_RULES_ALL, type Town } from '../src/engine/economy.ts';
 import { buildGeneratedWorld } from '../src/world/free-play.ts';
 import { applyFreePlay, spDefaults } from '../src/client/frontend/freeplay.ts';
 import { rulesOf, DATA } from '../test/helpers/mission.ts';
@@ -89,7 +96,8 @@ const params = { ...spDefaults(), resources: Number(arg('res', '2')), developmen
 const quiet = flag('quiet');
 const json = flag('json');
 const ruleArg = arg('rules', 'none');
-const humanRules = humanRulesOf(ruleArg === 'all' ? [...HUMAN_RULE_NAMES] : ruleArg === 'none' ? [] : ruleArg.split(','));
+// `all`: the four human rules of 2.13 (not the foreign-luxury variants of round 3)
+const humanRules = humanRulesOf(ruleArg === 'all' ? HUMAN_RULE_NAMES.filter((_, i) => HUMAN_RULES_ALL & (1 << i)) : ruleArg === 'none' ? [] : ruleArg.split(','));
 if (ruleArg !== 'none' && ruleArg !== 'all' && ruleArg.split(',').some(n => !(HUMAN_RULE_NAMES as readonly string[]).includes(n))) { console.error(`--rules: unknown name in ${ruleArg} (${HUMAN_RULE_NAMES.join(', ')})`); process.exit(1); }
 const ruleText = HUMAN_RULE_NAMES.filter((_, i) => humanRules & (1 << i)).join(',') || 'none';
 
@@ -284,7 +292,9 @@ function trackMil(w: World, mw: MilWatch): void {
 /** need building types (economy.md 5.3; the same ids for every race): tavern-like, news, police, temple, culture */
 const NEED_TYPES = [58, 51, 54, 59, 57];
 const NEED_NAMES = ['tav', 'news', 'pol', 'tem', 'cul'];
-const CRIMINAL = 12, PORTER = 9, FOOD = 4, LUX_WORKS = 44, FARM = 45;
+const CRIMINAL = 12, PORTER = 9, FOOD = 4, LUX_WORKS = 44, FARM = 45, BUILDER = 11, BARRACKS = 39;
+/** towers, outposts, town halls (the defence of the repair columns) */
+const DEFENCE = (t: number) => t === 60 || t === 52 || t === 53 || t === 40;
 /** bit of a town's open set: the need building kinds 0..4, then the luxuries 6..8 as bits 5..7 */
 const openMask = (t: Town) => t.open.reduce((m, o) => m | (o >= 1000 ? 1 << (5 + o - 1006) : NEED_TYPES.indexOf(o) >= 0 ? 1 << NEED_TYPES.indexOf(o) : 0), 0);
 /** town size bands of the needs columns: under 45, 45..74, 75 and more people (the foreign luxuries open from 45 and 75) */
@@ -303,6 +313,12 @@ interface NeedCount {
 }
 const newNeedCount = (): NeedCount => ({ tries: 0, fails: 0, births: 0, crimBorn: 0, decayHp: 0, decayHits: 0, imports: 0, luxImports: 0, paid: 0, unpaid: 0, samples: 0, foodShort: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, bands: [0, 1, 2].map(() => new Array<number>(BAND_FIELDS).fill(0)) });
 const needs = new Map<number, NeedCount>();
+/** repairs (round 3): per building its hit points and completion at the last 50-tick sample, the decay since then */
+const lastHp = new Map<number, number>();
+const decayLost = new Map<number, number>();
+/** per nation: hit points repaired, builder samples on a repair, luxury works' / barracks' invention complete (tick, -1 not yet) */
+const repairs = new Map<number, { hp: number; bs: number; luxInv: number; barInv: number }>();
+const repOf = (race: number) => { let r = repairs.get(race); if (!r) repairs.set(race, r = { hp: 0, bs: 0, luxInv: -1, barInv: -1 }); return r; };
 const needOf = (race: number) => { let n = needs.get(race); if (!n) needs.set(race, n = newNeedCount()); return n; };
 /** per computer town: when it appeared, first tick below 80 / 50 (stored happiness h and the human formula hf), with its population and open set then */
 interface TownWatch { id: number; race: number; born: number; start: boolean; died: number; maxPop: number; h80: number[]; h50: number[]; hf80: number[]; hf50: number[]; below80: number; samples: number; foodShort: number }
@@ -315,13 +331,14 @@ let relSamples = 0;
  *  like the rule for a town without people or whose town hall is not active (a town being founded) */
 function humanH(w: World, t: Town, criminals: number): number {
   if (t.population <= 0 || !w.get(t.hall)?.active) return 100;
-  return happinessFormula(criminals, t.population, t.stock[FOOD], t.open.length, t.motivationSpent, t.income).h;
+  return happinessFormula(criminals, t.population, t.stock[FOOD], w.economy.openNeedsCounted(t), t.motivationSpent, t.income).h;
 }
 const foodPctOf = (t: Town) => Math.min(100, Math.trunc((t.stock[FOOD] * 100) / Math.max(1, Math.trunc(t.population / 5))));
 
 /** wrap the economy's birth roll, birth and decay and the merchant's exchange to count (no state of their own, the world runs as before) */
 function instrument(w: World): void {
   needs.clear(); townWatch.clear(); peaceSamples.fill(0); relSamples = 0;
+  lastHp.clear(); decayLost.clear(); repairs.clear();
   const eco = w.economy as unknown as {
     birthRoll: (t: Town) => boolean; birth: (b: Entity, type: number, rolled: boolean) => Entity | null; decay: (t: Town) => void;
     removeGood: (t: Town, good: number, n: number) => void;
@@ -343,7 +360,7 @@ function instrument(w: World): void {
     for (const e of w.entities) if (e.kind === KIND_BUILDING && e.town === t.id) before.set(e.id, e.hp);
     decay(t);
     const n = needOf(t.race);
-    for (const [id, hp] of before) { const e = w.get(id); const lost = hp - (e && e.alive ? e.hp : 0); if (lost > 0) { n.decayHp += lost; n.decayHits++; } }
+    for (const [id, hp] of before) { const e = w.get(id); const lost = hp - (e && e.alive ? e.hp : 0); if (lost > 0) { n.decayHp += lost; n.decayHits++; decayLost.set(id, (decayLost.get(id) ?? 0) + lost); } }
   };
   const ex = w.trade.exchange.bind(w.trade);
   w.trade.exchange = (u: Entity, m: Town, d: Town, atOrigin: boolean, bld?: Entity) => {
@@ -397,6 +414,37 @@ function trackNeeds(w: World): void {
   }
   relSamples++;
   [[0, 1], [0, 2], [1, 2]].forEach(([a, b], k) => { if (w.diplomacy.relation(a, b) === 3) peaceSamples[k]++; });
+  trackRepairs(w);
+}
+
+/** every 50 ticks (read-only): hit points given back to completed buildings of computer nations, builders on a repair, the inventions of the luxury works and the barracks */
+function trackRepairs(w: World): void {
+  const seen = new Set<number>();
+  for (const e of w.entities) {
+    if (!e.alive) continue;
+    const race = e.oid >>> 16;
+    if (race > 2 || !w.economy.players[race]?.computer) continue;
+    if (e.kind === KIND_BUILDING) {
+      if (!e.complete) continue;
+      seen.add(e.id);
+      const prev = lastHp.get(e.id);
+      if (prev !== undefined) { const up = e.hp - prev + (decayLost.get(e.id) ?? 0); if (up > 0) repOf(race).hp += up; }
+      lastHp.set(e.id, e.hp);
+    } else if (e.kind === KIND_UNIT && (e.oid & 0xffff) === BUILDER && e.job) {
+      const j = w.sched.get(e.job);
+      const b = j && !j.cancelled && j.kind === 0x0c ? w.get(j.data[1]) : undefined;
+      if (b && b.alive && b.complete) repOf(race).bs++;
+    }
+  }
+  for (const id of [...lastHp.keys()]) if (!seen.has(id)) lastHp.delete(id);
+  decayLost.clear();
+  for (const p of w.economy.players) {
+    if (!p || !p.computer) continue;
+    const r = repOf(p.race);
+    const inv = (ty: number) => w.rules.get(((p.race << 16) | ty) >>> 0)?.invention ?? -1;
+    if (r.luxInv < 0 && inv(LUX_WORKS) >= 0 && w.economy.researched(p, inv(LUX_WORKS))) r.luxInv = w.tick;
+    if (r.barInv < 0 && inv(BARRACKS) >= 0 && w.economy.researched(p, inv(BARRACKS))) r.barInv = w.tick;
+  }
 }
 
 interface NeedSample {
@@ -407,10 +455,17 @@ interface NeedSample {
   lw: number[]; farms: number[]; houses: number; stone: number; mapStones: number;
   /** porters of the economy group 51 (bush porters, crop pickers) */
   eco: number;
+  /** repairs (round 3): hit points repaired and builder samples on a repair since the start; mean town condition %, completed buildings below half their hit points, mean condition % of the towers, outposts and town halls; the luxury works' and barracks' inventions (tick) */
+  rep: { hp: number; bs: number; cond: number; low: number; defCond: number; luxInv: number; barInv: number };
 }
 /** the needs columns of a nation now */
 function needSample(w: World, race: number): NeedSample {
-  const s: NeedSample = { towns: 0, h: 0, hf: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, open: new Array(8).fill(0), food: 0, foodShort: 0, crim: 0, built: [0, 0, 0, 0, 0], staffed: [0, 0, 0, 0, 0], motCost: 0, income: 0, gang: 0, loose: 0, lux: [0, 0, 0], list: [], c: { ...needOf(race) }, lw: [0, 0], farms: [0, 0], houses: 0, stone: 0, mapStones: natureLeft(w).stones, eco: 0 };
+  const r0 = repOf(race);
+  const s: NeedSample = { towns: 0, h: 0, hf: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, open: new Array(8).fill(0), food: 0, foodShort: 0, crim: 0, built: [0, 0, 0, 0, 0], staffed: [0, 0, 0, 0, 0], motCost: 0, income: 0, gang: 0, loose: 0, lux: [0, 0, 0], list: [], c: { ...needOf(race) }, lw: [0, 0], farms: [0, 0], houses: 0, stone: 0, mapStones: natureLeft(w).stones, eco: 0,
+    rep: { hp: r0.hp, bs: r0.bs, cond: 0, low: 0, defCond: 0, luxInv: r0.luxInv, barInv: r0.barInv } };
+  // condition per town (economy.md 5.8: a site counts 100) and of the defence buildings
+  const condSum = new Map<number, [number, number]>();
+  let defSum = 0, defN = 0;
   const crim = new Map<number, number>();
   for (const e of w.entities) {
     if (!e.alive || (e.oid >>> 16) !== race) continue;
@@ -418,7 +473,16 @@ function needSample(w: World, race: number): NeedSample {
     if (e.kind === KIND_UNIT) {
       if (ty === CRIMINAL) { s.crim++; crim.set(e.town, (crim.get(e.town) ?? 0) + 1); }
       else if (ty === PORTER) { if (e.group === 50) s.gang++; else if (e.group === 0) s.loose++; else if (e.group === 51) s.eco++; }
-    } else if (e.kind === KIND_BUILDING && e.complete) {
+    }
+    if (e.kind === KIND_BUILDING) {
+      const max = w.rules.get(e.oid)?.hp ?? 0;
+      const pc = !e.complete || max <= 0 ? 100 : Math.trunc((e.hp * 100) / max);
+      const cs = condSum.get(e.town) ?? [0, 0];
+      cs[0] += pc; cs[1]++; condSum.set(e.town, cs);
+      if (e.complete && pc < 50) s.rep.low++;
+      if (e.complete && DEFENCE(ty)) { defSum += pc; defN++; }
+    }
+    if (e.kind === KIND_BUILDING && e.complete) {
       const k = NEED_TYPES.indexOf(ty);
       if (k >= 0) { s.built[k]++; if (e.active) s.staffed[k]++; }
       if (ty === LUX_WORKS) { s.lw[0]++; if (e.active) s.lw[1]++; }
@@ -443,6 +507,10 @@ function needSample(w: World, race: number): NeedSample {
     s.list.push([t.id, t.population, t.happiness, hf, fp, m, w.tick - (townWatch.get(t.id)?.born ?? 0), crim.get(t.id) ?? 0]);
   }
   if (s.towns) { s.h = Math.round(s.h / s.towns); s.hf = Math.round(s.hf / s.towns); s.food = Math.round(s.food / s.towns); }
+  let cT = 0, cN = 0;
+  for (const t of w.economy.towns) { if (!t || !t.alive || t.race !== race) continue; const cs = condSum.get(t.id); cT += cs && cs[1] ? cs[0] / cs[1] : 100; cN++; }
+  s.rep.cond = cN ? Math.round(cT / cN) : 100;
+  s.rep.defCond = defN ? Math.round(defSum / defN) : 100;
   return s;
 }
 

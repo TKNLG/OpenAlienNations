@@ -3,7 +3,7 @@
 // training keeps two haulers), the own luxury (crops kept for every completed luxury works, works
 // that run regardless of the wood reserve, a second works by consumption), food without eating
 // the stone (crop pickers for the ripe crops waiting on the farms, a farm's stone not a house's)
-// and police where the criminals are (stations, their officers back in). Everything acts only
+// and police where the criminals are (stations). Everything acts only
 // with its switch; without it the routines are never
 // called (the hash identity of whole worlds is checked with the benchmark, enhanced-edition.md
 // section 4). Needs AN_DATA.
@@ -22,7 +22,7 @@ import { buildGeneratedWorld } from '../src/world/free-play.ts';
 import { applyFreePlay, spDefaults } from '../src/client/frontend/freeplay.ts';
 import { census, trainOne } from '../src/engine/ai-town.ts';
 import { Grp, U, B } from '../src/engine/ai-defs.ts';
-import { LJ, HV } from '../src/engine/logistics.ts';
+import { LJ, HV, NC } from '../src/engine/logistics.ts';
 import {
   cropRing, luxWanted, luxCrops, luxTarget, luxWorks, ownLux, farmTarget, farmStone, cropsWaiting, stoneLeft,
   policeTarget, criminalsOf, dueResearch, humanPolice, cropPickers, humanPickers,
@@ -326,19 +326,66 @@ test('crop pickers: the economy sends a porter of the gang to harvest a ripe cro
   assert.ok(picking.length >= 1, `${picking.length} porters picking crops`);
 });
 
-test('police: a station without its officer gets a free officer of the town back (happiness switch only)', { skip }, () => {
-  for (const rules of [H.Happiness, 0]) {
-    const w = freePlay(rules);
-    steps(w, 300);
-    const t = townOf(w, 1), ai = w.ai, s = ai.town(t.id)!;
-    const station = built(w, t, B.Police, false);
-    // the completion's worker request is answered by nobody yet: drop it, as when an officer was lost on an arrest
-    t.workerReqs = t.workerReqs.filter(([, id]) => id !== station.id);
-    const officer = w.spawnUnit(t.race, U.Police, ...cell(station), t.id);
-    w.economy.joinTown(officer, t);
-    const job = w.sched.get(s.economy)!;
-    job.data[0] = 0; ai.runJob(job);
-    const j = officer.job ? w.sched.get(officer.job) : undefined;
-    assert.equal(!!j && j.kind === LJ.Answer && j.data[1] === station.id, rules !== 0, `rules ${rules}`);
+test('crop pickers: dead members leave the porter gang list in the picker branch', { skip }, () => {
+  const w = freePlay(H.Happiness);
+  steps(w, 300);
+  const t = townOf(w, 0), ai = w.ai, s = ai.town(t.id)!;
+  const farm = built(w, t, B.Farm);
+  ripeCrops(w, t, farm, 8);
+  const gang: Entity[] = [];
+  for (let k = 0; k < 3; k++) { const p = w.spawnUnit(t.race, U.Porter, ...cell(farm), t.id); w.economy.joinTown(p, t); p.group = Grp.Economy; gang.push(p); }
+  const job = w.sched.get(s.economy)!;
+  job.data[0] = 1; ai.runJob(job);   // gang sizes: the pickers are listed
+  const listed = [...(s.gangs?.[U.Porter] ?? [])];
+  assert.ok(listed.length >= 2, `${listed.length} listed`);
+  const dead = w.get(listed[0])!;
+  w.removeEntity(dead);
+  // the picker branch of the gathering is the one that runs (`send` drops dead members too)
+  assert.ok(cropPickers(ai, t, 0) > 0, 'crop pickers wanted');
+  job.data[0] = 0; ai.runJob(job);
+  assert.deepEqual(s.gangs?.[U.Porter], listed.slice(1), 'the dead member left the list, the living stay');
+  assert.ok(gang.some(u => u.id === dead.id));
+});
+
+test('crop pickers: the food gift reads the bush porters as `send` does (no gang, no bush porter)', { skip }, () => {
+  const w = freePlay(H.Happiness);
+  steps(w, 300);
+  const t = townOf(w, 0), ai = w.ai, s = ai.town(t.id)!;
+  const farm = built(w, t, B.Farm);
+  ripeCrops(w, t, farm, 8);
+  assert.ok(cropPickers(ai, t, 0) > 0, 'crop pickers wanted: the picker branch runs');
+  // bushes within reach of the store, so only the empty gang tells the two readings apart
+  const [hx, hy] = [t.x, t.y];
+  const near = w.entities.filter(e => e.kind === 2 && e.alive && w.rules.get(e.oid)?.cls === NC.Bush && Math.max(Math.abs(cell(e)[0] - hx), Math.abs(cell(e)[1] - hy)) <= 30);
+  assert.ok(near.length > 0, 'a bush near the town hall');
+  // no gatherer of the food gangs: neither the hunters nor the bush porters find anything
+  for (const ty of [U.Porter, U.Hunter]) for (const id of s.gangs?.[ty] ?? []) { const u = w.get(id); if (u) u.group = Grp.None; }
+  s.gangs = { ...(s.gangs ?? {}), [U.Porter]: [], [U.Hunter]: [] };
+  t.stock[CROP] = 0; t.stock[FOOD] = 0;
+  const job = w.sched.get(s.economy)!;
+  job.data[0] = 0; ai.runJob(job);
+  assert.equal(t.stock[FOOD], 2, 'the +2 food gift (the switch for food is off)');
+});
+
+test('crop pickers: idle porters beyond the gang\'s size go back to group 0, not into the school; busy ones stay', { skip }, () => {
+  const w = freePlay(H.Happiness);
+  steps(w, 300);
+  const t = townOf(w, 0), ai = w.ai, s = ai.town(t.id)!;
+  const school = built(w, t, B.School, false);
+  const gang: Entity[] = [];
+  for (let k = 0; k < 3; k++) { const p = w.spawnUnit(t.race, U.Porter, ...cell(school), t.id); w.economy.joinTown(p, t); p.group = Grp.Economy; gang.push(p); }
+  // one member is busy (a job of his own)
+  const busy = gang[0];
+  w.logistics.goInto(busy, school, 5);
+  assert.ok(busy.job !== 0);
+  assert.equal(cropPickers(ai, t, 0), 0, 'no crop waits: no picker wanted');
+  const job = w.sched.get(s.economy)!;
+  job.data[0] = 1; ai.runJob(job);
+  for (const u of gang.slice(1)) {
+    assert.equal(u.group, Grp.None, 'released to group 0');
+    assert.equal(u.job, 0, 'not sent into the school (the original release would be)');
+    assert.equal((s.gangs?.[U.Porter] ?? []).includes(u.id), false);
   }
+  assert.equal(busy.group, Grp.Economy, 'the busy member stays until he is idle');
+  assert.deepEqual(s.gangs?.[U.Porter], [busy.id]);
 });

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { DATA, rulesOf } from './helpers/mission.ts';
 import { World, Kind, SNAPSHOT_VERSION, humanRulesOf, type WorldSetup, type WorldSnapshot } from '../src/engine/world.ts';
-import { HumanRule, HUMAN_RULE_NAMES, HUMAN_RULES_ALL, T, happinessFormula, type Town } from '../src/engine/economy.ts';
+import { HumanRule, HUMAN_RULE_NAMES, HUMAN_RULES_ALL, HUMAN_RULE_MASK, T, happinessFormula, type Town } from '../src/engine/economy.ts';
 import { parseMdb } from '../src/formats/mission.ts';
 import { parseOs } from '../src/formats/os.ts';
 import { parseIdb } from '../src/formats/idb.ts';
@@ -35,10 +35,12 @@ const restore = (s: WorldSnapshot) => World.restore(flatTerrain(7), JSON.parse(J
 
 test('human rules: Enhanced keeps the switch bits, Classic always has none; names and numbers', {}, () => {
   assert.deepEqual([HumanRule.Happiness, HumanRule.Food, HumanRule.Imports, HumanRule.Hauling, HUMAN_RULES_ALL], [1, 2, 4, 8, 15]);
-  assert.deepEqual([...HUMAN_RULE_NAMES], ['happiness', 'food', 'imports', 'hauling']);
+  assert.deepEqual([HumanRule.ForeignLuxOne, HumanRule.ForeignLuxNone, HUMAN_RULE_MASK], [16, 32, 63]);
+  assert.deepEqual([...HUMAN_RULE_NAMES], ['happiness', 'food', 'imports', 'hauling', 'foreignluxone', 'foreignluxnone']);
   assert.equal(humanRulesOf(['happiness', 'imports']), 5);
   assert.equal(humanRulesOf(['hauling', 'nope']), 8, 'unknown names are dropped');
-  assert.deepEqual([undefined, null, 'x', 1.5, -1, 99, 0, 6].map(humanRulesOf), [0, 0, 0, 0, 15, 3, 0, 6]);
+  assert.equal(humanRulesOf(['foreignluxone', 'happiness']), 17);
+  assert.deepEqual([undefined, null, 'x', 1.5, -1, 99, 0, 6, 128 + 32].map(humanRulesOf), [0, 0, 0, 0, 63, 35, 0, 6, 32]);
   assert.equal(plain({ edition: 'enhanced' }).humanRules, 0, 'absent: none');
   assert.equal(plain({ edition: 'enhanced', humanRules: 5 }).humanRules, 5);
   assert.equal(plain({ humanRules: 15 }).humanRules, 0, 'Classic ignores them');
@@ -71,6 +73,15 @@ test('human rules: snapshot 31 keeps the switches, none is not stored, older sav
   const classic = plain().snapshot();
   classic.humanRules = 15;
   assert.equal(restore(classic).humanRules, 0);
+  // the foreign-luxury variant bits (2.13 "Step 2, round 3") are kept and hashed like the others
+  const v = plain({ edition: 'enhanced', humanRules: 1 | 32 });
+  steps(v, 20);
+  const vs = v.snapshot();
+  assert.equal(vs.humanRules, 33);
+  assert.equal(restore(vs).humanRules, 33);
+  assert.equal(restore(vs).hash(), v.hash());
+  assert.notEqual(v.hash(), plain({ edition: 'enhanced', humanRules: 1 }).hash());
+  assert.equal(plain().hash(), plain({ humanRules: 63 }).hash(), 'a Classic world given every bit hashes as before');
 });
 
 test('human rules: the happiness formula as a function is the one of economy.md 5.5', {}, () => {
@@ -122,6 +133,39 @@ test('human rules, happiness: a computer town gets the human formula (one open n
     assert.equal(t.happiness, want, `${edition} ${rules}`);
     assert.equal(t.needsPct, want === 83 ? 50 : 100);
   }
+});
+
+test('foreign-luxury variants: the open foreign luxuries count as one need (A) or none (B) in needs%, for every town; the set stays', { skip }, () => {
+  // a town of 80 with every building need closed, its own luxury in stock and food for a round: the
+  // ceilings of 2.13 "Step 2, round 3" (C, the original: 77 with both foreign luxuries open, 83 with one)
+  const cases: [string, number, number, number, number][] = [
+    ['enhanced', H.Happiness, 77, 83, 2], ['enhanced', H.Happiness | H.ForeignLuxOne, 83, 83, 1],
+    ['enhanced', H.Happiness | H.ForeignLuxNone, 100, 100, 0], ['enhanced', H.Happiness | H.ForeignLuxOne | H.ForeignLuxNone, 100, 100, 0],
+    ['classic', 63, 100, 100, 2],
+  ];
+  for (const [edition, rules, both, one, counted] of cases) {
+    const w = freePlay(edition as 'classic' | 'enhanced', rules, false);
+    const t = townOf(w, 1);
+    const own = 1006 + t.race, foreign = [1006, 1007, 1008].filter(g => g !== own);
+    t.population = 80; t.stock[4] = 16; t.stock[6 + t.race] = 3;
+    t.open = [...foreign];
+    w.economy.updateHappiness(t);
+    assert.equal(t.happiness, both, `${edition} ${rules}: both foreign luxuries open`);
+    assert.equal(w.economy.openNeedsCounted(t), edition === 'classic' ? 2 : counted);
+    assert.deepEqual(t.open, foreign, 'the open set itself is unchanged');
+    t.open = [foreign[0]];
+    w.economy.updateHappiness(t);
+    assert.equal(t.happiness, one, `${edition} ${rules}: one open`);
+    // the own luxury and the building needs count as before
+    t.open = [51, own, foreign[0], foreign[1]].sort((a, b) => a - b);
+    assert.equal(w.economy.openNeedsCounted(t), edition === 'classic' ? 4 : 2 + counted);
+  }
+  // a human town (the variants are a rule for every town): an idle-human world is not needed, the
+  // count does not look at the nation
+  const w = freePlay('enhanced', H.ForeignLuxNone, false);
+  const t = townOf(w, 0);
+  t.open = [58, 1007, 1008];
+  assert.equal(w.economy.openNeedsCounted(t), 1);
 });
 
 test('human rules, happiness: the criminal divisor 9 / 18 instead of 36 for computer towns', { skip }, () => {

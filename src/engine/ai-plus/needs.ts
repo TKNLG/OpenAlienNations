@@ -83,12 +83,16 @@ export function humanFood(ai: Ai): boolean { return humanNeeds(ai); }
 export function humanNeedBuildings(ai: Ai): boolean { return humanNeeds(ai); }
 /** the own-luxury part of round 2 (crops kept for the works, works that run regardless of the wood reserve, works by consumption): on with the switch */
 export function humanLuxury(ai: Ai): boolean { return humanNeeds(ai); }
-/** the farm part of round 2 (a farm only while it brings food: crops made but not brought in, the stone left): on with the switch */
+/** the farm part of round 2 (a farm's stone is not a house's once the map's stone is gone): on with the switch */
 export function humanFarms(ai: Ai): boolean { return humanNeeds(ai); }
 /** the crop pickers of round 2 (porters harvesting the ripe crops waiting on the farms): on with the switch */
 export function humanPickers(ai: Ai): boolean { return humanNeeds(ai); }
-/** the police part of round 2 (a station where criminals live, its invention once a criminal lives in the nation): on with the switch */
+/** the police part of round 2 (a station where criminals live, one more beyond three criminals per station): on with the switch */
 export function humanPolice(ai: Ai): boolean { return humanNeeds(ai); }
+/** round 3: crop pickers carrying a crop and woodcutters carrying wood deliver it to a luxury works that asks for it (ai-plus economy `toWorks`): on with the switch */
+export function humanLuxDeliver(ai: Ai): boolean { return humanNeeds(ai); }
+/** round 3: repairs (ai-plus economy `repairs`): on with the switch */
+export function humanRepairs(ai: Ai): boolean { return humanNeeds(ai); }
 
 // ---------------------------------------------------------------- food
 
@@ -436,10 +440,11 @@ export function needTargets(ai: Ai, t: Town, c: Census, tg: number[], planned: n
 
 /**
  * The planner's human-rule wants on top of the original's targets (only in its normal branch: more
- * than four completed buildings and no porter shortage, ai-diplomacy-trade.md 1.4): farms for food
- * first, then the need buildings, both within the budget (`affordable`); and the luxury works held
- * at the original's count for its own farm target (the original builds one luxury works per farm;
- * the farms added for food would otherwise bring luxury works that compete for the same crops).
+ * than four completed buildings and no porter shortage, ai-diplomacy-trade.md 1.4): the luxury works
+ * by consumption while the own luxury is wanted (round 2), farms for food, then the need buildings,
+ * within the budget (`affordable`); and otherwise the luxury works held at the original's count for
+ * its own farm target (the original builds one luxury works per farm; the farms added for food would
+ * otherwise bring luxury works that compete for the same crops).
  * Returns the queue priorities of the types it wants with a priority of their own.
  */
 export function humanTargets(ai: Ai, t: Town, c: Census, tg: number[]): Map<number, number> {

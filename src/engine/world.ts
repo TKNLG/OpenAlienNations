@@ -10,7 +10,7 @@ import type { ObjectRule } from '../formats/odb.ts';
 import type { Goal } from '../formats/mission.ts';
 import { MsRand } from '../world/rand.ts';
 import { Scheduler, type SchedulerSnapshot } from './scheduler.ts';
-import { Economy, T, MAX_TOWNS, HUMAN_RULES_ALL, HUMAN_RULE_NAMES, type EconomySnapshot, type RaceSetupLite, type Town } from './economy.ts';
+import { Economy, T, MAX_TOWNS, HUMAN_RULE_MASK, HUMAN_RULE_NAMES, type EconomySnapshot, type RaceSetupLite, type Town } from './economy.ts';
 import { Logistics, isLogisticsJob, HV, HG } from './logistics.ts';
 import { Combat, isCombatJob, type CombatEffect } from './combat.ts';
 import { Trade, isTradeJob, type TradeCommand, type TradeSnapshot } from './trade.ts';
@@ -249,8 +249,9 @@ export interface WorldSetup {
    *  Ignored in Classic (always Normal there) */
   difficulty?: number;
   /** Enhanced Edition measuring switches (docs/game/enhanced-edition.md 2.13): `HumanRule` bits that
-   *  give the computer towns a human town's rule; 0 or absent = none. Set only by the benchmark tool
-   *  (no menu, no multiplayer setup). Ignored in Classic */
+   *  give the computer towns a human town's rule, and the foreign-luxury variants for every town
+   *  (2.13 "Step 2, round 3"); 0 or absent = none. Set only by the benchmark tool (no menu, no
+   *  multiplayer setup). Ignored in Classic */
   humanRules?: number;
 }
 
@@ -271,7 +272,7 @@ export function humanRulesOf(v: unknown): number {
     return bits;
   }
   const n = typeof v === 'number' && Number.isInteger(v) ? v : 0;
-  return n & HUMAN_RULES_ALL;
+  return n & HUMAN_RULE_MASK;
 }
 
 /** ticks per minute at normal speed (10 ticks per second, economy.md 1.2): game speed changes the
