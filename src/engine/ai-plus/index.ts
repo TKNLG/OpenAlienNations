@@ -10,7 +10,8 @@
 //   expansion.ts  outposts, garrisons, founding new towns (2.7), research order (2.8)
 //   military.ts   defence floor, field army, raids (2.9)
 //   diplomacy.ts  opinions and offers (2.10)
-//   needs.ts      food and need buildings under the human happiness switch (2.13 step 2)
+//   needs.ts      food, need buildings, own luxury, crop pickers, police under the human
+//                 happiness switch (2.13 step 2); the porters under the hauling switch: planner.ts
 // All state is integer / JSON and lives in `PlusState` (the AI snapshot's `plus`, hashed through
 // `digest`). Randomness only through `ai.rand()`.
 

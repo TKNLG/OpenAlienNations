@@ -158,7 +158,8 @@ test('needs: inventions due first: the farm from 4 people, a need building 8 peo
   t.population = 7;
   assert.deepEqual(dueResearch(ai, t, inv), [inv(45), inv(58)]);
   t.population = 27;
-  assert.deepEqual(dueResearch(ai, t, inv), [inv(45), inv(58), inv(51), inv(54), inv(59)]);
+  // round 2: the luxury works' invention by the own luxury threshold (30)
+  assert.deepEqual(dueResearch(ai, t, inv), [inv(45), inv(58), inv(51), inv(44), inv(54), inv(59)]);
 });
 
 test('needs: a farm site gives its farmer more land to plant on than the nearest site', { skip }, () => {
@@ -177,7 +178,7 @@ test('needs: a farm site gives its farmer more land to plant on than the nearest
   assert.ok(lg.canPlace(t, r, a![0], a![1]));
 });
 
-test('needs: farms for food while short, at most three on the way, one per 8 people; luxury works stay at the original count', { skip }, () => {
+test('needs: farms for food while short, at most three on the way, one per 8 people; luxury works by the original count below the own luxury', { skip }, () => {
   const w = freePlay(H.Happiness, false);
   const t = townOf(w, 0), ai = w.ai;
   w.economy.players[0]!.money = 100000;
@@ -198,12 +199,17 @@ test('needs: farms for food while short, at most three on the way, one per 8 peo
   assert.equal(farmTarget(ai, t, c, 0), 0, 'crops in stock: the ring converts them first');
   t.stock[0] = 0; t.stock[4] = 30; t.foodRate = 20;
   assert.equal(farmTarget(ai, t, c, 0), 0, 'not short');
-  // the planner's wants: the luxury works held at the original's farm target
+  // the planner's wants: the luxury works held at the original's farm target while the own luxury
+  // is not wanted yet; from then on by consumption (round 2, `luxTarget`): one works at 50 people
   c.completed = 30; c.porters = 20;
   const tg = new Array<number>(w.typeWidth).fill(0);
   tg[45] = 2; tg[44] = 3;
+  t.population = 20;
   humanTargets(ai, t, c, tg);
   assert.equal(tg[44], 2);
+  t.population = 50; tg[45] = 2; tg[44] = 3;
+  humanTargets(ai, t, c, tg);
+  assert.equal(tg[44], 1);
 });
 
 test('needs: a priest of the field army goes back to a temple without its operator (switch on only)', { skip }, () => {

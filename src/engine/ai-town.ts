@@ -499,11 +499,23 @@ export function syncList(ai: Ai, t: Town, ids: number[], type: number, group: nu
   ids.push(...keep);
 }
 
-/** training execution (1.7, `0046c670`): at most one order per run */
-export function trainOne(ai: Ai, t: Town, s: AiTown, c: Census): void {
+/**
+ * Training execution (1.7, `0046c670`): at most one order per run. `human`: the Enhanced computer
+ * player under the human hauling switch (enhanced-edition.md 2.13, "Step 2, round 2"), which keeps
+ * no porter gang: its porters haul and are the trainees, so the gate is a free group-0 porter while
+ * at least HAUL_MIN haulers stay (`haulers`: group-0 porters not promised to queued orders; a town
+ * that trains its last porters away hauls nothing and freezes), and the schools are flushed only when no porter of the town is
+ * outside a building (nobody left to haul a trainee's goods).
+ */
+export function trainOne(ai: Ai, t: Town, s: AiTown, c: Census, human = false): void {
   const w = ai.w;
-  // the gate: a free group-0 porter (the trainee) and a non-empty porter gang
-  if (c.freePorters < 1 || c.gang < 1) {
+  if (human) {
+    if (!porterOutside(ai, t)) flushSchools(ai, t);
+    // every trainee is one of the porters that haul: an order needs a free porter and leaves at
+    // least HAUL_MIN haulers (the gang's minimum of 2)
+    if (c.freePorters < 1 || haulers(ai, t) - 1 < HAUL_MIN) return;
+  } else if (c.freePorters < 1 || c.gang < 1) {
+    // the gate: a free group-0 porter (the trainee) and a non-empty porter gang
     if (c.gang < 2) flushSchools(ai, t);
     return;
   }
@@ -521,6 +533,27 @@ export function trainOne(ai: Ai, t: Town, s: AiTown, c: Census): void {
       return;
     }
   }
+}
+
+/** under the human hauling switch: haulers kept back from training (trainOne) and from the bush porters (ai-plus economy) */
+export const HAUL_MIN = 2;
+
+/**
+ * The porters that haul in a town under the human hauling switch: its porters of group 0 (not the
+ * bush porters of group 51), less those promised to queued training orders (every trainee is a
+ * porter until his training ends).
+ */
+export function haulers(ai: Ai, t: Town): number {
+  let n = 0;
+  for (const e of ai.w.entities) if (e.kind === KIND_UNIT && e.town === t.id && e.alive && e.group === Grp.None && (e.oid & 0xffff) === U.Porter && (e.oid >>> 16) === t.race) n++;
+  for (const k of Object.keys(t.pending)) if (Number(k) !== U.Porter) n -= t.pending[Number(k)] ?? 0;
+  return n;
+}
+
+/** a porter of the town outside every building (alive) */
+function porterOutside(ai: Ai, t: Town): boolean {
+  for (const e of ai.w.entities) if (e.kind === KIND_UNIT && e.town === t.id && e.alive && e.inside < 0 && (e.oid & 0xffff) === U.Porter && (e.oid >>> 16) === t.race) return true;
+  return false;
 }
 
 /**

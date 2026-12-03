@@ -8,6 +8,7 @@
 import type { Job } from '../scheduler.ts';
 import type { Entity } from '../world.ts';
 import type { Town } from '../economy.ts';
+import { HumanRule } from '../economy.ts';
 import type { Ai } from '../ai.ts';
 import type { AiTown, Census } from '../ai-town.ts';
 import type { AiPlus } from './index.ts';
@@ -123,9 +124,16 @@ export function plannerRun(plus: AiPlus, job: Job): number | undefined {
   }
   job.data[0] = (job.data[0] + 1) & 1;
   if (placeOne(plus, t, s, p, c)) c = census(ai, t);
-  trainOne(ai, t, s, c);
+  trainOne(ai, t, s, c, humanHauling(ai));
   return 50;
 }
+
+/**
+ * The measuring switch of the human porter rule is on (2.13 "hauling"): every free porter of
+ * group 0 hauls, as in a player's town, so the computer player keeps no porter gang (2.13 "Step 2,
+ * round 2"); its porters haul and become trainees like a player's.
+ */
+export function humanHauling(ai: Ai): boolean { return ai.w.economy.humanRule(HumanRule.Hauling); }
 
 // ---------------------------------------------------------------- building targets
 
@@ -482,6 +490,12 @@ function porterGang(ai: Ai, t: Town, s: AiTown): void {
   const gang = (s.porters ??= []);
   syncList(ai, t, gang, U.Porter, Grp.Porters);
   for (let k = gang.length - 1; k >= 0; k--) if (!w.get(gang[k])?.alive) gang.splice(k, 1);
+  // the human porter rule (2.13 "Step 2, round 2"): no gang; members go back to group 0, where the
+  // free porters haul (logistics `haulGroup`) and are the trainees
+  if (humanHauling(ai)) {
+    while (gang.length) { const e = w.get(gang.shift()!); if (e) e.group = Grp.None; }
+    return;
+  }
   const free: Entity[] = [];
   let n0 = 0;
   for (const e of w.entities) {

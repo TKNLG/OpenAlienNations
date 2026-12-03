@@ -38,9 +38,11 @@
 //                          criminal divisor 9 / 18 (births, criminals and decay follow happiness);
 //                          food = no +2 food gift; imports = computer buyers pay for imports from
 //                          other races; hauling = every free porter hauls (not only the porter gang)
-//                          and idle porters go on leisure visits. With happiness on, the Enhanced
-//                          computer player also looks after food and need buildings (2.13 "Step 2,
-//                          round 1", ai-plus/needs.ts)
+//                          and idle porters go on leisure visits (the Enhanced computer player then
+//                          keeps no porter gang, 2.13 "Step 2, round 2"). With happiness on, the
+//                          Enhanced computer player also looks after food, need buildings, its own
+//                          luxury, crop pickers and police (2.13 "Step 2", rounds 1 and 2,
+//                          ai-plus/needs.ts)
 //     --json               also print one machine-readable line per nation and report (prefix
 //                          `JSON `), one per computer town at the end of a run and one per run
 // Needs columns (read-only, also with every switch off): h = the towns' happiness as the world
@@ -54,7 +56,9 @@
 // hits; need buildings completed / staffed (active) per kind; merchant imports from other races
 // (goods, of them luxuries, gold paid and gold not paid by the buyer); the motivation that would
 // lift every town to 80 (sum of max(0, 80 - hf) x income / 100 per round) against the income;
-// porters in the porter gang (group 50) and outside it. By town size (under 45, 45..74, 75 and
+// porters in the porter gang (group 50) and outside it; luxury works and farms completed / active,
+// houses, stone in the stores, stones left on the map and porters of group 51 (bush porters, crop
+// pickers) (JSON only). By town size (under 45, 45..74, 75 and
 // more people; the foreign luxuries open from 45 and 75): the 50-tick town samples from tick
 // 20,000 on, their mean h and hf, the shares below 80 / 50 and below one round's food, and the
 // share with each need open (summary line; `bands` in the JSON needs counters).
@@ -280,7 +284,7 @@ function trackMil(w: World, mw: MilWatch): void {
 /** need building types (economy.md 5.3; the same ids for every race): tavern-like, news, police, temple, culture */
 const NEED_TYPES = [58, 51, 54, 59, 57];
 const NEED_NAMES = ['tav', 'news', 'pol', 'tem', 'cul'];
-const CRIMINAL = 12, PORTER = 9, FOOD = 4;
+const CRIMINAL = 12, PORTER = 9, FOOD = 4, LUX_WORKS = 44, FARM = 45;
 /** bit of a town's open set: the need building kinds 0..4, then the luxuries 6..8 as bits 5..7 */
 const openMask = (t: Town) => t.open.reduce((m, o) => m | (o >= 1000 ? 1 << (5 + o - 1006) : NEED_TYPES.indexOf(o) >= 0 ? 1 << NEED_TYPES.indexOf(o) : 0), 0);
 /** town size bands of the needs columns: under 45, 45..74, 75 and more people (the foreign luxuries open from 45 and 75) */
@@ -399,20 +403,27 @@ interface NeedSample {
   towns: number; h: number; hf: number; h80: number; h50: number; hf80: number; hf50: number;
   open: number[]; food: number; foodShort: number; crim: number; built: number[]; staffed: number[];
   motCost: number; income: number; gang: number; loose: number; lux: number[]; list: number[][]; c: NeedCount;
+  /** luxury works (44) and farms (45) completed / active, houses (37, 38) completed, stone in the stores, trees and stones left on the map */
+  lw: number[]; farms: number[]; houses: number; stone: number; mapStones: number;
+  /** porters of the economy group 51 (bush porters, crop pickers) */
+  eco: number;
 }
 /** the needs columns of a nation now */
 function needSample(w: World, race: number): NeedSample {
-  const s: NeedSample = { towns: 0, h: 0, hf: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, open: new Array(8).fill(0), food: 0, foodShort: 0, crim: 0, built: [0, 0, 0, 0, 0], staffed: [0, 0, 0, 0, 0], motCost: 0, income: 0, gang: 0, loose: 0, lux: [0, 0, 0], list: [], c: { ...needOf(race) } };
+  const s: NeedSample = { towns: 0, h: 0, hf: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, open: new Array(8).fill(0), food: 0, foodShort: 0, crim: 0, built: [0, 0, 0, 0, 0], staffed: [0, 0, 0, 0, 0], motCost: 0, income: 0, gang: 0, loose: 0, lux: [0, 0, 0], list: [], c: { ...needOf(race) }, lw: [0, 0], farms: [0, 0], houses: 0, stone: 0, mapStones: natureLeft(w).stones, eco: 0 };
   const crim = new Map<number, number>();
   for (const e of w.entities) {
     if (!e.alive || (e.oid >>> 16) !== race) continue;
     const ty = e.oid & 0xffff;
     if (e.kind === KIND_UNIT) {
       if (ty === CRIMINAL) { s.crim++; crim.set(e.town, (crim.get(e.town) ?? 0) + 1); }
-      else if (ty === PORTER) { if (e.group === 50) s.gang++; else if (e.group === 0) s.loose++; }
+      else if (ty === PORTER) { if (e.group === 50) s.gang++; else if (e.group === 0) s.loose++; else if (e.group === 51) s.eco++; }
     } else if (e.kind === KIND_BUILDING && e.complete) {
       const k = NEED_TYPES.indexOf(ty);
       if (k >= 0) { s.built[k]++; if (e.active) s.staffed[k]++; }
+      if (ty === LUX_WORKS) { s.lw[0]++; if (e.active) s.lw[1]++; }
+      else if (ty === FARM) { s.farms[0]++; if (e.active) s.farms[1]++; }
+      else if (ty === 37 || ty === 38) s.houses++;
     }
   }
   for (const t of w.economy.towns) {
@@ -426,6 +437,7 @@ function needSample(w: World, race: number): NeedSample {
     const m = openMask(t);
     for (let k = 0; k < 8; k++) if (m & (1 << k)) s.open[k]++;
     for (let g = 0; g < 3; g++) s.lux[g] += t.stock[6 + g];
+    s.stone += t.stock[2];
     s.income += t.income;
     if (t.income > 0) s.motCost += Math.trunc((Math.max(0, 80 - hf) * t.income) / 100);
     s.list.push([t.id, t.population, t.happiness, hf, fp, m, w.tick - (townWatch.get(t.id)?.born ?? 0), crim.get(t.id) ?? 0]);

@@ -19,16 +19,16 @@ import type { Ai } from '../ai.ts';
 import type { AiTown } from '../ai-town.ts';
 import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
-import { aliveTown, gangIds, gangOf, resize, sliders, markets, GANG_FACTOR } from '../ai-town.ts';
+import { aliveTown, gangIds, gangOf, resize, sliders, markets, haulers, GANG_FACTOR, HAUL_MIN } from '../ai-town.ts';
 import { Grp, U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from '../ai-defs.ts';
 import { LJ, HV, NC } from '../logistics.ts';
 import { ShipType, HARBOUR, SHIPYARD, NJ } from '../naval.ts';
-import { planOf, DEFAULT_RESERVE } from './planner.ts';
+import { planOf, humanHauling, DEFAULT_RESERVE } from './planner.ts';
 import { researchRescan } from './expansion.ts';
 import { ruleOf } from './sites.ts';
-import { humanFood, cropRing, foodGangs, foodMarket } from './needs.ts';
+import { humanFood, humanPickers, humanPolice, cropRing, cropPickers, foodGangs, foodMarket, luxWanted } from './needs.ts';
 
-export const WOOD = 1, STONE = 2, IRON = 3, FOOD = 4, WEAPONS = 5;
+export const CROP = 0, WOOD = 1, STONE = 2, IRON = 3, FOOD = 4, WEAPONS = 5;
 const GOODS = 9;
 /** a gatherer gang may not exceed population / GANG_SHARE (at least the race's base) */
 const GANG_SHARE = 5;
@@ -91,8 +91,10 @@ export function economyRun(plus: AiPlus, job: Job): number | undefined {
   if (phase === 0) {
     producers(plus, t, s, e);
     gather(plus, t, s, e);
-    // the human rules (2.13 step 2): the crop conversion ring for food
+    // the human rules (2.13 step 2): the crop conversion ring for food; round 2: police stations
+    // without their officer get one back
     if (humanFood(ai)) cropRing(plus, t);
+    if (humanPolice(ai)) staffPolice(ai, t, s);
     sliders(ai, t);
     researchRescan(plus, t, e);
     garrisons(ai, t);
@@ -175,7 +177,8 @@ function weaponsWanted(ai: Ai, t: Town, s: AiTown): number {
  * Producer control (every 150 ticks): a mine runs while iron is below capacity - 5 and below what
  * the town wants and wood is above the reserve; an armoury while weapons are below what the
  * military wants and its inputs are above the reserve; a luxury works while luxury is below 20
- * and wood is above the reserve. Otherwise the building is deactivated (the player's command:
+ * and wood is above the reserve (under the human happiness rule, while the town's own luxury is
+ * wanted, `luxWanted`: while any wood is in stock). Otherwise the building is deactivated (the player's command:
  * its operator walks out). A paused producer is reactivated, by ordering a unit of the operator
  * type in, once wood covers the reserve plus 4 plus up to 10 of the wood the building still has
  * requested (its old requests are served first when it is active again, units-and-jobs.md 8.2).
@@ -187,6 +190,9 @@ function producers(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   const armouryOn = armouries.some(b => b.active);
   const resW = reserveOf(plus, t, WOOD), resI = reserveOf(plus, t, IRON);
   const wood = t.stock[WOOD];
+  // the human rules (2.13 step 2, round 2): while the town's own luxury is wanted, its luxury works
+  // run regardless of the wood reserve (a run takes 1 wood)
+  const ownLux = luxWanted(ai, t);
   for (const ty of [B.Mine, B.Armoury, B.Luxury]) {
     for (const b of ty === B.Armoury ? armouries : buildings(ai, t, ty)) {
       if (!b.complete) continue;
@@ -197,7 +203,7 @@ function producers(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
       let run: boolean;
       if (ty === B.Mine) run = t.stock[IRON] < cap - 5 && t.stock[IRON] < ironTarget(plus, t, armouryOn) && woodOk;
       else if (ty === B.Armoury) run = t.stock[WEAPONS] < weaponsWanted(ai, t, s) && woodOk && t.stock[IRON] > resI;
-      else run = t.stock[r.product] < 20 && woodOk;
+      else run = t.stock[r.product] < 20 && (ownLux ? (b.active ? wood > 0 : wood > backlog) : woodOk);
       if (b.active && !run) {
         lg.buildingAction(b, 'deactivate');
         if (!e.paused.includes(b.id)) e.paused.push(b.id);
@@ -241,6 +247,19 @@ function reactivate(ai: Ai, t: Town, s: AiTown, b: Entity, op: number): void {
   lg.order([pick], b);
 }
 
+/**
+ * Police stations without their officer (round 2 of 2.13, `humanPolice`): a completed station that
+ * is not active gets one back as a paused producer does (`reactivate`: a free officer of the town
+ * is ordered in, else a worker request). A station loses its officer when his arrest job is
+ * destroyed under way, and only his death files a worker request (`combat.md` 12.2); a player
+ * sends him back in. In the benchmark this changed no world next to the station rule: a station
+ * without its officer had its worker request open and waited for an officer from the school
+ * (enhanced-edition.md section 4).
+ */
+function staffPolice(ai: Ai, t: Town, s: AiTown): void {
+  for (const b of buildings(ai, t, B.Police)) if (b.complete && !b.active) reactivate(ai, t, s, b, U.Police);
+}
+
 // ---------------------------------------------------------------- gathering (2.5, fixes S2)
 
 interface Cand { e: Entity; d: number; x: number; y: number }
@@ -249,7 +268,7 @@ interface Cand { e: Entity; d: number; x: number; y: number }
 const RUBBLE = 38;
 
 /** the gatherers' object pools: trees, stones (with rubble), animals, bushes */
-const POOL_TREE = 0, POOL_STONE = 1, POOL_ANIMAL = 2, POOL_BUSH = 3;
+const POOL_TREE = 0, POOL_STONE = 1, POOL_ANIMAL = 2, POOL_BUSH = 3, POOL_CROP = 4;
 
 /**
  * The objects the town's gatherers can use, per pool (one pass over the world): living, with
@@ -259,11 +278,11 @@ const POOL_TREE = 0, POOL_STONE = 1, POOL_ANIMAL = 2, POOL_BUSH = 3;
 function candidates(ai: Ai, t: Town, stores: [number, number][], bad: number[]): Cand[][] {
   const w = ai.w;
   const island = w.addon ? w.islandAt(t.x, t.y) : -1;
-  const out: Cand[][] = [[], [], [], []];
+  const out: Cand[][] = [[], [], [], [], []];
   for (const e of w.entities) {
     if (e.kind !== KIND_NATURE || !e.alive) continue;
     const c = w.rules.get(e.oid)?.cls ?? -1;
-    const k = c === NC.Tree ? POOL_TREE : c === NC.Stone || (e.oid & 0xffff) === RUBBLE ? POOL_STONE : c === NC.Animal ? POOL_ANIMAL : c === NC.Bush ? POOL_BUSH : -1;
+    const k = c === NC.Tree ? POOL_TREE : c === NC.Stone || (e.oid & 0xffff) === RUBBLE ? POOL_STONE : c === NC.Animal ? POOL_ANIMAL : c === NC.Bush ? POOL_BUSH : c === NC.CropA + t.race ? POOL_CROP : -1;
     if (k < 0 || (e.amount <= e.reserved && !e.standing)) continue;
     const [x, y] = ai.cell(e);
     if (island >= 0 && w.islandAt(x, y) !== island) continue;
@@ -344,7 +363,38 @@ function gather(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   const woodOk = room(WOOD) && send(U.Woodcutter, POOL_TREE, PER_TREE, w.size, 0);
   const stoneOk = room(STONE) && send(U.Stonemason, POOL_STONE, PER_STONE, w.size, 1);
   const huntOk = room(FOOD) && send(U.Hunter, POOL_ANIMAL, PER_ANIMAL, FOOD_RANGE, -1);
-  const bushOk = room(FOOD) && send(U.Porter, POOL_BUSH, PER_BUSH, FOOD_RANGE, -1);
+  // the human rules (2.13 step 2, round 2): the porter gang also picks the ripe crops waiting on the
+  // farms (`cropPickers`); members harvesting keep their class, idle ones go to bushes while fewer
+  // than the bush porters wanted harvest bushes, else to the nearest ripe crop
+  const crop = humanPickers(ai) ? cropPickers(ai, t, pickers(ai, t, s).crop) : 0;
+  let bushOk: boolean;
+  if (crop > 0) {
+    const g = gangIds(ai, t, s, U.Porter), now = pickers(ai, t, s);
+    for (let m = g.length - 1; m >= 0; m--) if (!w.get(g[m])?.alive) g.splice(m, 1);
+    let bushLeft = Math.max(0, g.length - crop - now.bush);
+    pools ??= candidates(ai, t, stores, e.bad);
+    const near = (k: number) => pools![k].filter(c => c.d <= FOOD_RANGE);
+    const lists = [room(FOOD) ? near(POOL_BUSH) : [], room(CROP) ? near(POOL_CROP) : []];
+    const at = [0, 0];
+    bushOk = lists[0].length > 0;
+    for (let m = 0; m < g.length;) {
+      const u = w.get(g[m]);
+      // dead members leave the gang list here (1.8)
+      if (!u || !u.alive) { g.splice(m, 1); continue; }
+      m++;
+      const visiting = u.inside >= 0 && u.idle === -1 && w.get(u.inside)?.kind === KIND_BUILDING;
+      if (u.job !== 0 || (u.inside >= 0 && !visiting)) continue;
+      const k = bushLeft > 0 && lists[0].length ? 0 : 1;
+      const list = lists[k];
+      while (at[k] < list.length && ((load.get(list[at[k]].e.id) ?? 0) >= PER_BUSH || !lg.canHarvest(u, list[at[k]].e))) at[k]++;
+      if (at[k] >= list.length) continue;
+      const n = list[at[k]].e;
+      lg.startHarvest(u, n, true, 5);
+      load.set(n.id, (load.get(n.id) ?? 0) + 1);
+      e.tried.push(u.id, n.id, n.amount);
+      if (k === 0) bushLeft--;
+    }
+  } else bushOk = room(FOOD) && send(U.Porter, POOL_BUSH, PER_BUSH, FOOD_RANGE, -1);
   // add-on: each fishing boat without a fishing job goes to the nearest fish of the harbour (2.11)
   if (w.addon && eco.space(t, FOOD) > 5) fishing(ai, t, s);
   // the original's wood, stone and food gifts for the computer (1.8; wood and stone kept by
@@ -354,6 +404,35 @@ function gather(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   if (eco.space(t, WOOD) > 5 && !woodOk && t.stock[WOOD] === 0) t.stock[WOOD] = Math.min(2, cap);
   if (eco.space(t, STONE) > 5 && !stoneOk && t.stock[STONE] === 0) t.stock[STONE] = Math.min(2, cap);
   if (!eco.humanRule(HumanRule.Food) && eco.space(t, FOOD) > 5 && !huntOk && !bushOk) eco.addGood(t, FOOD, 2);
+}
+
+/**
+ * The porter gang beyond n (round 2, with crop pickers): its idle members leave (group 0, as
+ * porters that haul) until it is down to n; busy ones stay until they are idle. Returns the gang's
+ * size after it.
+ */
+function releasePorters(ai: Ai, t: Town, s: AiTown, n: number): number {
+  const g = gangIds(ai, t, s, U.Porter);
+  for (let k = 0; k < g.length && g.length > n;) {
+    const u = ai.w.get(g[k]);
+    if (!u || !u.alive) { g.splice(k, 1); continue; }
+    if (u.job === 0 && u.inside < 0) { u.group = Grp.None; g.splice(k, 1); continue; }
+    k++;
+  }
+  return g.length;
+}
+
+/** members of the town's porter gang (group 51) harvesting bushes and crops now (their harvest job's object) */
+function pickers(ai: Ai, t: Town, s: AiTown): { bush: number; crop: number } {
+  const w = ai.w, out = { bush: 0, crop: 0 };
+  for (const id of gangIds(ai, t, s, U.Porter)) {
+    const u = w.get(id);
+    const j = u && u.alive && u.job ? w.sched.get(u.job) : undefined;
+    if (!j || j.cancelled || j.kind !== LJ.Harvest) continue;
+    const n = w.get(j.data[HV.Target]), c = n ? w.rules.get(n.oid)?.cls ?? -1 : -1;
+    if (c === NC.Bush) out.bush++; else if (c === NC.CropA + t.race) out.crop++;
+  }
+  return out;
 }
 
 /** the fish an add-on fishing boat may take (naval `catchable`: types 41..45 of the nature group, not all reserved) */
@@ -439,7 +518,15 @@ function gangs(plus: AiPlus, t: Town, s: AiTown, e: EcoTown): void {
   resize(ai, t, s, U.Woodcutter, wood);
   resize(ai, t, s, U.Stonemason, stone);
   const h = resize(ai, t, s, U.Hunter, hunters);
-  resize(ai, t, s, U.Porter, bush >= 0 ? bush : h.length ? 0 : Math.min(2, Math.trunc(P / 5)));
+  let bushN = bush >= 0 ? bush : h.length ? 0 : Math.min(2, Math.trunc(P / 5));
+  // the human rules (2.13 step 2, round 2): crop pickers join the porter gang
+  if (humanPickers(ai)) bushN += cropPickers(ai, t, pickers(ai, t, s).crop);
+  // the human porter rule (2.13 "Step 2, round 2"): bush porters only from haulers beyond HAUL_MIN
+  if (humanHauling(ai)) bushN = Math.min(bushN, gangIds(ai, t, s, U.Porter).length + Math.max(0, haulers(ai, t) - HAUL_MIN));
+  // with crop pickers (round 2) members beyond the size go back to group 0 once idle, as porters,
+  // not into the school (the original's release, 1.8, which would keep them from hauling)
+  if (humanPickers(ai)) bushN = Math.max(bushN, releasePorters(ai, t, s, bushN));
+  resize(ai, t, s, U.Porter, bushN);
   if (ai.w.addon) {
     s.A[ShipType.Fishing] = 1;
     s.A[ShipType.Light] = P > 20 ? 1 : 0;

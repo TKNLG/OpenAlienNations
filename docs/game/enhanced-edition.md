@@ -737,7 +737,7 @@ goods above the reserve.
 |---|---|---|
 | mine (iron from wood) | iron below capacity - 5, iron wanted (armoury running, buildings or training that need iron), wood above the reserve | deactivated |
 | armoury (weapons from wood and iron) | weapons below what the military wants for queued and planned soldiers, inputs above reserve | deactivated |
-| luxury works | luxury below 20 and wood above the reserve (luxury is only for the market) | deactivated |
+| luxury works | luxury below 20 and wood above the reserve (luxury is only for the market; under the happiness switch of 2.13 the town's own luxury is a need: while it is wanted, while any wood is in stock) | deactivated |
 
 Deactivating is the player's command (the operator walks out); reactivating sends a free unit
 of the operator type in (a worker request).
@@ -846,10 +846,14 @@ garrisons; 1 ledger and gang sizes; 2 the Classic market routine), each every 15
   that resource.
 - **Porters, as built.** In the planner's phase 1 (`porterGang`): n = max(the original's size,
   min(30, open transport requests / 3, porters - max(2, porters / 4))); joining and leaving as
-  the original (n / 4 + 1 free porters stay outside).
-- **Under the happiness switch** (2.13 "Step 2, round 1", Enhanced computer towns only, the
-  benchmark's switch): the crop ring and "convert now" for food, no food sold below the food goal,
-  more hunters and bush porters while food is short.
+  the original (n / 4 + 1 free porters stay outside). Since rule R6 the open requests are honest
+  and the original's size decides in most towns; a larger gang was tried and not kept (2.13 "Step
+  2, round 2"). Under the hauling switch of 2.13 there is no gang (same place).
+- **Under the happiness switch** (2.13 "Step 2", rounds 1 and 2, Enhanced computer towns only, the
+  benchmark's switch): the crop ring and "convert now" for food (crops kept for the luxury works),
+  no food sold below the food goal, more hunters and bush porters while food is short, crop
+  pickers in the porter gang, luxury works that run below the wood reserve, police stations staffed.
+  Under the hauling switch: no porter gang.
 
 ### 2.6 Building planner
 
@@ -1622,10 +1626,10 @@ each off by default, each giving every Enhanced computer town one rule of a huma
 
 | switch | bit | what changes for an Enhanced computer town | code |
 |---|---|---|---|
-| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines; and (step 2 round 1, below) the computer player looks after food and need buildings | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula`; `ai-plus/needs.ts` |
+| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines; and (step 2 rounds 1 and 2, below) the computer player looks after food, need buildings, its own luxury, crop pickers and police | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula`; `ai-plus/needs.ts`, `ai-plus/economy.ts` |
 | food | 2 | no +2 food gift (ADT 1.8; the wood and stone gifts stay) | `ai-plus/economy.ts` `gather` |
 | imports | 4 | a computer buyer pays the seller's price for an import from another race, and its money limits the amount, as for a human (ADT 4.4) | `Trade.exchange` |
-| hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7) | `Logistics.haulGroup`, `Economy.foundTown` |
+| hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7); and (step 2 round 2, below) the computer player keeps no porter gang and two haulers back from the training | `Logistics.haulGroup`, `Economy.foundTown`; `ai-plus/planner.ts` `porterGang`, `ai-town.ts` `trainOne`, `haulers` |
 
 Stored in the snapshot from version 31 only when set (older saves load with none), mixed into the
 hash only when set, so every other world hashes as before; no menu, no multiplayer setup, no
@@ -1779,6 +1783,121 @@ threshold), within the budget below; queue priority 8 once the need is open, 12 
   each need building's in the order of its base threshold, once a town of the nation is within 8
   people of it. Before, the tavern's invention came at 19,300..20,300 ticks and the farm's at
   18,950..20,000, while the start towns reached 15 people at about 6,400 (one seed).
+
+**Step 2, round 2: porters, own luxury, farms, police (December 2026, our build).** Four
+increments, each measured on its own (section 4, "Human rules, step 2, round 2: measured"). As in
+round 1 the computer player uses only a player's actions (2.3) and keeps no state of its own, so
+the snapshot is unchanged; each part has a gate of its own (`humanHauling`, `humanLuxury`,
+`humanFarms`, `humanPickers`, `humanPolice`), so that a scratch copy can switch one off for the
+measurement. Every part acts only while its measuring switch is on (hauling for the porters,
+happiness for the rest); with the switches off none of these routines is called and no rand() is
+drawn (checked, section 4).
+
+*1. Porters after R6, and the hauling switch.*
+
+- **Gang size and producer threshold: not changed.** Rule R6 made the open requests honest, so
+  the gang's term "open requests / 3" (2.5 "Porters, as built") now asks for about 5 porters in a
+  town with 15 open entries and the original's floor (up to 10) decides; and a paused producer's
+  open wood entries, which made its restart threshold up to reserve + 14, are one run's need, so it
+  restarts from reserve + 4..6. Tried with every switch off (section 4): one gang porter per open
+  request, one per two, and the old effective threshold (reserve + 14). One per open request made
+  the nations grow 3..9 % faster between 40,000 and 60,000 ticks with the same plateau, but in the
+  three-computer games 17 of 30 nations raided before 30,000 ticks instead of 9 (with an idle human
+  3 of 20 instead of 6: mixed evidence), and the early-game requirement rules earlier wars out; the
+  others were within the noise. So the switches-off game is unchanged; the honest counts do what both rules were meant to
+  do (the threshold covers the paused producer's own open requests, which it serves first).
+- **Under the hauling switch** (2.13 row 7: only group 0 hauls, as in a player's town) the computer
+  player keeps **no porter gang**: `porterGang` sends every member back to group 0 and wants
+  none, so its free porters haul and become the trainees like a player's. Two things the gang did
+  are kept by other means:
+  - **Haulers for the training.** The training execution (`trainOne` with its human flag) gives
+    an order only while a free group-0 porter exists and at least two haulers stay
+    (`haulers`: group-0 porters less those promised to queued orders), the gang's minimum. Without
+    it a start town of two porters trained both away (a woodcutter and a scholar) and froze with
+    its house site waiting for goods, the freeze of step 1 by another road. The original's gate
+    (a non-empty gang) and its school flush when the gang is below 2 do not apply; the schools
+    are flushed only when no porter of the town is outside a building.
+  - **Bush porters** (group 51) are taken only from the haulers beyond those two.
+  The porter floor of the training wants (20 % / 30 % of the people as porters before A and B, then
+  C, 2.6 "Training") stays as it is: it counts every porter (under this rule the haulers, and the
+  bush porters and crop pickers of group 51).
+  The leisure job comes with the switch (2.13 row 8) and is not split off in the measurement.
+
+*2. The own luxury* (`humanLuxury`; the diagnosis of round 1 in section 4):
+
+- **Wanted** (`luxWanted`) from the race's own luxury threshold less its lead (30 - 5 = 25
+  people): the works must run and have its crops before the need opens, because the need closes
+  only at a population change with the luxury in stock (`economy.md` 5.4), not while it is open.
+- **Crops kept for every completed works** (`luxCrops`, `cropRing`): 4 crops (two runs) per
+  completed works while the luxury is wanted and below 20 (before: per active works, and only at
+  the food goal). Food comes first: below one round's food every crop is converted (ring 100 and
+  "convert now"; food% is a third of the happiness, the own luxury one need among several). From
+  one round on the ring is 0 while the crops are below those kept, 100 beyond them up to the food
+  goal, and at the goal 0 unless more than 6 beyond them pile up; a crop store at its capacity
+  converts the crops beyond those kept now. Tried first: keeping the crops also below one round
+  (ring 50 there): the own luxury was open less often, but food was short in 39..54 % of the
+  samples instead of 32..43 % and the mean happiness of the town samples fell by 1..5 points
+  (section 4).
+- **The works run regardless of the wood reserve** while the luxury is wanted (while any wood is
+  in stock; a run takes 1 wood): in round 1 they rested paused by the producer rule 14..37 % of
+  the time.
+- **Works by consumption** (`luxTarget`, the planner's target while the luxury is wanted, instead
+  of the original's one works per farm): one works, and one more per 40 people once every works of
+  the town is completed and running and the luxury in stock is below 4; one at a time; priority 8
+  while the need is open and no works is completed, else 12 (the original's 14); within the budget,
+  which now also counts an unstaffed works. A works makes at most about 0.9 units a round (72
+  people's consumption at population / 80), but it waits for its 2 crops and 1 wood, which come
+  from the store by porter, so about half of that in practice (section 4). Measured also with one
+  works per 72 people and only while its crops were in stock: the difference is within the noise
+  (section 4), so the constant (`LUX_PEOPLE`) is the maintainer's choice.
+- **Research**: the luxury works' invention is due by the own luxury threshold (30), between the
+  news stand's and the police station's.
+
+*3. Food without eating the stone and the porters* (`humanFarms`, `humanPickers`):
+
+- **Crop pickers.** The porter gang (group 51, with the bush porters) also picks the ripe crops
+  waiting on the farms: a player's harvest order (a porter may take its race's crops,
+  `Logistics.canHarvest`; with auto-continue he takes the next ripe crop nearby and carries it to
+  the nearest store, where the ring converts it). A ripe crop otherwise waits on the pickup list,
+  which the dispatcher reaches last in most of its passes (`units-and-jobs.md` 5.3, 8:4:2:1 for the
+  starting list); under round 1, 34..36 ripe crops waited per town of 75 or more people (a probe
+  of two seeds).
+  One picker per 4 ripe crops waiting, at most one per active farm, while at least 2 crops wait
+  per farm; below that the pickers stay while any crop waits. A member beyond the gang's size
+  leaves once idle and goes back to group 0 as a porter (the original's release walks him into the
+  school, ADT 1.8, where under the hauling switch he would neither haul nor train). Under the
+  hauling switch only from the haulers beyond two.
+- **A farm's stone is not a house's** (`farmStone`, on top of round 1's farm rule): while the map
+  has stone for the town's stonemasons (`stoneLeft`: a stone or rubble with something unreserved,
+  on the town's island in the add-on) a farm is placed as in round 1; once it has none, only with
+  the farm's stone and two houses' stone beyond the reserve in stock (stones never come back; in
+  the benchmark the map's stones are used up between 40,000 and 80,000 ticks).
+- **Tried and dropped: a farm only while it brings food.** Two tests of what a farm really brings:
+  the food in stock plus 4 food per ripe crop on the farms' discs and per crop in stock beyond
+  those kept for the works below the food goal, and fewer than 2 ripe crops waiting per active farm.
+  Without the crop pickers they gave 7..10 % more people (the stone went into houses) but food
+  short in 48..57 % of the samples instead of 35..48 % and the mean happiness of the town samples
+  1..3 points lower; with the pickers 0..2 % more people and 2 points less happiness (section 4,
+  five seeds, the peace modes). The pickers cut the farms by themselves: 4.0..4.6 farms per town
+  instead of 4.9..6.0, since a town whose crops come in is short less often.
+
+*4. Police where the criminals are* (`humanPolice`): a town with a criminal alive and no police
+station (sites included) wants one whatever its population, and a town with more than 3
+criminals per staffed station one more (all its stations staffed; one at a time); priority 8;
+within the budget, or regardless of it from 2 criminals on. A completed station without its
+officer gets one back (`staffPolice`, in the economy job, the way a paused producer does: a free
+officer of the town is ordered in, else a worker request): a station loses its officer when his
+arrest job is destroyed under way, and only his death files a worker request (`combat.md` 12.2);
+a player sends him back in. In the benchmark it changed nothing next to the station rule: a
+station without its officer had its worker request open and waited for an officer from the school
+(section 4). Tried and dropped: the police station's invention first while a criminal lives
+in a town of the nation (fewer criminals, but the first raids of the three-computer games came
+earlier, section 4). Measured in round 1: 54..80 % of the
+criminals lived in towns without a station, 59..67 % in towns under 31 people (the police need's
+threshold; the original's row asks for a station from 18 people, the round-1 planner from 26). More
+stations per town buy little: an officer arrests a criminal in a few blows (at 80 % of its hit
+points) and takes the next free one of the town's list, which rotates so that several officers
+spread out (`combat.md` 12.3); the jail holds each for 599 ticks.
 
 ## 3. Phases
 
@@ -2649,6 +2768,396 @@ branch, the site gate, a request whose site search failed) was not measured. The
 original's "nothing is skipped" (ADT 1.4): the next need waits behind the first. A target for 2.13
 step 2 ("need buildings when the need opens").
 
+**Human rules, step 2, round 2: measured (December 2026, 2.13 "Step 2, round 2").** As in round
+1: `tools/ai-bench.ts --edition enhanced --rules ... --json --every 10000`, Normal, ten seeds
+(473942186 and 1..9), 120,000 ticks, free-play menu defaults; means per computer nation (20 with an
+idle human, 30 with three computer players). The rows: **off** = today's computer player with every
+switch off (the game the maintainer plays against; this tree with R6 and the urgent-need fix, so
+the numbers differ from the round-1 tables); **today, h+f** = today's computer player with `--rules
+happiness,food` (round 1); then this round's computer player increment by increment, each on top of
+the one before, with `--rules happiness,food,hauling` (h+f+hauling) once the hauling switch works;
+at the end the whole round also with `--rules happiness,food` and `--rules all`. New columns: the
+mean h of the 50-tick town samples from 20,000 ticks on and their share below 50 (beside h at the
+end, a single sample; in the off rows the mean of hf, h being 100 there); own
+luxury open in the towns of 45..74 and of 75 or more people (the share of their 50-tick samples from
+20,000 ticks on; the all-sizes share is the last of the open needs), porters in the porter gang
+(group 50) / outside it in group 0 (the bush porters and crop pickers of group 51 are neither; the
+final rows count them separately), luxury works and farms per town (completed / active) at the end.
+A difference smaller than the gap between the halves (seeds 473942186, 1..4 against 5..9) is
+noise; in the modes with wars single war outcomes move the means (one nation pair can lose two towns
+on one seed), so the median of the nations is given with the people. A second yardstick: two builds
+that differ by one line with no effect of its own on the luxury moved the own luxury's open share
+in the towns of 45..74 by up to 15 points and the mean h of the town samples by up to 2.2 (the
+police invention first, increment 4; the station rule alone: up to 9 points and 0.9); differences
+of that size are a direction, not a measure.
+
+*Off is unchanged.* Every part of this round acts only while its switch is on. The world hashes at
+10,000, 20,000 and 30,000 ticks of free-play worlds without the benchmark (Classic and Enhanced, an
+idle human and three computer players, seeds 473942186, 1, 2, the Enhanced three-computer worlds
+also with `--peace 120000`; with no switch, with the food switch, with the imports switch and with
+both; Classic worlds also given all four) are identical to those of the tree before this round (a
+`git archive HEAD` copy), 66 of 66, checked on the final build. So are the 40 benchmark runs with
+every switch off (four modes, ten seeds, 120,000 ticks; the build before the last change of
+increment 4, which only touches the happiness switch's research order): the world hash at every
+report and the people, 40 of 40 (the tool's JSON lines gained columns, so they are not compared as
+text). The off rows below are that tree's.
+
+*Increment 1a: gang size and producer threshold with every switch off* (the computer player in
+general; not kept). A probe of today's towns (switches off, two seeds, every 50 ticks from 10,000
+on): 6.6..8.1 porters in the gang per town, of them 1.9..2.8 idle on average, beside 13..26 idle
+porters of group 0 that do not haul; under `--rules happiness,food` 7.6..8.1 in the gang with 0.8
+idle, and 16..19 ripe crops waiting on the farms' discs per town (34..36 in towns of 75+). People at
+40,000 / 60,000 / 80,000 / 120,000 ticks and first army / first raid (median of the nations that
+launched one; with the number of raids before 30,000 ticks):
+
+| variant (every switch off) | idle human | idle human, peace | three computer players | three computer players, peace | four modes at 120,000 |
+|---|---|---|---|---|---|
+| today: gang max(original, open requests / 3), restart at reserve + 4 + own open wood | 197 / 324 / 432 / 471; army 33,650 / raid 36,350 (raids before 30,000: 6 of 20) | 205 / 356 / 506 / 529 | 193 / 297 / 378 / 421; 33,500 / 34,400 (9 of 30) | 202 / 342 / 420 / 451 | 1,872 |
+| one gang porter per open request | 215 / 345 / 469 / 499; 37,100 / 42,200 (3 of 20) | 222 / 373 / 501 / 511 | 198 / 310 / 379 / 396; 26,300 / 23,600 (17 of 30) | 214 / 353 / 438 / 471 | 1,876 |
+| one per two open requests | 204 / 336 / 469 / 510; 38,150 / 31,100 (6 of 20) | 210 / 357 / 490 / 503 | 197 / 307 / 381 / 398; 28,850 / 27,050 (13 of 30) | 214 / 351 / 423 / 448 | 1,860 |
+| restart at reserve + 14 (the old effective threshold) | 197 / 330 / 441 / 487; 34,700 / 34,550 (6 of 20) | 207 / 367 / 504 / 521 | 191 / 303 / 375 / 400; 32,600 / 34,100 (9 of 30) | 202 / 344 / 434 / 461 | 1,869 |
+
+A larger gang makes the nations grow faster while they build (+3..9 % at 40,000 ticks, +3..6 % at
+60,000) and ends on the same plateau (the map's stones are used up between 40,000 and 80,000 ticks).
+With three computer players it brought the first armies and raids earlier (17 of 30 nations raided
+before 30,000 ticks instead of 9), with an idle human later (3 of 20 instead of 6): mixed evidence,
+but the early-game requirement forbids the earlier wars, and the plateau does not move, so it was
+not kept. The restart threshold of reserve + 14 changes nothing measurable. **No switches-off
+change in this round.** (If the maintainer wants the faster middle game, the gang of one porter per
+open request is the candidate, with the military's start held back.)
+
+*Increment 1b: the hauling switch.* Step 1 froze every computer town at 4 people under the human
+porter rule (only group 0 hauls, and the gang took both porters). Without the gang (2.13 "Step 2,
+round 2") the towns grow as with the gang; the first try trained the start towns' two porters away
+(a woodcutter and a scholar) and froze them anyway, hence the two haulers the training keeps. Rows:
+today's computer player with every switch off and with `--rules happiness,food`, and this round's
+first increment with `--rules happiness,food,hauling` (with only `happiness,food` it plays exactly
+as today's computer player: the hauling routines are not called, world hashes checked on one seed):
+
+| run | people (median; halves) | area | fighters | towns | dead / stalled nations | h (hf) at the end; mean h of the town samples from 20,000, share below 50 | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | own luxury open, towns of 45..74 / 75+ | food short | births failed of tried | decay (hp) | criminals born / alive | gold | porters gang / outside | luxury works per town (completed / active) | farms per town (completed / active) | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| idle human: off | 471 (med 487; 443 / 499) | 17,095 | 159 | 4.5 | 0 / 1 of 20 | 100 (47); 53.1, <50 0 % | 0.0 / 0.0 (hf 4.2 / 3.4) | 85 / 81 / 58 / 74 / 66 / 63 | 61 / 75 % | 73 % | 0 of 1,007 | 19 | 30 / 0.2 | 296,982 | 37 / 137 | 1.5 / 1.2 | 1.6 / 1.5 | 33,650 / 36,350 (earliest 18,500 / 17,750; never 7 / 6) |
+| idle human: today, h+f | 398 (med 398; 392 / 404) | 14,637 | 113 | 4.5 | 0 / 3 of 20 | 65 (66); 66.3, <50 19 % | 4.2 / 0.8 | 41 / 36 / 16 / 41 / 37 / 62 | 86 / 82 % | 42 % | 1,647 of 2,345 | 13,439 | 72 / 4.8 | 57,611 | 46 / 68 | 1.3 / 1.0 | 5.4 / 5.3 | 49,550 / 41,750 (earliest 22,550 / 22,100; never 6 / 6) |
+| idle human: **hauling**, h+f+hauling | 399 (med 429; 403 / 395) | 14,665 | 106 | 4.5 | 1 / 2 of 20 | 67 (67); 69.0, <50 13 % | 4.0 / 0.7 | 34 / 28 / 14 / 46 / 38 / 59 | 71 / 72 % | 32 % | 1,624 of 2,350 | 12,564 | 79 / 3.2 | 52,113 | 0 / 125 | 1.4 / 1.1 | 5.0 / 4.9 | 68,300 / 44,000 (earliest 24,200 / 19,550; never 5 / 4) |
+| idle human, peace: off | 529 (med 531; 547 / 512) | 18,078 | 209 | 5.5 | 0 / 0 of 20 | 100 (48); 54.6, <50 0 % | 0.0 / 0.0 (hf 5.0 / 4.0) | 81 / 80 / 55 / 74 / 65 / 57 | 56 / 64 % | 70 % | 0 of 514 | 1 | 13 / 0.1 | 400,481 | 42 / 95 | 1.5 / 1.4 | 1.6 / 1.6 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: today, h+f | 407 (med 405; 399 / 415) | 15,328 | 132 | 5.2 | 0 / 0 of 20 | 68 (69); 68.4, <50 15 % | 4.6 / 0.8 | 37 / 32 / 14 / 41 / 32 / 64 | 82 / 77 % | 36 % | 955 of 1,400 | 12,425 | 46 / 4.0 | 69,418 | 44 / 39 | 1.3 / 1.2 | 5.1 / 5.0 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: **hauling**, h+f+hauling | 411 (med 426; 409 / 414) | 15,894 | 133 | 5.3 | 0 / 0 of 20 | 70 (70); 69.2, <50 12 % | 4.5 / 0.5 | 32 / 31 / 12 / 40 / 39 / 56 | 68 / 68 % | 32 % | 997 of 1,459 | 10,999 | 47 / 4.5 | 66,250 | 0 / 82 | 1.3 / 1.2 | 4.6 / 4.6 | - / - (earliest - / -; never 20 / 20) |
+| three computer players: off | 421 (med 410; 420 / 422) | 14,230 | 133 | 4.0 | 1 / 2 of 30 | 100 (48); 53.5, <50 0 % | 0.0 / 0.0 (hf 3.4 / 3.3) | 82 / 80 / 60 / 73 / 67 / 65 | 78 / 80 % | 72 % | 0 of 921 | 0 | 25 / 0.7 | 297,526 | 33 / 129 | 1.4 / 0.9 | 1.5 / 1.4 | 33,500 / 34,400 (earliest 17,900 / 17,000; never 7 / 6) |
+| three computer players: today, h+f | 331 (med 325; 349 / 314) | 11,625 | 85 | 3.6 | 0 / 1 of 30 | 62 (63); 65.3, <50 21 % | 3.4 / 0.8 | 42 / 38 / 18 / 39 / 32 / 62 | 87 / 80 % | 44 % | 1,696 of 2,423 | 11,915 | 77 / 5.0 | 65,272 | 38 / 67 | 1.4 / 1.0 | 5.8 / 5.7 | 39,500 / 33,350 (earliest 22,850 / 19,850; never 7 / 8) |
+| three computer players: **hauling**, h+f+hauling | 340 (med 308; 342 / 338) | 11,964 | 98 | 3.6 | 2 / 4 of 30 | 63 (64); 66.1, <50 19 % | 3.4 / 0.7 | 38 / 38 / 21 / 44 / 36 / 64 | 82 / 80 % | 39 % | 1,672 of 2,381 | 12,315 | 77 / 5.5 | 66,760 | 0 / 103 | 1.3 / 0.8 | 4.8 / 4.5 | 36,800 / 39,050 (earliest 26,150 / 23,600; never 10 / 8) |
+| three computer players, peace: off | 451 (med 425; 462 / 439) | 15,286 | 181 | 4.7 | 0 / 0 of 30 | 100 (48); 53.8, <50 0 % | 0.0 / 0.0 (hf 4.1 / 3.5) | 80 / 78 / 56 / 73 / 63 / 61 | 64 / 74 % | 73 % | 0 of 439 | 0 | 11 / 0.8 | 318,131 | 34 / 87 | 1.2 / 1.1 | 1.4 / 1.4 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: today, h+f | 383 (med 341; 382 / 383) | 12,568 | 121 | 4.6 | 0 / 2 of 30 | 62 (63); 64.2, <50 24 % | 4.2 / 1.3 | 43 / 37 / 18 / 40 / 27 / 64 | 89 / 82 % | 49 % | 1,120 of 1,554 | 14,842 | 46 / 6.2 | 92,340 | 37 / 55 | 1.2 / 1.1 | 4.3 / 4.3 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: **hauling**, h+f+hauling | 368 (med 332; 384 / 351) | 12,803 | 118 | 4.4 | 0 / 0 of 30 | 61 (62); 65.6, <50 19 % | 4.1 / 1.3 | 38 / 34 / 19 / 40 / 29 / 59 | 83 / 73 % | 43 % | 1,063 of 1,499 | 15,244 | 46 / 7.0 | 71,944 | 0 / 88 | 1.1 / 1.1 | 4.2 / 4.1 | - / - (earliest - / -; never 30 / 30) |
+
+- **Hauling by free porters is as good as the gang**: people 399 / 411 / 340 / 368 against 398 /
+  407 / 331 / 383 (within the halves), the mean h of the town samples 69.0 / 69.2 / 66.1 / 65.6
+  against 66.3 / 68.4 / 65.3 / 64.2, the samples below 50 13 / 12 / 19 / 19 % against 19 / 15 / 21
+  / 24 %. Food is short less often (32 / 32 / 39 / 43 % of the samples instead of 42 / 36 / 44
+  / 49 %) and the own luxury of the towns of 45..74 is open less often (71 / 68 / 82 / 83 % instead
+  of 86 / 82 / 87 / 89 %): the farms' crops come in better. A probe (two seeds, every 50 ticks from
+  10,000 on): with the gang 7.6..8.1 porters hauled per town and 0.8 of them were idle on average,
+  with 16..19 ripe crops waiting for a porter on the farms' discs; under the hauling switch 4..6
+  free porters idle on average and 10..17 crops waiting.
+- 82..125 porters per nation outside a gang (today 39..68 outside and 37..46 in the gang).
+- The leisure job comes with the switch and is in these rows (not split off).
+- **Early game**: first army / first raid at the median 68,300 / 44,000 (idle human) and 36,800 /
+  39,050 (three computer players), the earliest nation 24,200 / 19,550 and 26,150 / 23,600: not
+  earlier than with every switch off (33,650 / 36,350 and 33,500 / 34,400; earliest 18,500 / 17,750
+  and 17,900 / 17,000). With the luxury increment 36,500 / 37,400 and 41,300 / 37,550 (earliest
+  32,600 / 26,600 and 25,700 / 22,700).
+
+*Increment 2: the own luxury* (`humanLuxury`), on top of increment 1. "Luxury, first try": crops
+kept for every completed works also below one round's food (ring 50 there), one works per 72 people
+while its crops are in stock; "**luxury**" (kept, measured with the 72): food first below one round.
+
+| run | people (median; halves) | area | fighters | towns | dead / stalled nations | h (hf) at the end; mean h of the town samples from 20,000, share below 50 | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | own luxury open, towns of 45..74 / 75+ | food short | births failed of tried | decay (hp) | criminals born / alive | gold | porters gang / outside | luxury works per town (completed / active) | farms per town (completed / active) | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| idle human: hauling (increment 1) | 399 (med 429; 403 / 395) | 14,665 | 106 | 4.5 | 1 / 2 of 20 | 67 (67); 69.0, <50 13 % | 4.0 / 0.7 | 34 / 28 / 14 / 46 / 38 / 59 | 71 / 72 % | 32 % | 1,624 of 2,350 | 12,564 | 79 / 3.2 | 52,113 | 0 / 125 | 1.4 / 1.1 | 5.0 / 4.9 | 68,300 / 44,000 (earliest 24,200 / 19,550; never 5 / 4) |
+| idle human: luxury, first try | 399 (med 385; 393 / 405) | 14,288 | 107 | 4.5 | 0 / 2 of 20 | 69 (69); 67.6, <50 16 % | 4.2 / 0.5 | 33 / 33 / 14 / 44 / 41 / 47 | 67 / 48 % | 39 % | 1,719 of 2,502 | 14,958 | 82 / 4.7 | 65,452 | 0 / 116 | 1.3 / 1.2 | 6.1 / 6.0 | 37,850 / 37,400 (earliest 32,600 / 26,600; never 6 / 7) |
+| idle human: **luxury** | 409 (med 402; 393 / 426) | 15,178 | 114 | 4.8 | 0 / 2 of 20 | 67 (67); 68.5, <50 13 % | 4.5 / 0.6 | 31 / 30 / 15 / 44 / 43 / 55 | 75 / 61 % | 35 % | 1,636 of 2,410 | 10,384 | 82 / 4.9 | 85,911 | 0 / 112 | 1.2 / 1.1 | 5.6 / 5.5 | 36,500 / 37,400 (earliest 32,600 / 26,600; never 8 / 8) |
+| idle human, peace: hauling (increment 1) | 411 (med 426; 409 / 414) | 15,894 | 133 | 5.3 | 0 / 0 of 20 | 70 (70); 69.2, <50 12 % | 4.5 / 0.5 | 32 / 31 / 12 / 40 / 39 / 56 | 68 / 68 % | 32 % | 997 of 1,459 | 10,999 | 47 / 4.5 | 66,250 | 0 / 82 | 1.3 / 1.2 | 4.6 / 4.6 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: luxury, first try | 420 (med 417; 424 / 416) | 15,320 | 128 | 5.1 | 0 / 0 of 20 | 62 (63); 64.3, <50 24 % | 4.8 / 1.4 | 38 / 31 / 20 / 46 / 41 / 53 | 79 / 50 % | 47 % | 1,203 of 1,700 | 20,282 | 52 / 7.1 | 62,672 | 0 / 95 | 1.1 / 1.0 | 5.6 / 5.6 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: **luxury** | 413 (med 401; 410 / 416) | 15,778 | 131 | 4.9 | 0 / 0 of 20 | 64 (65); 67.0, <50 18 % | 4.5 / 1.1 | 37 / 32 / 18 / 44 / 36 / 58 | 84 / 65 % | 38 % | 1,088 of 1,563 | 16,028 | 50 / 6.5 | 60,046 | 0 / 86 | 1.1 / 1.1 | 5.5 / 5.4 | - / - (earliest - / -; never 20 / 20) |
+| three computer players: hauling (increment 1) | 340 (med 308; 342 / 338) | 11,964 | 98 | 3.6 | 2 / 4 of 30 | 63 (64); 66.1, <50 19 % | 3.4 / 0.7 | 38 / 38 / 21 / 44 / 36 / 64 | 82 / 80 % | 39 % | 1,672 of 2,381 | 12,315 | 77 / 5.5 | 66,760 | 0 / 103 | 1.3 / 0.8 | 4.8 / 4.5 | 36,800 / 39,050 (earliest 26,150 / 23,600; never 10 / 8) |
+| three computer players: luxury, first try | 323 (med 318; 313 / 333) | 10,622 | 84 | 3.5 | 2 / 2 of 30 | 64 (64); 65.1, <50 21 % | 3.4 / 0.9 | 37 / 33 / 15 / 47 / 38 / 44 | 78 / 46 % | 45 % | 1,657 of 2,338 | 12,346 | 71 / 5.9 | 69,058 | 0 / 97 | 1.4 / 1.1 | 6.5 / 6.3 | 41,300 / 41,900 (earliest 25,700 / 22,700; never 8 / 9) |
+| three computer players: **luxury** | 342 (med 354; 340 / 345) | 11,425 | 91 | 3.9 | 2 / 1 of 30 | 66 (66); 66.0, <50 19 % | 3.8 / 0.7 | 39 / 35 / 15 / 41 / 36 / 48 | 82 / 55 % | 41 % | 1,541 of 2,201 | 10,601 | 71 / 7.1 | 74,845 | 0 / 103 | 1.2 / 1.0 | 5.5 / 5.4 | 41,300 / 37,550 (earliest 25,700 / 22,700; never 8 / 11) |
+| three computer players, peace: hauling (increment 1) | 368 (med 332; 384 / 351) | 12,803 | 118 | 4.4 | 0 / 0 of 30 | 61 (62); 65.6, <50 19 % | 4.1 / 1.3 | 38 / 34 / 19 / 40 / 29 / 59 | 83 / 73 % | 43 % | 1,063 of 1,499 | 15,244 | 46 / 7.0 | 71,944 | 0 / 88 | 1.1 / 1.1 | 4.2 / 4.1 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: luxury, first try | 382 (med 365; 403 / 360) | 12,278 | 123 | 4.4 | 0 / 0 of 30 | 60 (61); 61.8, <50 29 % | 4.2 / 1.5 | 37 / 33 / 17 / 50 / 38 / 49 | 70 / 51 % | 54 % | 1,212 of 1,655 | 19,260 | 50 / 6.3 | 87,116 | 0 / 87 | 1.1 / 1.1 | 5.4 / 5.3 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: **luxury** | 367 (med 356; 369 / 366) | 12,942 | 117 | 4.4 | 0 / 0 of 30 | 63 (64); 64.6, <50 21 % | 4.1 / 0.9 | 37 / 33 / 18 / 46 / 37 / 56 | 78 / 65 % | 45 % | 1,077 of 1,515 | 12,915 | 47 / 6.1 | 85,155 | 0 / 84 | 1.1 / 1.0 | 5.2 / 5.2 | - / - (earliest - / -; never 30 / 30) |
+
+- **Towns of 75 or more**: the own luxury is open in 55..65 % of their samples instead of 68..80 %
+  (the first try: 46..51 %). **Towns of 45..74**: no better (75..84 % against 68..83 %): at one works
+  per 72 people they had one works where the original's target (one per farm, two from 41 people)
+  gave two (1.1..1.2 works per town against 1.1..1.4); with the crop pickers of increment 3 the
+  target became one per 40 people (below). A works waits for its 2 crops and 1 wood, which come
+  from the store by porter (4 porter trips per unit, after 2 to bring the crops from the field): in
+  a probe the completed works of the towns of 45..74 were running (an order under way) in 6..29 %
+  of the samples.
+- The first try bought its luxury with food: food short in 39 / 47 / 45 / 54 % of the samples
+  instead of 32 / 32 / 39 / 43 %. With food first: 35 / 38 / 41 / 45 %, the mean h of the town
+  samples 68.5 / 67.0 / 66.0 / 64.6 (increment 1: 69.0 / 69.2 / 66.1 / 65.6), people 409 / 413 /
+  342 / 367 (399 / 411 / 340 / 368): the luxury of the big towns for 0..2 points of happiness
+  (the first try: 1..5); the crop pickers of increment 3 bring that back.
+
+*Increment 3: food without eating the stone and the porters* (`humanPickers`, `humanFarms`), on top
+of increment 2. The variants were screened on five seeds in the two peace modes (they measure the
+economy best), then the two candidates on the whole grid. A probe of today's towns under `--rules
+happiness,food` (two seeds) had shown where the farms' food stays: 16..19 ripe crops waited on the
+farms' discs per town (34..36 in towns of 75 or more, against 11..12 growing), a pickup the
+dispatcher reaches last in most of its passes; so a farm brings far less than it grows, and a town
+short of food keeps adding farms.
+
+| variant (on increment 2; seeds 473942186, 1..4; idle human, peace / three computer players, peace) | people | mean h of the town samples from 20,000 | samples below 50 | food short | farms per town | own luxury open, 45..74 / 75+ |
+|---|---|---|---|---|---|---|
+| luxury (increment 2), no farm rule | 410 ; 369 | 67.5 ; 63.9 | 15 % ; 22 % | 35 % ; 47 % | 6.0 ; 4.9 | 87 / 64 % ; 79 / 66 % |
+| + stone | 409 ; 385 | 67.5 ; 63.9 | 15 % ; 23 % | 35 % ; 48 % | 5.9 ; 4.6 | 87 / 66 % ; 83 / 64 % |
+| + stone, food made but not brought in | 446 ; 403 | 65.0 ; 62.7 | 21 % ; 27 % | 48 % ; 55 % | 3.3 ; 3.7 | 87 / 78 % ; 88 / 71 % |
+| + stone, fewer than 4 ripe crops waiting per farm | 424 ; 401 | 66.4 ; 63.5 | 18 % ; 24 % | 42 % ; 53 % | 4.3 ; 4.0 | 80 / 73 % ; 88 / 73 % |
+| + stone, food made, fewer than 2 waiting | 451 ; 396 | 64.6 ; 61.9 | 22 % ; 29 % | 49 % ; 57 % | 3.3 ; 3.8 | 86 / 80 % ; 80 / 75 % |
+| + crop pickers | 410 ; 387 | 70.1 ; 66.4 | 13 % ; 18 % | 28 % ; 40 % | 4.6 ; 4.1 | 75 / 71 % ; 85 / 69 % |
+| + crop pickers, stone | 410 ; 384 | 70.3 ; 66.2 | 13 % ; 19 % | 29 % ; 41 % | 4.4 ; 4.0 | 76 / 72 % ; 83 / 66 % |
+| + crop pickers, stone, food made, fewer than 2 waiting | 419 ; 384 | 68.0 ; 64.0 | 15 % ; 24 % | 35 % ; 47 % | 3.6 ; 3.4 | 89 / 75 % ; 90 / 79 % |
+| + crop pickers, works per 40 without the crop test | 407 ; 377 | 70.5 ; 67.1 | 11 % ; 16 % | 29 % ; 40 % | 4.3 ; 4.7 | 62 / 57 % ; 83 / 65 % |
+
+(The crop-picker rows of this screen ran on the first picker code, before two fixes: dead gang
+members left the list only in the original's gathering routine, so the gang could stay short, and a
+member beyond the gang's size walked into the school as in the original; only the works per 72 or
+per 40 were measured again on the whole grid, below.)
+
+- **The farm-count tests of "what a farm brings"** (food made but not brought in counted as food,
+  no new farm while ripe crops wait) cut the farms to 3.3..4.3 per town and gave 3..10 % more
+  people (their stone went into houses), but food was short more often (42..57 % against 35..48 %),
+  happiness fell by 0.4..2.9 points and more samples were below 50 (18..29 % against 15..22 %); with
+  the crop pickers they still cost 2 points of happiness for 0..2 % more people. Dropped.
+- **The stone rule** alone changes little: the map's stone is used up late (40,000..80,000 ticks),
+  when most farms stand. Kept (it is what a player does once the stone is gone).
+- **Crop pickers** bring the crops in: food short 28..40 % of the samples instead of 35..47 %,
+  happiness +2.5 points, fewer samples below 50, and **fewer farms** (4.0..4.6 per town instead of
+  4.9..6.0): a town whose crops come in is short less often, so it adds fewer farms, which is the
+  farm count following what a farm really brings. People as before or more (410 / 387 against
+  410 / 369).
+- On top of the pickers, **one works per 40 people** without the crop test lowered the own luxury's
+  open share in one mode of the two (towns of 45..74: 62 % against 75 %, of 75+: 57 % against 71 %;
+  in the other 83 / 65 % against 85 / 69 %); on the whole grid below.
+
+On the whole grid (`--rules happiness,food,hauling`):
+
+| run | people (median; halves) | area | fighters | towns | dead / stalled nations | h (hf) at the end; mean h of the town samples from 20,000, share below 50 | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | own luxury open, towns of 45..74 / 75+ | food short | births failed of tried | decay (hp) | criminals born / alive | gold | porters gang / outside | luxury works per town (completed / active) | farms per town (completed / active) | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| idle human: luxury (increment 2) | 409 (med 402; 393 / 426) | 15,178 | 114 | 4.8 | 0 / 2 of 20 | 67 (67); 68.5, <50 13 % | 4.5 / 0.6 | 31 / 30 / 15 / 44 / 43 / 55 | 75 / 61 % | 35 % | 1,636 of 2,410 | 10,384 | 82 / 4.9 | 85,911 | 0 / 112 | 1.2 / 1.1 | 5.6 / 5.5 | 36,500 / 37,400 (earliest 32,600 / 26,600; never 8 / 8) |
+| idle human: pickers, stone, works per 72 | 412 (med 418; 399 / 425) | 14,924 | 124 | 4.6 | 1 / 2 of 20 | 62 (62); 69.3, <50 13 % | 4.0 / 1.2 | 36 / 31 / 15 / 46 / 38 / 56 | 73 / 65 % | 32 % | 1,509 of 2,212 | 9,556 | 75 / 3.8 | 80,852 | 0 / 105 | 1.3 / 1.3 | 4.4 / 4.4 | 42,800 / 45,050 (earliest 30,650 / 35,150; never 7 / 7) |
+| idle human: **pickers, stone, works per 40** | 393 (med 414; 384 / 403) | 15,635 | 104 | 4.8 | 1 / 2 of 20 | 66 (67); 70.1, <50 11 % | 4.3 / 0.9 | 32 / 30 / 13 / 47 / 37 / 52 | 70 / 59 % | 32 % | 1,636 of 2,421 | 9,836 | 83 / 3.2 | 63,482 | 0 / 107 | 1.6 / 1.4 | 4.5 / 4.4 | 45,200 / 50,000 (earliest 30,650 / 35,150; never 5 / 5) |
+| idle human, peace: luxury (increment 2) | 413 (med 401; 410 / 416) | 15,778 | 131 | 4.9 | 0 / 0 of 20 | 64 (65); 67.0, <50 18 % | 4.5 / 1.1 | 37 / 32 / 18 / 44 / 36 / 58 | 84 / 65 % | 38 % | 1,088 of 1,563 | 16,028 | 50 / 6.5 | 60,046 | 0 / 86 | 1.1 / 1.1 | 5.5 / 5.4 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: pickers, stone, works per 72 | 420 (med 399; 407 / 432) | 16,284 | 142 | 5.1 | 0 / 0 of 20 | 65 (64); 68.0, <50 16 % | 4.4 / 1.2 | 38 / 32 / 15 / 43 / 38 / 57 | 74 / 68 % | 34 % | 1,075 of 1,561 | 9,436 | 51 / 7.6 | 70,538 | 0 / 76 | 1.1 / 1.1 | 3.9 / 3.9 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: **pickers, stone, works per 40** | 428 (med 403; 427 / 429) | 15,361 | 143 | 5.2 | 0 / 0 of 20 | 64 (65); 68.8, <50 15 % | 4.7 / 1.2 | 34 / 33 / 14 / 44 / 36 / 56 | 66 / 63 % | 34 % | 1,016 of 1,499 | 9,920 | 51 / 5.2 | 58,560 | 0 / 77 | 1.7 / 1.5 | 4.1 / 4.1 | - / - (earliest - / -; never 20 / 20) |
+| three computer players: luxury (increment 2) | 342 (med 354; 340 / 345) | 11,425 | 91 | 3.9 | 2 / 1 of 30 | 66 (66); 66.0, <50 19 % | 3.8 / 0.7 | 39 / 35 / 15 / 41 / 36 / 48 | 82 / 55 % | 41 % | 1,541 of 2,201 | 10,601 | 71 / 7.1 | 74,845 | 0 / 103 | 1.2 / 1.0 | 5.5 / 5.4 | 41,300 / 37,550 (earliest 25,700 / 22,700; never 8 / 11) |
+| three computer players: pickers, stone, works per 72 | 349 (med 348; 364 / 334) | 11,762 | 96 | 3.9 | 1 / 1 of 30 | 64 (64); 67.3, <50 17 % | 3.5 / 1.0 | 37 / 32 / 16 / 44 / 37 / 54 | 81 / 61 % | 37 % | 1,708 of 2,452 | 8,902 | 79 / 6.0 | 70,209 | 0 / 101 | 1.3 / 1.1 | 4.7 / 4.6 | 43,100 / 37,250 (earliest 29,900 / 25,400; never 9 / 9) |
+| three computer players: **pickers, stone, works per 40** | 344 (med 333; 334 / 353) | 11,504 | 92 | 3.8 | 1 / 1 of 30 | 62 (62); 67.3, <50 16 % | 3.6 / 1.0 | 34 / 33 / 18 / 46 / 38 / 53 | 75 / 60 % | 39 % | 1,709 of 2,464 | 8,364 | 79 / 5.3 | 63,137 | 0 / 102 | 1.7 / 1.4 | 4.8 / 4.7 | 42,950 / 38,750 (earliest 29,900 / 25,400; never 8 / 7) |
+| three computer players, peace: luxury (increment 2) | 367 (med 356; 369 / 366) | 12,942 | 117 | 4.4 | 0 / 0 of 30 | 63 (64); 64.6, <50 21 % | 4.1 / 0.9 | 37 / 33 / 18 / 46 / 37 / 56 | 78 / 65 % | 45 % | 1,077 of 1,515 | 12,915 | 47 / 6.1 | 85,155 | 0 / 84 | 1.1 / 1.0 | 5.2 / 5.2 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: pickers, stone, works per 72 | 382 (med 359; 401 / 362) | 12,911 | 126 | 4.5 | 0 / 0 of 30 | 61 (61); 65.9, <50 20 % | 4.1 / 1.4 | 36 / 32 / 17 / 44 / 37 / 58 | 73 / 70 % | 42 % | 1,090 of 1,531 | 12,008 | 47 / 6.4 | 122,019 | 0 / 85 | 1.1 / 0.9 | 3.9 / 3.9 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: **pickers, stone, works per 40** | 379 (med 364; 390 / 368) | 11,940 | 124 | 4.3 | 0 / 0 of 30 | 58 (59); 65.9, <50 20 % | 4.0 / 1.6 | 38 / 32 / 17 / 42 / 37 / 57 | 75 / 67 % | 42 % | 1,076 of 1,514 | 10,357 | 45 / 6.2 | 109,636 | 0 / 81 | 1.5 / 1.4 | 4.4 / 4.3 | - / - (earliest - / -; never 30 / 30) |
+
+- The pickers with the stone rule against increment 2: people 412 / 420 / 349 / 382 against 409 /
+  413 / 342 / 367 (+2 %), mean happiness of the town samples +0.8..1.3, food short 32 / 34 / 37 /
+  42 % against 35 / 38 / 41 / 45 %, farms 3.9..4.7 per town against 5.2..5.6. The happiness of the
+  towns at the end alone moved by -5..+1 (a single sample, noisy; the mean over the samples is the
+  measure).
+- With one works per 40 people (in the build; increment 3 as measured): own luxury open in the
+  towns of 45..74 70 / 66 / 75 / 75 % (per 72: 73 / 74 / 81 / 73 %), of 75+ 59 / 63 / 60 / 67 % (65 /
+  68 / 61 / 70 %); mean happiness +0..0.8; 1.4..1.7 works per town instead of 1.1..1.3; people 393 /
+  428 / 344 / 379 (-1 %, within the halves); gold 10..22 % lower (the works' upkeep). These
+  differences are within the second yardstick above, so 40 is not shown to be better than the
+  brief's 72; **the constant is the maintainer's choice** (`LUX_PEOPLE` in `ai-plus/needs.ts`).
+- Seeds 5..9, on which no variant was chosen: people (the four modes summed) 1,553 with works per
+  40 and 1,554 with works per 72, against 1,552 for increment 2; mean happiness of the town samples
+  69.7 / 68.9 / 68.1 / 67.0 and 68.7 / 67.5 / 67.3 / 67.4, against 68.6 / 66.4 / 65.7 / 65.2, and
+  samples below 50 12..17 % and 14..18 % against 12..20 %.
+
+*Increment 4: police where the criminals are* (`humanPolice`), on top of increment 3. A probe of
+today's towns under `--rules happiness,food` (two seeds, every 500 ticks from 20,000 on): 0.7..0.9
+criminals per town, in 29..37 % of the towns; of them 54..80 % lived in towns without a police
+station and 59..67 % in towns under 31 people; the police invention was always researched. A first
+version (stations where criminals live and their invention first, measured on an earlier base with
+the farm tests of increment 3 that were dropped) lowered the criminals alive (mean over the reports
+from 20,000 ticks) from 4.8 / 4.7 / 4.2 / 4.4 to 3.9 / 4.4 / 3.3 / 3.9 per nation, and a probe on one
+seed found 62 % of the criminals (37 % with it) in towns whose station stood without its officer,
+hence the officers sent back in. The parts, one at a time, in the two modes with wars:
+
+| variant (`--rules happiness,food,hauling`, ten seeds) | three computer players: people, dead nations; criminals alive (mean of the reports from 20,000); mean h of the town samples / share below 50; first army, first raid (median; nations before the ticks) | idle human: the same |
+|---|---|---|
+| every switch off (the baseline) | 421, dead 1; criminals 0.5; h -; army 33,500 (10 before 30,000); raid 34,400 (9 / 9 before 25,000 / 30,000) | 471, dead 0; criminals 0.6; h -; army 33,650 (5 before 30,000); raid 36,350 (6 / 6 before 25,000 / 30,000) |
+| increment 3 (no police rule) | 344, dead 1; criminals 4.0; h 67.3 / 16 %; army 42,950 (2 before 30,000); raid 38,750 (0 / 4 before 25,000 / 30,000) | 393, dead 1; criminals 3.2; h 70.1 / 11 %; army 45,200 (0 before 30,000); raid 50,000 (0 / 0 before 25,000 / 30,000) |
+| stations where criminals live, their invention first | 335, dead 4; criminals 2.9; h 68.6 / 14 %; army 37,100 (3 before 30,000); raid 32,750 (8 / 10 before 25,000 / 30,000) | - |
+| officers back into their stations only | 346, dead 1; criminals 3.4; h 67.5 / 16 %; army 42,950 (2 before 30,000); raid 37,250 (0 / 4 before 25,000 / 30,000) | 396, dead 1; criminals 3.1; h 70.2 / 11 %; army 45,200 (0 before 30,000); raid 50,000 (0 / 0 before 25,000 / 30,000) |
+| stations where criminals live only | 348, dead 1; criminals 4.3; h 66.8 / 15 %; army 40,700 (1 before 30,000); raid 36,500 (0 / 2 before 25,000 / 30,000) | 404, dead 0; criminals 3.7; h 69.7 / 12 %; army 50,000 (1 before 30,000); raid 51,800 (1 / 1 before 25,000 / 30,000) |
+| all three | 327, dead 4; criminals 2.7; h 69.0 / 13 %; army 37,400 (3 before 30,000); raid 32,600 (8 / 11 before 25,000 / 30,000) | 388, dead 0; criminals 5.0; h 69.5 / 11 %; army 40,850 (1 before 30,000); raid 40,550 (3 / 4 before 25,000 / 30,000) |
+| **stations where criminals live, officers back in** (kept) | 348, dead 1; criminals 4.3; h 66.8 / 15 %; army 40,700 (1 before 30,000); raid 36,500 (0 / 2 before 25,000 / 30,000) | 404, dead 0; criminals 3.7; h 69.7 / 12 %; army 50,000 (1 before 30,000); raid 51,800 (1 / 1 before 25,000 / 30,000) |
+
+- **The invention first** is what lowers the criminals (2.7..2.9 alive per nation with three
+  computer players against 4.0), and it brought the first raids back to the switches-off game's
+  timing (8 of 30 nations before 25,000 ticks against 0 in increment 3 and 9 with every switch off,
+  median 32,600..32,750 against 34,400), with 4 nations dead instead of 1. The likely mechanism:
+  it moves the research order of 2.8 forward (at 30,000 ticks 1.1..1.3 more inventions, 7..11 %
+  more people and fighters, and the luxury works 0.4..0.65 per nation at 40,000 ticks against
+  0..0.3), so its prerequisites are a lever for the luxury works too (the own luxury of the towns of
+  45..74 open 63..70 % with it against 75..82 % without). The early-game requirement rules it out
+  in this form: **dropped**; the trade-off (about 30 % fewer criminals with three computer players,
+  earlier luxury works, earlier raids) is the maintainer's.
+- Stations where criminals live, and officers back in, each change the criminals within the noise
+  (4.3 and 3.4 against 4.0 with three computer players; 3.7 and 3.1 against 3.2 with an idle human),
+  and neither moves the first raids. A probe of the round with all three parts (one seed) still found
+  40 % of the criminals in towns whose station stood without its officer (37 % before the officers
+  were sent back): the stations wait for officers from the school (below).
+- **Kept**: stations where criminals live and officers back in, as the maintainer asked for police as
+  a player builds it; a measurable gain against the criminals is not shown at this noise.
+
+On the whole grid:
+
+| run | people (median; halves) | area | fighters | towns | dead / stalled nations | h (hf) at the end; mean h of the town samples from 20,000, share below 50 | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | own luxury open, towns of 45..74 / 75+ | food short | births failed of tried | decay (hp) | criminals born / alive | gold | porters gang / outside | luxury works per town (completed / active) | farms per town (completed / active) | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| idle human: increment 3 | 393 (med 414; 384 / 403) | 15,635 | 104 | 4.8 | 1 / 2 of 20 | 66 (67); 70.1, <50 11 % | 4.3 / 0.9 | 32 / 30 / 13 / 47 / 37 / 52 | 70 / 59 % | 32 % | 1,636 of 2,421 | 9,836 | 83 / 3.2 | 63,482 | 0 / 107 | 1.6 / 1.4 | 4.5 / 4.4 | 45,200 / 50,000 (earliest 30,650 / 35,150; never 5 / 5) |
+| idle human: **police** (the round as built) | 404 (med 391; 401 / 407) | 15,266 | 119 | 4.8 | 0 / 1 of 20 | 67 (67); 69.7, <50 12 % | 4.3 / 0.8 | 38 / 32 / 10 / 41 / 38 / 53 | 75 / 59 % | 32 % | 1,524 of 2,256 | 7,521 | 76 / 2.9 | 74,386 | 0 / 97 | 1.8 / 1.5 | 4.7 / 4.6 | 50,000 / 51,800 (earliest 29,900 / 23,900; never 6 / 6) |
+| idle human, peace: increment 3 | 428 (med 403; 427 / 429) | 15,361 | 143 | 5.2 | 0 / 0 of 20 | 64 (65); 68.8, <50 15 % | 4.7 / 1.2 | 34 / 33 / 14 / 44 / 36 / 56 | 66 / 63 % | 34 % | 1,016 of 1,499 | 9,920 | 51 / 5.2 | 58,560 | 0 / 77 | 1.7 / 1.5 | 4.1 / 4.1 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: **police** (the round as built) | 431 (med 418; 431 / 431) | 15,058 | 136 | 5.0 | 0 / 0 of 20 | 66 (66); 69.1, <50 13 % | 4.3 / 1.1 | 35 / 31 / 11 / 46 / 37 / 57 | 75 / 62 % | 32 % | 967 of 1,440 | 10,350 | 50 / 4.1 | 76,572 | 0 / 89 | 1.7 / 1.6 | 4.3 / 4.3 | - / - (earliest - / -; never 20 / 20) |
+| three computer players: increment 3 | 344 (med 333; 334 / 353) | 11,504 | 92 | 3.8 | 1 / 1 of 30 | 62 (62); 67.3, <50 16 % | 3.6 / 1.0 | 34 / 33 / 18 / 46 / 38 / 53 | 75 / 60 % | 39 % | 1,709 of 2,464 | 8,364 | 79 / 5.3 | 63,137 | 0 / 102 | 1.7 / 1.4 | 4.8 / 4.7 | 42,950 / 38,750 (earliest 29,900 / 25,400; never 8 / 7) |
+| three computer players: **police** (the round as built) | 348 (med 316; 349 / 347) | 11,654 | 88 | 3.8 | 1 / 1 of 30 | 65 (65); 66.8, <50 15 % | 3.6 / 0.6 | 38 / 34 / 12 / 45 / 41 / 52 | 77 / 62 % | 40 % | 1,781 of 2,540 | 9,735 | 80 / 4.8 | 72,383 | 0 / 111 | 1.7 / 1.4 | 5.2 / 5.0 | 40,700 / 36,500 (earliest 29,450 / 25,400; never 8 / 7) |
+| three computer players, peace: increment 3 | 379 (med 364; 390 / 368) | 11,940 | 124 | 4.3 | 0 / 0 of 30 | 58 (59); 65.9, <50 20 % | 4.0 / 1.6 | 38 / 32 / 17 / 42 / 37 / 57 | 75 / 67 % | 42 % | 1,076 of 1,514 | 10,357 | 45 / 6.2 | 109,636 | 0 / 81 | 1.5 / 1.4 | 4.4 / 4.3 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: **police** (the round as built) | 385 (med 353; 384 / 387) | 13,010 | 122 | 4.7 | 0 / 0 of 30 | 59 (59); 65.0, <50 21 % | 4.4 / 1.6 | 40 / 35 / 13 / 47 / 34 / 55 | 82 / 59 % | 45 % | 1,108 of 1,548 | 13,033 | 48 / 6.1 | 92,876 | 0 / 80 | 1.4 / 1.2 | 3.9 / 3.9 | - / - (earliest - / -; never 30 / 30) |
+
+- **Police stations** completed / staffed at the end 7.8 / 7.5, 8.1 / 8.0, 6.3 / 5.8, 7.0 / 6.8 per
+  nation against 7.3 / 7.0, 7.7 / 7.6, 5.7 / 5.3, 6.1 / 6.0; **criminals alive** (mean of the reports
+  from 20,000 ticks) 3.7 / 4.0 / 4.3 / 4.4 against 3.2 / 4.6 / 4.0 / 4.4: no change beyond the noise
+  (born 76 / 50 / 80 / 48 against 83 / 51 / 79 / 45; one at every 9th birth while the town is below
+  90 decides it, `economy.md` 3.2).
+- The officers sent back in changed no world of the 20 runs where the round was compared with and
+  without them (the same world hashes): a station without its officer had its worker request open,
+  i.e. it waited for an officer from the school, not for one that stood idle; alone (without the
+  station rule) they changed 5 of 20 runs.
+- Mean happiness of the town samples 69.7 / 69.1 / 66.8 / 65.0 against 70.1 / 68.8 / 67.3 / 65.9,
+  people 404 / 431 / 348 / 385 against 393 / 428 / 344 / 379, first army / first raid with three
+  computer players 40,700 / 36,500 against 42,950 / 38,750 (earliest 29,450 / 25,400 both), with an
+  idle human 50,000 / 51,800 against 45,200 / 50,000.
+
+*The round as built* against today's computer player: every switch off (the game played against
+today), today's computer player with `--rules happiness,food` (round 1), and this round's with
+`--rules happiness,food`, `--rules happiness,food,hauling` and `--rules all` (with paid imports).
+Besides the porters of the columns, 21 / 20 / 16 / 15 per nation with
+`happiness,food`, 14 / 14 / 8 / 11 with h+f+hauling and 14 / 15 / 7 / 11 with `all` (the four
+modes in the order of the table) are bush porters and crop pickers in group 51.
+
+| run | people (median; halves) | area | fighters | towns | dead / stalled nations | h (hf) at the end; mean h of the town samples from 20,000, share below 50 | towns below 80 / 50 | open needs, % of town samples from 20,000 (tav / news / pol / tem / cul / own lux) | own luxury open, towns of 45..74 / 75+ | food short | births failed of tried | decay (hp) | criminals born / alive | gold | porters gang / outside | luxury works per town (completed / active) | farms per town (completed / active) | first army / first raid (median tick) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| idle human: off | 471 (med 487; 443 / 499) | 17,095 | 159 | 4.5 | 0 / 1 of 20 | 100 (47); 53.1, <50 0 % | 0.0 / 0.0 (hf 4.2 / 3.4) | 85 / 81 / 58 / 74 / 66 / 63 | 61 / 75 % | 73 % | 0 of 1,007 | 19 | 30 / 0.2 | 296,982 | 37 / 137 | 1.5 / 1.2 | 1.6 / 1.5 | 33,650 / 36,350 (earliest 18,500 / 17,750; never 7 / 6) |
+| idle human: today, h+f | 398 (med 398; 392 / 404) | 14,637 | 113 | 4.5 | 0 / 3 of 20 | 65 (66); 66.3, <50 19 % | 4.2 / 0.8 | 41 / 36 / 16 / 41 / 37 / 62 | 86 / 82 % | 42 % | 1,647 of 2,345 | 13,439 | 72 / 4.8 | 57,611 | 46 / 68 | 1.3 / 1.0 | 5.4 / 5.3 | 49,550 / 41,750 (earliest 22,550 / 22,100; never 6 / 6) |
+| idle human: **round 2, h+f** | 389 (med 371; 391 / 386) | 14,791 | 102 | 4.6 | 0 / 2 of 20 | 67 (67); 71.1, <50 10 % | 4.2 / 0.8 | 37 / 33 / 13 / 37 / 32 / 55 | 77 / 63 % | 27 % | 1,490 of 2,212 | 9,262 | 75 / 3.3 | 55,198 | 44 / 58 | 1.7 / 1.4 | 4.6 / 4.5 | 40,100 / 35,300 (earliest 31,850 / 24,050; never 8 / 8) |
+| idle human: **round 2, h+f+hauling** | 404 (med 391; 401 / 407) | 15,266 | 119 | 4.8 | 0 / 1 of 20 | 67 (67); 69.7, <50 12 % | 4.3 / 0.8 | 38 / 32 / 10 / 41 / 38 / 53 | 75 / 59 % | 32 % | 1,524 of 2,256 | 7,521 | 76 / 2.9 | 74,386 | 0 / 97 | 1.8 / 1.5 | 4.7 / 4.6 | 50,000 / 51,800 (earliest 29,900 / 23,900; never 6 / 6) |
+| idle human: round 2, all | 406 (med 387; 401 / 411) | 15,396 | 121 | 4.7 | 0 / 1 of 20 | 66 (67); 69.4, <50 13 % | 4.3 / 0.8 | 37 / 31 / 10 / 41 / 40 / 54 | 75 / 62 % | 33 % | 1,538 of 2,270 | 7,810 | 76 / 2.4 | 73,146 | 0 / 98 | 1.8 / 1.4 | 4.7 / 4.6 | 50,000 / 51,800 (earliest 29,900 / 23,900; never 6 / 6) |
+| idle human, peace: off | 529 (med 531; 547 / 512) | 18,078 | 209 | 5.5 | 0 / 0 of 20 | 100 (48); 54.6, <50 0 % | 0.0 / 0.0 (hf 5.0 / 4.0) | 81 / 80 / 55 / 74 / 65 / 57 | 56 / 64 % | 70 % | 0 of 514 | 1 | 13 / 0.1 | 400,481 | 42 / 95 | 1.5 / 1.4 | 1.6 / 1.6 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: today, h+f | 407 (med 405; 399 / 415) | 15,328 | 132 | 5.2 | 0 / 0 of 20 | 68 (69); 68.4, <50 15 % | 4.6 / 0.8 | 37 / 32 / 14 / 41 / 32 / 64 | 82 / 77 % | 36 % | 955 of 1,400 | 12,425 | 46 / 4.0 | 69,418 | 44 / 39 | 1.3 / 1.2 | 5.1 / 5.0 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: **round 2, h+f** | 416 (med 407; 428 / 403) | 15,311 | 127 | 5.1 | 0 / 0 of 20 | 67 (67); 70.2, <50 11 % | 4.3 / 0.8 | 32 / 27 / 8 / 37 / 35 / 54 | 78 / 64 % | 31 % | 916 of 1,379 | 9,765 | 48 / 4.8 | 66,401 | 39 / 43 | 1.7 / 1.6 | 4.0 / 4.0 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: **round 2, h+f+hauling** | 431 (med 418; 431 / 431) | 15,058 | 136 | 5.0 | 0 / 0 of 20 | 66 (66); 69.1, <50 13 % | 4.3 / 1.1 | 35 / 31 / 11 / 46 / 37 / 57 | 75 / 62 % | 32 % | 967 of 1,440 | 10,350 | 50 / 4.1 | 76,572 | 0 / 89 | 1.7 / 1.6 | 4.3 / 4.3 | - / - (earliest - / -; never 20 / 20) |
+| idle human, peace: round 2, all | 438 (med 414; 438 / 437) | 15,504 | 139 | 5.2 | 0 / 0 of 20 | 63 (63); 68.3, <50 14 % | 4.5 / 1.4 | 36 / 31 / 11 / 46 / 36 / 58 | 75 / 64 % | 35 % | 1,027 of 1,513 | 11,382 | 52 / 5.1 | 80,451 | 0 / 91 | 1.6 / 1.5 | 4.1 / 4.1 | - / - (earliest - / -; never 20 / 20) |
+| three computer players: off | 421 (med 410; 420 / 422) | 14,230 | 133 | 4.0 | 1 / 2 of 30 | 100 (48); 53.5, <50 0 % | 0.0 / 0.0 (hf 3.4 / 3.3) | 82 / 80 / 60 / 73 / 67 / 65 | 78 / 80 % | 72 % | 0 of 921 | 0 | 25 / 0.7 | 297,526 | 33 / 129 | 1.4 / 0.9 | 1.5 / 1.4 | 33,500 / 34,400 (earliest 17,900 / 17,000; never 7 / 6) |
+| three computer players: today, h+f | 331 (med 325; 349 / 314) | 11,625 | 85 | 3.6 | 0 / 1 of 30 | 62 (63); 65.3, <50 21 % | 3.4 / 0.8 | 42 / 38 / 18 / 39 / 32 / 62 | 87 / 80 % | 44 % | 1,696 of 2,423 | 11,915 | 77 / 5.0 | 65,272 | 38 / 67 | 1.4 / 1.0 | 5.8 / 5.7 | 39,500 / 33,350 (earliest 22,850 / 19,850; never 7 / 8) |
+| three computer players: **round 2, h+f** | 338 (med 344; 345 / 332) | 11,611 | 87 | 3.8 | 1 / 0 of 30 | 62 (62); 69.2, <50 13 % | 3.7 / 0.9 | 35 / 33 / 11 / 36 / 30 / 54 | 77 / 65 % | 32 % | 1,502 of 2,219 | 6,726 | 76 / 3.7 | 46,300 | 36 / 56 | 1.7 / 1.6 | 4.6 / 4.5 | 41,300 / 37,250 (earliest 28,100 / 22,700; never 9 / 8) |
+| three computer players: **round 2, h+f+hauling** | 348 (med 316; 349 / 347) | 11,654 | 88 | 3.8 | 1 / 1 of 30 | 65 (65); 66.8, <50 15 % | 3.6 / 0.6 | 38 / 34 / 12 / 45 / 41 / 52 | 77 / 62 % | 40 % | 1,781 of 2,540 | 9,735 | 80 / 4.8 | 72,383 | 0 / 111 | 1.7 / 1.4 | 5.2 / 5.0 | 40,700 / 36,500 (earliest 29,450 / 25,400; never 8 / 7) |
+| three computer players: round 2, all | 353 (med 333; 357 / 349) | 11,781 | 87 | 3.8 | 1 / 3 of 30 | 63 (64); 66.5, <50 16 % | 3.7 / 0.7 | 37 / 34 / 12 / 45 / 42 / 52 | 75 / 62 % | 41 % | 1,778 of 2,521 | 10,942 | 80 / 4.3 | 70,999 | 0 / 116 | 1.7 / 1.4 | 5.1 / 4.9 | 40,700 / 36,500 (earliest 29,450 / 25,400; never 8 / 7) |
+| three computer players, peace: off | 451 (med 425; 462 / 439) | 15,286 | 181 | 4.7 | 0 / 0 of 30 | 100 (48); 53.8, <50 0 % | 0.0 / 0.0 (hf 4.1 / 3.5) | 80 / 78 / 56 / 73 / 63 / 61 | 64 / 74 % | 73 % | 0 of 439 | 0 | 11 / 0.8 | 318,131 | 34 / 87 | 1.2 / 1.1 | 1.4 / 1.4 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: today, h+f | 383 (med 341; 382 / 383) | 12,568 | 121 | 4.6 | 0 / 2 of 30 | 62 (63); 64.2, <50 24 % | 4.2 / 1.3 | 43 / 37 / 18 / 40 / 27 / 64 | 89 / 82 % | 49 % | 1,120 of 1,554 | 14,842 | 46 / 6.2 | 92,340 | 37 / 55 | 1.2 / 1.1 | 4.3 / 4.3 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: **round 2, h+f** | 382 (med 358; 400 / 364) | 12,257 | 119 | 4.6 | 0 / 0 of 30 | 62 (63); 66.6, <50 18 % | 4.4 / 1.4 | 35 / 33 / 11 / 38 / 33 / 59 | 80 / 73 % | 42 % | 1,052 of 1,483 | 10,705 | 46 / 5.8 | 92,230 | 33 / 47 | 1.4 / 1.3 | 3.7 / 3.6 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: **round 2, h+f+hauling** | 385 (med 353; 384 / 387) | 13,010 | 122 | 4.7 | 0 / 0 of 30 | 59 (59); 65.0, <50 21 % | 4.4 / 1.6 | 40 / 35 / 13 / 47 / 34 / 55 | 82 / 59 % | 45 % | 1,108 of 1,548 | 13,033 | 48 / 6.1 | 92,876 | 0 / 80 | 1.4 / 1.2 | 3.9 / 3.9 | - / - (earliest - / -; never 30 / 30) |
+| three computer players, peace: round 2, all | 385 (med 353; 388 / 381) | 12,950 | 122 | 4.7 | 0 / 0 of 30 | 58 (59); 65.0, <50 22 % | 4.3 / 1.8 | 40 / 36 / 13 / 47 / 35 / 55 | 80 / 62 % | 44 % | 1,105 of 1,551 | 12,659 | 48 / 6.8 | 92,419 | 0 / 79 | 1.4 / 1.3 | 3.9 / 3.9 | - / - (earliest - / -; never 30 / 30) |
+
+*By town size* (as in round 1; the last value per band is the foreign luxuries, per luxury):
+
+| mode, run | under 45 | 45..74 | 75 and more |
+|---|---|---|---|
+| idle human, off | 33 %: hf 74, food short 39 %, open 65 / 51 / 9 / 24 / 0 / 44 / 0 | 15 %: hf 49, food short 91 %, open 79 / 82 / 20 / 99 / 100 / 61 / 100 | 52 %: hf 41, food short 100 %, open 100 / 100 / 100 / 100 / 100 / 75 / 200 |
+| idle human, today, h+f | 47 %: h 69, <80 79 %, food short 45 %, open 54 / 33 / 4 / 17 / 0 / 39 / 0 | 19 %: h 66, <80 99 %, food short 37 %, open 26 / 37 / 17 / 53 / 60 / 86 / 100 | 34 %: h 63, <80 100 %, food short 48 %, open 32 / 41 / 33 / 68 / 75 / 82 / 200 |
+| idle human, round 2, h+f | 47 %: h 74, <80 73 %, food short 29 %, open 49 / 34 / 6 / 18 / 0 / 40 / 0 | 21 %: h 71, <80 93 %, food short 15 %, open 32 / 38 / 17 / 52 / 60 / 77 / 100 | 32 %: h 66, <80 100 %, food short 35 %, open 23 / 30 / 21 / 56 / 62 / 63 / 200 |
+| idle human, round 2, h+f+hauling | 46 %: h 73, <80 72 %, food short 35 %, open 50 / 33 / 5 / 19 / 0 / 40 / 0 | 17 %: h 71, <80 91 %, food short 17 %, open 31 / 32 / 8 / 58 / 60 / 75 / 100 | 37 %: h 65, <80 100 %, food short 39 %, open 25 / 30 / 17 / 59 / 76 / 59 / 200 |
+| idle human, peace, off | 35 %: hf 76, food short 32 %, open 60 / 50 / 5 / 27 / 0 / 47 / 0 | 14 %: hf 50, food short 89 %, open 69 / 82 / 23 / 99 / 100 / 56 / 100 | 51 %: hf 41, food short 100 %, open 99 / 100 / 100 / 100 / 100 / 64 / 200 |
+| idle human, peace, today, h+f | 49 %: h 72, <80 74 %, food short 37 %, open 49 / 30 / 5 / 23 / 0 / 49 / 0 | 21 %: h 67, <80 99 %, food short 33 %, open 26 / 36 / 11 / 53 / 59 / 82 / 100 | 30 %: h 64, <80 100 %, food short 42 %, open 27 / 34 / 31 / 62 / 67 / 77 / 200 |
+| idle human, peace, round 2, h+f | 48 %: h 73, <80 73 %, food short 34 %, open 47 / 33 / 4 / 20 / 0 / 39 / 0 | 18 %: h 72, <80 96 %, food short 15 %, open 26 / 30 / 12 / 57 / 64 / 78 / 100 | 34 %: h 66, <80 100 %, food short 39 %, open 13 / 17 / 12 / 51 / 70 / 64 / 200 |
+| idle human, peace, round 2, h+f+hauling | 44 %: h 72, <80 70 %, food short 32 %, open 50 / 32 / 8 / 24 / 0 / 47 / 0 | 19 %: h 70, <80 95 %, food short 19 %, open 33 / 37 / 13 / 62 / 59 / 75 / 100 | 37 %: h 65, <80 100 %, food short 43 %, open 19 / 26 / 13 / 63 / 71 / 62 / 200 |
+| three computer players, off | 33 %: hf 77, food short 34 %, open 55 / 46 / 9 / 18 / 0 / 35 / 0 | 14 %: hf 47, food short 93 %, open 79 / 87 / 26 / 100 / 100 / 78 / 100 | 53 %: hf 40, food short 100 %, open 100 / 99 / 100 / 100 / 100 / 80 / 200 |
+| three computer players, today, h+f | 47 %: h 66, <80 82 %, food short 54 %, open 55 / 35 / 6 / 20 / 0 / 38 / 0 | 18 %: h 65, <80 97 %, food short 40 %, open 26 / 37 / 15 / 53 / 50 / 87 / 100 | 35 %: h 64, <80 100 %, food short 41 %, open 32 / 41 / 35 / 58 / 65 / 80 / 200 |
+| three computer players, round 2, h+f | 49 %: h 70, <80 77 %, food short 42 %, open 47 / 35 / 6 / 18 / 0 / 38 / 0 | 17 %: h 73, <80 96 %, food short 10 %, open 25 / 40 / 9 / 55 / 53 / 77 / 100 | 35 %: h 66, <80 100 %, food short 34 %, open 24 / 26 / 20 / 53 / 60 / 65 / 199 |
+| three computer players, round 2, h+f+hauling | 44 %: h 68, <80 82 %, food short 50 %, open 51 / 35 / 8 / 21 / 0 / 34 / 0 | 16 %: h 70, <80 93 %, food short 21 %, open 33 / 40 / 13 / 58 / 62 / 77 / 100 | 40 %: h 64, <80 100 %, food short 43 %, open 27 / 31 / 16 / 65 / 79 / 62 / 199 |
+| three computer players, peace, off | 37 %: hf 74, food short 41 %, open 58 / 48 / 10 / 28 / 0 / 43 / 0 | 14 %: hf 48, food short 92 %, open 67 / 80 / 23 / 100 / 100 / 64 / 100 | 49 %: hf 40, food short 100 %, open 99 / 100 / 100 / 100 / 100 / 74 / 200 |
+| three computer players, peace, today, h+f | 49 %: h 66, <80 82 %, food short 57 %, open 51 / 34 / 6 / 22 / 0 / 42 / 0 | 20 %: h 65, <80 96 %, food short 45 %, open 30 / 34 / 11 / 51 / 44 / 89 / 100 | 31 %: h 62, <80 100 %, food short 49 %, open 38 / 43 / 43 / 63 / 59 / 82 / 200 |
+| three computer players, peace, round 2, h+f | 48 %: h 68, <80 82 %, food short 49 %, open 47 / 36 / 7 / 23 / 0 / 41 / 0 | 18 %: h 70, <80 95 %, food short 21 %, open 25 / 35 / 10 / 56 / 60 / 80 / 100 | 34 %: h 63, <80 100 %, food short 48 %, open 23 / 28 / 16 / 50 / 66 / 73 / 199 |
+| three computer players, peace, round 2, h+f+hauling | 46 %: h 65, <80 85 %, food short 56 %, open 53 / 35 / 10 / 25 / 0 / 41 / 0 | 20 %: h 68, <80 93 %, food short 28 %, open 33 / 40 / 10 / 60 / 61 / 82 / 99 | 34 %: h 63, <80 100 %, food short 47 %, open 26 / 33 / 18 / 69 / 66 / 59 / 199 |
+
+*What round 2 reached* (the round with `--rules happiness,food,hauling` against today's computer
+player with `--rules happiness,food`; the four modes in the order idle human / idle human with peace
+/ three computer players / three computer players with peace):
+
+- **Happiness**: the mean of the town samples from 20,000 ticks rises from 66.3 / 68.4 / 65.3 / 64.2
+  to 69.7 / 69.1 / 66.8 / 65.0, the samples below 50 (every building decays) fall from 19 / 15 /
+  21 / 24 % to 12 / 13 / 15 / 21 %, food is short in 32 / 32 / 40 / 45 % of the samples instead of
+  42 / 36 / 44 / 49 %.
+- **The own luxury**: open in 75 / 75 / 77 / 82 % of the samples of the towns of 45..74 (today 86 /
+  82 / 87 / 89 %) and in 59 / 62 / 62 / 59 % of those of 75+ (82 / 77 / 80 / 82 %); 1.4..1.8 luxury
+  works per town.
+- **Not reached: towns below 80** stay at 3.6..4.4 per nation, as today (the ceiling of 83 / 77
+  from 45 / 75 people while the foreign luxuries are open; 2.13).
+- **People** 404 / 431 / 348 / 385 against today's 398 / 407 / 331 / 383 (+0..6 %; -14..-19 %
+  against every switch off, round 1 -15..-23 %), 1 of 30 nations dead with three computer players
+  (today none, every switch off 1). Fewer farms: 4.7 / 4.3 / 5.2 / 3.9 per town against 5.4 / 5.1 /
+  5.8 / 4.3.
+- **Gold** at the end 74,000 / 77,000 / 72,000 / 93,000 per nation against 58,000 / 69,000 / 65,000
+  / 92,000 (every switch off: 297,000 / 400,000 / 298,000 / 318,000).
+- **Criminals** alive (mean of the reports from 20,000 ticks) 3.7 / 4.0 / 4.3 / 4.4 against 3.8 /
+  3.2 / 3.8 / 4.4: no change (increment 4).
+- **Porters**: no gang; 80..111 porters per nation in group 0 and 8..14 in group 51 (bush porters
+  and crop pickers); today 39..68 outside and 37..46 in the gang.
+- **Early game: not earlier.** First army / first raid with three computer players at the median
+  40,700 / 36,500 ticks against 33,500 / 34,400 with every switch off; raids before 25,000 / 30,000
+  ticks by 0 / 2 of 30 nations against 9 / 9, the 10th percentile 30,350 against 17,150. With an idle
+  human 50,000 / 51,800 against 33,650 / 36,350 (raids before 30,000: 1 of 20 against 6). With peace
+  nobody attacks.
+- **Without the hauling switch** (`--rules happiness,food`, the gang hauls; the crop pickers come
+  from the idle trainees of group 0): happiness 71.1 / 70.2 / 69.2 / 66.6, below 50 10 / 11 / 13 /
+  18 %, people 388 / 416 / 338 / 382, own luxury of the towns of 45..74 open 77 / 78 / 77 / 80 %,
+  of 75+ 63 / 64 / 65 / 73 %. **With paid imports** (`all`): people 406 / 438 / 353 / 385, happiness
+  within a point of h+f+hauling, gold within 4,000.
+- **Stalled nations** (the tool's flag B: no new building for 20,000 ticks although wanted, while
+  the map still has stone) stay at 0..3 of 30 in every row. An earlier build of the round had 7 with
+  `--rules happiness,food` and three computer players: towns idle at the end on seeds where 3..27
+  stones were left on the map (counted as X, "idle with the stone gone", where none was left), not
+  stuck towns.
+
+*What the next round should tackle* (ranked by what the measurements show):
+
+0. **The research order for the own luxury.** The luxury works' invention is due from 22 people
+   (2.8, round 2), but with the police invention first (increment 4, dropped) the works came 10,000
+   ticks earlier and the own luxury of the towns of 45..74 was open in 63..70 % of their samples
+   instead of 75..82 %: the works' prerequisites (shared with the police station's) arrive late.
+   Researching the prerequisites of the due inventions, without bringing the raids earlier, is the
+   first candidate.
+
+1. **Money and the motivation slider.** Gold at the end is 19..29 % of the switches-off game's
+   (the upkeep of the need buildings, farms and works), and from 45 people a town cannot pass 83 (77
+   from 75) without the motivation bonus or foreign luxuries: towns below 80 stay at 3.4..4.6 per
+   nation in every row with the human rules. The maintainer's last step-2 item (capped, with a
+   gold floor for training); the bank earlier for its +50 % tax is a candidate too.
+2. **Foreign trade**, once the foreign-luxury rule is decided (2.13 "Step 2: the maintainer's
+   requirements").
+3. **Repairs**: 12..21 % of the town samples are below 50, where every building decays (`economy.md`
+   5.8); no computer routine repairs. A cap per town and towers first. Criminals: 3.7..4.4 alive per
+   nation; police stations did not change that measurably, the police invention first did (and
+   brought the raids earlier); the officers the stations wait for come from the school.
+4. **The own luxury of the towns of 45..74** stays open in 75..82 % of their samples: a luxury
+   unit takes 4 porter trips (2 crops and 1 wood to the works, the unit back) after the 2 that
+   bring the crops in, and the works run in a minority of the samples. Candidates: the works' site
+   next to the stores, crops kept per works by consumption, and more porters kept back from the
+   training while the open transports pile up (under the hauling switch a town's haulers had no
+   idle porter in 40..55 % of the samples, a probe of two seeds).
+5. **Fog of war** (2.13 rows 10, 11, 24): a vision state per nation in the simulation.
+6. The faster middle game of a larger porter gang (increment 1a) is there for the switches-off game
+   if the maintainer wants it, with the military's start held back.
+
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
 wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the
 first mine as key building, gatherers beyond the original's search, the site finder on a plateau
@@ -2659,4 +3168,10 @@ re-scan, the founder fixes, the snapshot round trip with older Enhanced saves);
 `test/ai-plus-difficulty.test.ts` (2.12); `test/ai-plus-needs.test.ts` (2.13 step 2 round 1: the
 gate, the food goal, the crop ring and "convert now", the food gatherers, the food market setting,
 farms and farm sites, need buildings ahead of their thresholds with the budget, the research order,
-operators only for completed buildings, the temple's iron, priests back to temples).
+operators only for completed buildings, the temple's iron, priests back to temples);
+`test/ai-plus-human2.test.ts` (2.13 step 2 round 2: no porter gang under the hauling switch and the
+gang without it, the two haulers the training keeps, towns that grow under the human porter rule;
+the own luxury wanted from 25 people, crops kept for every completed works and food first below
+one round, works that run below the wood reserve, works by consumption; crop pickers by the ripe
+crops waiting and the economy's harvest order, a farm's stone once the map has none; police
+stations where criminals live and their invention, an officer sent back into his station).
