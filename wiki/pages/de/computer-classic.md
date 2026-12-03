@@ -33,7 +33,7 @@ Mit weniger als fünf fertigen Gebäuden ist die Reihenfolge fest: Schule, Haus,
 
 Eine Bank folgt, wenn die Stadt mehr als 110 Gold einnimmt, eine Bibliothek, wenn sie mehr als 100 für Forschung ausgibt. Häuser kommen, sobald Träger knapp werden. Von jeder Art baut er nur eines zur gleichen Zeit, und er plant nur, wofür die Waren da sind.
 
-Er geht die Erfindungen in der Reihenfolge der [Forschungsseite](research.html) durch und überspringt, was noch nicht möglich ist. Nach jeder Erfindung holt er zuerst die Berufe von Steinmetz und Holzfäller nach. Was nach dem Unterhalt von den Einnahmen übrig ist, geht in die Forschung, bis auf eine Rücklage, solange weniger als 600 Gold in der Kasse sind.
+Er geht die Erfindungen in fester Reihenfolge durch und überspringt, was noch nicht möglich ist. Was er übersprungen hat, kann lange warten. Nach jeder Erfindung holt er zuerst die Berufe von Steinmetz und Holzfäller nach. Was nach dem Unterhalt von den Einnahmen übrig ist, geht in die Forschung, bis auf eine Rücklage, solange weniger als 600 Gold in der Kasse sind.
 
 ## Seine Schwächen
 
@@ -95,7 +95,7 @@ Alle 15 Sekunden vergleicht ein Computergegner deine Zahl mit seiner. Ist deine 
 - Sind deine Kämpfer am Rathaus mehr als doppelt so stark, kehrt die Armee um, sobald sie wieder auf deine Gebäude losgehen will. Dieselben Einheiten können 15 Sekunden später wieder aufbrechen.
 - Waffenstillstand oder Frieden schickt die Armee nach Hause.
 
-In Testspielen gegen jemanden, der nichts tat, brachen die ersten Kämpfer nach dieser Zeit auf:
+In Testspielen vom Dezember 2026 gegen jemanden, der nichts tat, brachen die ersten Kämpfer nach dieser Zeit auf:
 
 | Charakter | Aufbruch nach etwa |
 |---|---|

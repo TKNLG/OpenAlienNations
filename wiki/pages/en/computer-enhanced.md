@@ -11,7 +11,7 @@ The Enhanced Edition has its own computer player. It uses the orders you have to
 | Storehouses | by number of residents | also when goods do not fit any more or the ways get too long, and then next to the trees or rocks |
 | Out-posts | from about 73 buildings | when room for homes runs short, when wood or stone lies outside its land, and one for every 20 residents in large towns |
 | No room left | stands still | tears down a house when not even an out-post fits |
-| No builder left | stands still | gets one from another town. The school comes before everything else. |
+| No master builder left | stands still | gets one from another town. The school comes before everything else. |
 | Unreachable site | stays for ever | is torn down after 10 minutes |
 | Research | skips inventions, sometimes for good | looks through the whole list again every time |
 | Empty out-posts | stay empty | are manned again as soon as archers are free |
@@ -36,7 +36,7 @@ It prefers weakly defended, near towns, and those of nations that attacked it.
 
 **The march.** The army walks in stages and waits until four out of five have caught up. It stops well outside your land, then attacks together: fighters first, then barracks, school, laboratory, out-posts and town hall. Healers go along. It turns back when it has less than 70 % of your strength there, or when too few are left.
 
-**Raids.** While the army grows, two to four hunters or archers go after transporters, builders, growers, woodcutters, stonecutters and building sites. They never go where an out-post could reach them, never for finished buildings and never for the site of a school or a town hall. If too many are lost, the raids stop for a while. **An out-post next to your woodcutters keeps them away,** even an empty one.
+**Raids.** While the army grows, two to four hunters or archers go after transporters, master builders, growers, woodcutters, stonecutters and building sites. They never go where an out-post could reach them, never for finished buildings and never for the site of a school or a town hall. If too many are lost, the raids stop for a while. **An out-post next to your woodcutters keeps them away,** even an empty one.
 
 ## The characters
 
@@ -57,7 +57,7 @@ In free play and in multiplayer you choose **Easy**, **Normal** or **Hard** alon
 
 {{difficulty}}
 
-In test games against a player who did nothing, this is when most computer players set out for the first time:
+In test games in December 2026, against a player who did nothing, this is when most computer players set out for the first time:
 
 | | Easy | Normal | Hard |
 |---|---|---|---|

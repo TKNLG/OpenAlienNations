@@ -11,7 +11,7 @@ L'Enhanced Edition a son propre adversaire. Il utilise les ordres dont tu dispos
 | Entrepôts | selon le nombre d'habitants | aussi quand les marchandises ne rentrent plus ou que les trajets deviennent trop longs, et alors près des arbres ou des pierres |
 | Avant-postes | à partir d'environ 73 bâtiments | quand la place pour les maisons manque, quand le bois ou la pierre se trouve hors de ses terres, et un pour 20 habitants dans les grandes villes |
 | Plus de place | ne bouge plus | démolit une maison quand même un avant-poste ne rentre pas |
-| Plus de bâtisseur | ne bouge plus | en fait venir un d'une autre ville. L'école passe avant tout le reste. |
+| Plus de maître d'oeuvre | ne bouge plus | en fait venir un d'une autre ville. L'école passe avant tout le reste. |
 | Chantier inaccessible | reste pour toujours | est démoli après 10 minutes |
 | Recherche | saute des découvertes, certaines pour toujours | parcourt chaque fois toute la liste |
 | Avant-postes vides | restent vides | sont réoccupés dès que des archers sont libres |
@@ -36,7 +36,7 @@ Il préfère les villes mal défendues et proches, et celles des peuples qui l'o
 
 **La marche.** L'armée avance par étapes et attend chaque fois que quatre sur cinq aient rejoint. Elle s'arrête bien avant tes terres, puis attaque ensemble : d'abord les combattants, puis caserne, école, laboratoire, avant-postes et mairie. Des guérisseurs l'accompagnent. Elle fait demi-tour quand elle a moins de 70 % de ta force sur place ou qu'il reste trop peu de monde.
 
-**Les raids.** Pendant que l'armée grandit, deux à quatre chasseurs ou archers s'en prennent aux porteurs, aux bâtisseurs, aux cultivateurs, aux bûcherons, aux tailleurs de pierres et aux chantiers. Ils ne vont jamais là où un avant-poste pourrait les atteindre, jamais vers des bâtiments terminés et jamais vers le chantier d'une école ou d'une mairie. Si les pertes sont trop lourdes, les raids cessent un moment. **Un avant-poste près de tes bûcherons les tient à l'écart,** même vide.
+**Les raids.** Pendant que l'armée grandit, deux à quatre chasseurs ou archers s'en prennent aux porteurs, aux maîtres d'oeuvre, aux cultivateurs, aux bûcherons, aux tailleurs de pierres et aux chantiers. Ils ne vont jamais là où un avant-poste pourrait les atteindre, jamais vers des bâtiments terminés et jamais vers le chantier d'une école ou d'une mairie. Si les pertes sont trop lourdes, les raids cessent un moment. **Un avant-poste près de tes bûcherons les tient à l'écart,** même vide.
 
 ## Les caractères
 
@@ -57,7 +57,7 @@ En jeu libre et en multijoueur, tu choisis **Facile**, **Normal** ou **Difficile
 
 {{difficulty}}
 
-Dans des parties d'essai contre quelqu'un qui ne faisait rien, la plupart des ordinateurs sont partis pour la première fois vers ce moment :
+Dans des parties d'essai de décembre 2026, contre quelqu'un qui ne faisait rien, la plupart des ordinateurs sont partis pour la première fois vers ce moment :
 
 | | Facile | Normal | Difficile |
 |---|---|---|---|
@@ -88,7 +88,7 @@ Chaque ordinateur a une opinion de chaque autre peuple, de −100 à +100. Sous 
 - **Rien sans ambassades.** Les offres demandent un contact, construis donc ceci : [[building:42]].
 - **Il prend son temps.** Au moins 10 minutes séparent deux changements entre les deux mêmes peuples, et il garde une paix 20 minutes.
 - **Il accepte** un cessez-le-feu tant que son opinion dépasse −50, et la paix au-dessus de +10, mais jamais pendant que vous vous battez. Retire donc tes combattants avant de faire une offre.
-- **Il tient parole.** Quand il veut une trêve, il rappelle d'abord son armée, et ensuite ses combattants s'arrêtent aussitôt.
+- **Il tient parole.** Quand il veut un cessez-le-feu, il rappelle d'abord son armée, et ensuite ses combattants s'arrêtent aussitôt.
 - Tes propres cases de la page de diplomatie marchent comme en Classique : tant qu'elles sont cochées, tu acceptes toute offre.
 
 ## La trêve

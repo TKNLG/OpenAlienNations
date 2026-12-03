@@ -57,7 +57,7 @@ Im freien Spiel und im Mehrspielermodus wählst du bei den Einstellungen der Wel
 
 {{difficulty}}
 
-In Testspielen gegen jemanden, der nichts tat, brachen die meisten Computergegner um diese Zeit zum ersten Mal auf:
+In Testspielen vom Dezember 2026 gegen jemanden, der nichts tat, brachen die meisten Computergegner um diese Zeit zum ersten Mal auf:
 
 | | Leicht | Normal | Schwer |
 |---|---|---|---|

@@ -252,7 +252,7 @@
   "researching": "What the price means, how progress adds up and what happens when there is not enough gold.",
   "experience": "How fighters earn their stars and what each star is worth.",
   "computer-classic": "How the opponents of the original decide: their six characters, whom they attack, and how to get peace.",
-  "computer-enhanced": "The new opponents: personalities, difficulty, how they attack and what they think of you."
+  "computer-enhanced": "The new opponents: characters, difficulty, how they attack and what they think of you."
  },
  "ai": {
   "names": ["Aggressive", "Opportunist", "Cautious", "Raider", "Builder", "Escalating"],

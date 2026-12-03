@@ -252,7 +252,7 @@
   "researching": "Ce que signifie le prix, comment la recherche avance et ce qui se passe quand l'or manque.",
   "experience": "Comment les combattants gagnent leurs étoiles et ce que vaut chacune.",
   "computer-classic": "Comment décident les adversaires de l'original : leurs six caractères, qui ils attaquent et comment obtenir la paix.",
-  "computer-enhanced": "Les nouveaux adversaires : personnalités, difficulté, leur façon d'attaquer et ce qu'ils pensent de toi."
+  "computer-enhanced": "Les nouveaux adversaires : caractères, difficulté, leur façon d'attaquer et ce qu'ils pensent de toi."
  },
  "ai": {
   "names": ["Agressif", "Opportuniste", "Prudent", "Pillard", "Bâtisseur", "Vagues croissantes"],

@@ -12,6 +12,7 @@ import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // the computer players' numbers come from the engine itself, so a retune shows up with the next build
 import { PROFILES } from '../../src/engine/ai.ts';
+import { GANG_FACTOR } from '../../src/engine/ai-town.ts';
 import { PERSONA, DIFFICULTY, withLevel, minArmy } from '../../src/engine/ai-plus/military.ts';
 import { opinionTarget, desiredState, MIN_CHANGE, MIN_PEACE } from '../../src/engine/ai-plus/diplomacy.ts';
 
@@ -91,11 +92,12 @@ need(RACES.every(r => rules.inventions[r][0].cost === 15 && rules.inventions[r][
 need(rules.inventions[1][13].needs.includes(10) === false && rules.inventions[0][13].needs.includes(10), 'law for the temple');
 // computer players (docs/game/ai-diplomacy-trade.md 1.2, 2.4; enhanced-edition.md 2.9, 2.10, 2.12)
 need(PROFILES.map(p => `${p.foundPop}/${p.maxTowns}`).join() === '20/4,10/8,30/5,30/5,30/5,30/5', 'computer players: founding');
+need(GANG_FACTOR.join() === '4,2,2,4,3,3', 'computer players: woodcutters and stonecutters');
 need(same(26, o => o.weapon.max, 600) && same(29, o => o.weapon.max, 20), 'computer players: a saboteur counts as much as 30 archers');
 const opinion = f => opinionTarget({ profile: 2, mine: 100, theirs: 100, border: Infinity, grudge: 0, rel: -1, lasted: 0, common: false, crowded: false, ...f }) / 10;
 const moves = (f, v, what) => need(opinion(f) - opinion({ profile: f.profile ?? 2 }) === v, 'opinion: ' + what);
 moves({ theirs: 49 }, -25, 'half as strong'); moves({ theirs: 79 }, -10, 'a little weaker'); moves({ theirs: 49, profile: 1 }, -40, 'half as strong, opportunist'); moves({ theirs: 201 }, 30, 'twice as strong'); moves({ theirs: 126 }, 15, 'a quarter stronger');
-moves({ border: 59 }, -15, 'near'); moves({ border: 79 }, -8, 'fairly near'); moves({ grudge: 1 }, -4, 'attack'); moves({ grudge: 99 }, -60, 'attacks at most'); moves({ crowded: true }, -8, 'crowded'); moves({ common: true }, 15, 'common enemy');
+moves({ border: 59 }, -15, 'near'); moves({ border: 79 }, -8, 'fairly near'); moves({ grudge: 1 }, -4, 'attack'); moves({ grudge: 99 }, -60, 'attacks at most'); moves({ grudge: 1, theirs: 126 }, 15 - 2, 'attack by a stronger one'); moves({ crowded: true }, -8, 'crowded'); moves({ common: true }, 15, 'common enemy');
 moves({ victory: true }, 30, 'a town taken'); moves({ defeat: true, theirs: 126 }, 35, 'a town lost to a stronger one');
 moves({ rel: 1, lasted: 12600 }, 1, 'weary of war'); moves({ rel: 1, lasted: 99999 }, 40, 'weary of war at most'); moves({ rel: 3, lasted: 600 }, 1, 'peace'); moves({ rel: 3, lasted: 99999 }, 25, 'peace at most');
 need([-301, -299, 301].map(v => desiredState(v, 1)).join() === '1,2,3' && [-501, 301].map(v => desiredState(v, 2)).join() === '1,3' && [99, -501].map(v => desiredState(v, 3)).join() === '2,1' && MIN_CHANGE === 6000 && MIN_PEACE === 12000, 'opinion: thresholds');

@@ -33,7 +33,7 @@ Avec moins de cinq bâtiments terminés, l'ordre est fixe : école, maison, labo
 
 Une banque suit quand la ville encaisse plus de 110 pièces d'or, une bibliothèque quand elle dépense plus de 100 pour la recherche. Les maisons viennent dès que les porteurs manquent. Il ne construit qu'un bâtiment de chaque sorte à la fois et ne prévoit que ce dont il a les marchandises.
 
-Il suit l'ordre de la [page des découvertes](research.html) et saute ce qui n'est pas encore possible. Après chaque découverte, il rattrape d'abord les métiers de tailleur de pierres et de bûcheron. Ce qui reste des recettes après l'entretien va à la recherche, sauf une réserve tant que la caisse a moins de 600 pièces d'or.
+Il suit les découvertes dans un ordre fixe et saute ce qui n'est pas encore possible. Ce qu'il a sauté peut attendre longtemps. Après chaque découverte, il rattrape d'abord les métiers de tailleur de pierres et de bûcheron. Ce qui reste des recettes après l'entretien va à la recherche, sauf une réserve tant que la caisse a moins de 600 pièces d'or.
 
 ## Ses points faibles
 
@@ -41,7 +41,7 @@ Il suit l'ordre de la [page des découvertes](research.html) et saute ce qui n'e
 - **Ses mines mangent le bois.** Elles travaillent même quand le stock de fer est plein, et chaque fer prend 2 bois. Avec deux mines, il ne reste souvent rien pour construire.
 - **Il n'a jamais que quelques ramasseurs,** même quand l'entrepôt est vide. Bûcherons et tailleurs de pierres : Pimmons 2 et 4, Amazones 4 et 2, Sajikis 3 et 3.
 - **Il ne répare jamais rien** et ne démolit jamais rien.
-- **Sans école ni bâtisseur, c'est fini.** Les bâtisseurs sont formés à l'école, et ce sont eux qui construisent l'école. Une ville qui a perdu les deux ne s'en remet jamais.
+- **Sans école ni maître d'oeuvre, c'est fini.** Les maîtres d'oeuvre sont formés à l'école, et ce sont eux qui construisent l'école. Une ville qui a perdu les deux ne s'en remet jamais.
 - **Ses avant-postes se vident.** Ils reçoivent leurs archers une seule fois, à la fin des travaux. Personne ne remplace les morts.
 
 ## Les six caractères
@@ -95,7 +95,7 @@ Toutes les 15 secondes, l'ordinateur compare ton nombre au sien. Si le tien est 
 - Si tes combattants près de la mairie sont plus de deux fois plus forts, l'armée fait demi-tour dès qu'elle veut de nouveau viser tes bâtiments. Les mêmes unités peuvent repartir 15 secondes plus tard.
 - Un cessez-le-feu ou la paix renvoie l'armée chez elle.
 
-Dans des parties d'essai contre quelqu'un qui ne faisait rien, les premiers combattants sont partis après ce temps :
+Dans des parties d'essai de décembre 2026, contre quelqu'un qui ne faisait rien, les premiers combattants sont partis après ce temps :
 
 | Caractère | Départ après environ |
 |---|---|

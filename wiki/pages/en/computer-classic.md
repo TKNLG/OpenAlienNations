@@ -33,7 +33,7 @@ With fewer than five finished buildings the order is fixed: school, house, labor
 
 A bank follows when the town earns more than 110 gold, a library when it spends more than 100 on research. Homes come whenever transporters run short. Of each kind it builds one at a time, and it only plans what it has the goods for.
 
-It goes through the inventions in the order of the [research page](research.html) and skips what is not possible yet. After every invention it first catches up on the professions of the stonecutter and the woodcutter. What remains of the income after upkeep goes into research, apart from a reserve while the treasury holds less than 600 gold.
+It goes through the inventions in a fixed order and skips what is not possible yet. What it skipped may wait a long time. After every invention it first catches up on the professions of the stonecutter and the woodcutter. What remains of the income after upkeep goes into research, apart from a reserve while the treasury holds less than 600 gold.
 
 ## Its weak spots
 
@@ -41,7 +41,7 @@ It goes through the inventions in the order of the [research page](research.html
 - **Its mines eat the wood.** They keep working when the iron store is full, and every piece of iron takes 2 wood. With two mines there is often nothing left to build with.
 - **It never has more than a few gatherers,** no matter how empty the store is. Woodcutters and stonecutters: Pimmons 2 and 4, Amazons 4 and 2, Sajkhi 3 and 3.
 - **It never repairs anything** and never tears anything down.
-- **Without a school and a builder it is finished.** Builders are trained at the school, and the school is built by builders. A town that has lost both never recovers.
+- **Without a school and a master builder it is finished.** Master builders are trained at the school, and the school is built by them. A town that has lost both never recovers.
 - **Its out-posts run empty.** They get their archers once, when they are finished. Nobody replaces the fallen.
 
 ## The six characters
@@ -95,7 +95,7 @@ Every 15 seconds a computer player compares your number with its own. If yours i
 - If your fighters near the town hall are more than twice as strong, the army turns back when it next goes for your buildings. The same units can set out again 15 seconds later.
 - A ceasefire or peace sends the army home.
 
-In test games against a player who did nothing, the first fighters set out after these times:
+In test games in December 2026, against a player who did nothing, the first fighters set out after these times:
 
 | Character | Set out after about |
 |---|---|
