@@ -3,7 +3,7 @@
 
 import type { Hud, HudHost } from './hud.ts';
 import { lookOf, type Tint, type LookFlags } from './ui-tint.ts';
-import { CONVERT_NOW, type World, type Entity } from '../engine/world.ts';
+import { CONVERT_NOW, type World, type Entity, type Edition } from '../engine/world.ts';
 import { cropFood, type Town } from '../engine/economy.ts';
 import type { ObjectRule } from '../formats/odb.ts';
 import { LJ, HG, HV, HuntChild } from '../engine/logistics.ts';
@@ -847,6 +847,28 @@ function financePage(pc: PageCtx): void {
   text(pc, `${t.researchPct}%`, 150, 225, { w: 42, h: 10 });
 }
 
+/**
+ * C's `%5.1f` of a non-negative value: one decimal, padded with spaces to 5 characters (wider
+ * values keep all their digits). The needs page's values are never an exact tie at the second
+ * decimal (population x 0.2, and halves of whole numbers), so the tie rule does not matter here.
+ */
+export function f51(v: number): string { return v.toFixed(1).padStart(5); }
+
+/**
+ * The needs page's three explanation texts as tdb numbers (side-panel.md class 8, economy.md 5.7):
+ * the growth line and the condition line, both chosen by happiness, and the food line by food%.
+ * Classic copies the original's swapped labels (h < 50 -> T210, 50..79 -> T211; h < 30 -> T213,
+ * 30..49 -> T214; food% below 100 -> T216, T217 never); the Enhanced Edition shows them in their
+ * meaningful order (enhanced-edition.md D1; display only).
+ */
+export function needsExplanations(happiness: number, foodPct: number, edition: Edition | undefined): [number, number, number] {
+  const h = happiness;
+  if (edition === 'enhanced') {
+    return [h >= 80 ? 209 : h < 50 ? 211 : 210, h >= 50 ? 212 : h < 30 ? 214 : 213, foodPct >= 100 ? 215 : foodPct >= 50 ? 216 : 217];
+  }
+  return [h >= 80 ? 209 : h < 50 ? 210 : 211, h >= 50 ? 212 : h < 30 ? 213 : 214, foodPct >= 100 ? 215 : 216];
+}
+
 function needsPage(pc: PageCtx): void {
   header(pc, 'MOTIVATION', pc.hud.str(27));
   const t = townOf(pc);
@@ -854,15 +876,27 @@ function needsPage(pc: PageCtx): void {
   const h = t.happiness;
   // summary sentence in (5,40)-(190,80), explanations wrapped across x 40..190 (side-panel.md 5.4 class 8)
   wrapped(pc, pc.hud.str(34 - Math.trunc(h / 20)), 5, 40, 185, 40, h >= 100 ? GREEN : RED);
-  const block = (y: number, icon: HTMLCanvasElement | undefined, cap: string, value: string, expl: string, extra = 0) => {
-    img(pc, icon, 5, y, 30, 30);
-    text(pc, `${cap}: ${value}`, 40, y, { color: YELLOW });
-    wrapped(pc, expl, 40, y + 14 + extra, 150, 28);
+  // caption and value are two point labels, caption at (40,y), value at (140,y), pale yellow,
+  // left / top; the value brings its own colon. A long caption runs into the value and they are
+  // simply drawn over each other, as in the original.
+  const pair = (y: number, cap: string, value: string) => {
+    text(pc, cap, 40, y, { color: YELLOW });
+    text(pc, value, 140, y, { color: YELLOW });
   };
-  block(55, pc.hud.ui!.get('BEWOHNER'), pc.hud.str(206), `${t.crime}%`, pc.hud.str(h >= 80 ? 209 : h < 50 ? 211 : 210));
-  block(97, pc.hud.ui!.get('GEBAEUDEINFO'), pc.hud.str(207), `${t.condition}%`, pc.hud.str(h >= 50 ? 212 : h < 30 ? 214 : 213));
-  block(139, goodIcon(pc, 4), pc.hud.str(28), `${t.foodPct}%`, pc.hud.str(t.foodPct >= 100 ? 215 : t.foodPct >= 50 ? 216 : 217), 14);
-  text(pc, `${pc.hud.str(193)} ${t.foodRate.toFixed(1)}`, 40, 154, { color: YELLOW });
+  // the explanation: wrapped white text in (40,ey)-(190,ey+40), 15 px below its block's last
+  // caption: (40,70)-(190,110), (40,112)-(190,152), (40,169)-(190,209)
+  const block = (y: number, icon: HTMLCanvasElement | undefined, cap: string, value: string, expl: string, ey: number) => {
+    img(pc, icon, 5, y, 30, 30);
+    pair(y, cap, value);
+    wrapped(pc, expl, 40, ey, 150, 40);
+  };
+  const [growth, condition, food] = needsExplanations(h, t.foodPct, pc.world.edition);
+  block(55, pc.hud.ui!.get('BEWOHNER'), pc.hud.str(206), `: ${t.crime}%`, pc.hud.str(growth), 70);
+  block(97, pc.hud.ui!.get('GEBAEUDEINFO'), pc.hud.str(207), `: ${t.condition}%`, pc.hud.str(condition), 112);
+  // T28 "Nahrungsverbrauch": population x 0.2 (f32), the food eaten per round; T193 the food
+  // produced per round (town +0x70, our `foodRate`)
+  block(139, goodIcon(pc, 4), pc.hud.str(28), `: ${f51(Math.fround(t.population * Math.fround(0.2)))}`, pc.hud.str(food), 169);
+  pair(154, pc.hud.str(193), `: ${f51(t.foodRate)}`);
   // T35 a point label at (5,196), left / middle (middle = offset 0 for a point label)
   text(pc, pc.hud.str(35), 5, 196, { valign: 4 });
   // the wishes in one row without wrap, in `Town.open`'s order: the pen starts at x 5 and moves
@@ -894,17 +928,20 @@ function stockPage(pc: PageCtx): void {
   }
   sep(pc, 160);
   wrapped(pc, pc.hud.str(223 + t.race), 5, 170, 180, 30);   // in (5,170)-(185,200) (5.4 class 10)
-  text(pc, '1x', 5, 200, { h: 30, valign: 4 });
+  // "1x" and "=2x" are rect statics in (5,200)-(35,230) and (65,200)-(95,230), centre / middle
+  text(pc, '1x', 5, 200, { w: 30, h: 30, align: 1, valign: 4 });
   img(pc, goodIcon(pc, 0), 35, 200, 30, 30);
-  text(pc, `=${cropFood(pc.world.edition)}x`, 65, 200, { h: 30, valign: 4 });   // Enhanced: 4 (enhanced-edition.md R3)
+  text(pc, `=${cropFood(pc.world.edition)}x`, 65, 200, { w: 30, h: 30, align: 1, valign: 4 });   // Enhanced: =4x in the same box (enhanced-edition.md R3)
   img(pc, goodIcon(pc, 4), 95, 200, 30, 30);
   // the ring is the town's standing conversion share (economy.md 7): moving it sends the new value
   // at once (`0041b7a0`), and every later crop delivery is converted by it; UMWANDELN converts that
-  // share of the stock now (command value 0xFF)
+  // share of the stock now (command value 0xFF). Bar at (5,225); the share `%3d%%` in the box
+  // (110,227)-(140,242), right / top; the button at (145,215), never shown disabled, not even with
+  // no raw material in stock (side-panel.md class 10)
   const pct = t.cropPct ?? 0;
-  slider(pc, 'conv', 5, 230, pct, v => { if (v !== t.cropPct) pc.host.command({ type: 'convert', player: pc.host.player, town: t.id, percent: v }); });
-  text(pc, `${pct}%`, 118, 236);
-  button(pc, 'UMWANDELN', 150, 225, { id: 'convert', tip: pc.hud.str(182 + t.race), disabled: t.stock[0] <= 0,
+  slider(pc, 'conv', 5, 225, pct, v => { if (v !== t.cropPct) pc.host.command({ type: 'convert', player: pc.host.player, town: t.id, percent: v }); });
+  text(pc, `${String(pct).padStart(3)}%`, 110, 227, { w: 30, h: 15, align: 2 });
+  button(pc, 'UMWANDELN', 145, 215, { id: 'convert', tip: pc.hud.str(182 + t.race),
     onClick: () => pc.host.command({ type: 'convert', player: pc.host.player, town: t.id, percent: CONVERT_NOW }) });
 }
 

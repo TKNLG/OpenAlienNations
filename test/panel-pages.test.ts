@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { PanelPages, defaultTypePage, pageFor, type PageObj } from '../src/client/hud-pages.ts';
+import { PanelPages, defaultTypePage, pageFor, needsExplanations, f51, type PageObj } from '../src/client/hud-pages.ts';
 import type { Hud, HudHost } from '../src/client/hud.ts';
 import type { Entity } from '../src/engine/world.ts';
 import { parseOdb } from '../src/formats/odb.ts';
@@ -140,4 +140,45 @@ test('panel pages: a building page needs the building active (state 2): an unsta
   assert.equal(pageFor(hud(2), host, [lab(false, false)]), 0, 'a construction site: info');
   assert.equal(pageFor(hud(6), host, [lab(true, false)]), 6, 'the inhabitants page needs no state');
   assert.equal(pageFor(hud(2), host, [lab(true, true, 0)]), 0, 'a foreign laboratory: info');
+});
+
+test('needs page (side-panel.md class 8, economy.md 5.7): Classic copies the original\'s swapped explanations, T217 never', {}, () => {
+  const ids = (h: number, food = 100) => needsExplanations(h, food, 'classic');
+  assert.deepEqual(ids(100), [209, 212, 215]);
+  assert.deepEqual(ids(80), [209, 212, 215]);
+  assert.deepEqual(ids(79), [211, 212, 215], '50..79: T211');
+  assert.deepEqual(ids(50), [211, 212, 215]);
+  assert.deepEqual(ids(49), [210, 214, 215], 'h < 50: T210; 30..49: T214');
+  assert.deepEqual(ids(30), [210, 214, 215]);
+  assert.deepEqual(ids(29), [210, 213, 215], 'h < 30: T213');
+  assert.deepEqual(ids(0), [210, 213, 215]);
+  assert.equal(ids(100, 99)[2], 216);
+  assert.equal(ids(100, 50)[2], 216);
+  assert.equal(ids(100, 49)[2], 216, 'below 100 is always T216');
+  assert.equal(ids(100, 0)[2], 216);
+  assert.deepEqual(needsExplanations(60, 20, undefined), [211, 212, 216], 'no edition: Classic');
+});
+
+test('needs page: the Enhanced Edition shows the explanations in their meaningful order (enhanced-edition.md D1)', {}, () => {
+  const ids = (h: number, food = 100) => needsExplanations(h, food, 'enhanced');
+  assert.deepEqual(ids(80), [209, 212, 215]);
+  assert.deepEqual(ids(79), [210, 212, 215], '50..79: T210 "wächst langsamer"');
+  assert.deepEqual(ids(50), [210, 212, 215]);
+  assert.deepEqual(ids(49), [211, 213, 215], 'h < 50: T211; 30..49: T213');
+  assert.deepEqual(ids(30), [211, 213, 215]);
+  assert.deepEqual(ids(29), [211, 214, 215], 'h < 30: T214');
+  assert.equal(ids(100, 100)[2], 215);
+  assert.equal(ids(100, 99)[2], 216);
+  assert.equal(ids(100, 50)[2], 216);
+  assert.equal(ids(100, 49)[2], 217, 'food% < 50: T217');
+  assert.equal(ids(100, 0)[2], 217);
+});
+
+test('needs page: the values are C\'s `%5.1f`, padded with spaces to 5 characters', {}, () => {
+  assert.equal(f51(Math.fround(4 * Math.fround(0.2))), '  0.8', '4 inhabitants eat 0.8 per round');
+  assert.equal(f51(0), '  0.0');
+  assert.equal(f51(Math.fround(19 * Math.fround(0.2))), '  3.8');
+  assert.equal(f51(12.5), ' 12.5');
+  assert.equal(f51(123.4), '123.4');
+  assert.equal(f51(12345.6), '12345.6', 'a wider value keeps its digits');
 });

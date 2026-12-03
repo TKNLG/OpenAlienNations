@@ -1296,14 +1296,35 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
 - Summary sentence in (5,40)-(190,80): T29..T34 chosen by motivation (100 -> T29 "Deinem Volk
   geht es gut" ... 0 -> T34 "Dein Volk rebelliert", index 34 - motivation/20), green when all is
   fine, red otherwise.
-- Three indicator blocks, caption and `: %d%%` / `: %5.1f` value in pale yellow, icon at x 5,
-  caption at x 40, value at x 140, followed by a wrapped explanation (x 40..190):
+- Three indicator blocks, icon at x 5, followed by a wrapped explanation.
+  - The explanations are wrapped texts (`DVText`, os-dvf-tdb.md "Word wrap": wrap width 151,
+    14-px pitch, left / top, white) in (40,70)-(190,110), (40,112)-(190,152) and
+    (40,169)-(190,209) (C, `0041affe..0041b058`, `0041b13a..0041b196`, `0041b311..0041b371`).
+    That is 15 px below the crime and condition captions and 15 px below T193.
+  - Caption and value are **two separate point labels** (C, `0041afb2` / `0041afd5`, `0041b238`
+    / `0041b279`, `0041b2a7` / `0041b2e8`): caption at (40, y), value at (140, y), both in
+    `dv7pts2`, pale yellow (255,255,150), left / top.
+  - The value string starts with its own colon, so a short caption is followed by a gap
+    ("Kriminalität" .. ": 0%"). A caption reaching x 140 runs into it: "Zustand der Häuser: 100%"
+    reads as one string. For T193, which has its own colon, the value's colon (ink at x 145)
+    lands on the last column of the caption's "n", so only the caption's colon (x 148) shows.
+    Just draw both labels.
 
-  | y | icon | caption | explanation strings (by threshold) |
-  |---|---|---|---|
-  | 55 | `BEWOHNER` | T206 "Kriminalität" | growth/crime texts T209..T211 (*mapping approximate*) |
-  | 97 | `GEBAEUDEINFO` | T207 "Zustand der Häuser" | T212..T214 |
-  | 139 / 154 | food icon `RS\MI\NAHRUNG\MS0` | T28 "Nahrungsverbrauch", T193 "Nahrungsproduktion:" | T215..T217 |
+  | y | icon | caption | value | explanation strings (economy.md 5.7) |
+  |---|---|---|---|---|
+  | 55 | `BEWOHNER` | T206 "Kriminalität" | `: %d%%` of crime% (record +0x0F = town +0x4A4) | T209..T211 by happiness, with the original's swap |
+  | 97 | `GEBAEUDEINFO` | T207 "Zustand der Häuser" | `: %d%%` of condition% (town +0x4B0) | T212..T214 by happiness, with the swap |
+  | 139 | food icon `RS\MI\NAHRUNG\MS0` | T28 "Nahrungsverbrauch" | `: %5.1f` of **population x 0.2** (f32, town +0x44 x 0.2 at `00456d74..00456d8a`; e.g. 4 inhabitants -> "  0.8") | T215 / T216 by food%, T217 never |
+  | 154 | (same block) | T193 "Nahrungsproduktion:" | `: %5.1f` of the food production per round (town +0x70, economy.md) | |
+
+  *Checked against the running original (December 2026): "Kriminalität" and ": 0%" stand apart,
+  "Nahrungsverbrauch" shows ": 0.8" with 4 inhabitants. Until then our build joined caption and
+  value into one string and showed the food supply percent as the T28 value.*
+  - The explanation thresholds are economy.md 5.7: **Classic copies the original's swapped
+    labels** (happiness < 50 -> T210, 50..79 -> T211; < 30 -> T213, 30..49 -> T214; food% < 100 ->
+    T216, never T217). The **Enhanced Edition** shows them in their meaningful order (our fix,
+    display only): < 50 -> T211, 50..79 -> T210; < 30 -> T214, 30..49 -> T213; food% < 50 -> T217,
+    50..99 -> T216.
 
 - T35 "Sonstige Bedürfnisse:" is a point label at (5,196) in `dv7pts2`, white, h-align left,
   v-align middle (`0041b3fb`). For a point label middle means an offset of 0, so the text's top
@@ -1324,6 +1345,13 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
   rows of four, 47 px apart, from y 216; the summary sentence was clipped to (5,40)-(190,55) and
   the explanations wrapped across x 40..185.)* Our wish list (`Town.open`) keeps its own order; how it
   maps to the original's eight slots is not specified.
+  Caption and value are two point labels as above (since December 2026); `f51` formats `%5.1f`,
+  `needsExplanations` picks the explanation texts per edition (Classic swapped, Enhanced D1).
+  The explanations are wrapped in the three rects above (`wrapped`, rect (40,ey)-(190,ey+40)).
+  Compared with a screenshot of the original (Pimmons mission 1, 4 inhabitants, 800x600): the
+  four caption / value rows and the explanation lines land on the same columns and rows.
+  *(Until December 2026 the explanations started at y 69, 111 and 167, one or two rows too high,
+  in rects 28 px tall.)*
 
 #### Class 10: raw material stock (logical 5; `0041b920`, ctor `0041b5a0`)
 
@@ -1332,14 +1360,25 @@ Header `MOTIVATION`, T27 "Bedürfnisse".
   65 + 30*(s mod 3)), amount `%d` in (icon x + 35, y)-(icon x + 50, y + 30) bottom-left. Tooltip =
   good name; good 0 uses the race's raw material name T220+race ("Kakao", "Pilze", "Maden").
 - Separator (-3,160). Conversion row: "1x" in (5,200)-(35,230), raw material icon at (35,200),
-  "=2x" in (65,200)-(95,230), food icon at (95,200); question text T223+race (e.g. "Wieviel
+  "=2x" in (65,200)-(95,230), food icon at (95,200). Both texts are rect-form statics in `dv7pts2`,
+  white, **centre / middle** (C, `0041bb2d`, `0041bb97`; strings `0x4af70c`, `0x4af708`); question text T223+race (e.g. "Wieviel
   Kakao soll in Nahrung umgewandelt werden?") wrapped in (5,170)-(185,200); `SLIDERHANDEL` at
-  (5,225) with a 0..100 `RING` slider; percentage `%3d%%` right-aligned near (110..140, 227);
-  `UMWANDELN` button at (145,215), tooltip T182+race ("Kakaobestand jetzt umwandeln").
+  (5,225) with a 0..100 `RING` slider; percentage `%3d%%` (format at `0x4af700`, so padded to three
+  characters with spaces) as a `DVStatic` in (110,227)-(140,242), `dv7pts2`, white, h-align
+  right, v-align top (C, `0041bd37`), rebuilt only when the share changes; `UMWANDELN` button at
+  (145,215) (C, `0041bd7a`), tooltip T182+race ("Kakaobestand jetzt umwandeln"). **The button is
+  never shown disabled**, not even with no raw material in stock (checked against the running
+  original, December 2026). *(Until December 2026 our build drew the bar at (5,230), the
+  percentage as a point label at (118,236) and the button at (150,225), with the disabled look
+  while the raw material stock was 0.)*
   Moving the slider sends command 0x57 with the percentage at once (`0041b7a0`): it is the
   town's standing conversion share, applied to every later crop delivery; the button sends 0x57
   with 0xFF, "convert that share of the stock now" (`docs/game/economy.md` 7 "The conversion
   ring").
+- *Our build* (`hud-pages.ts` `stockPage`): the bottom row as above since December 2026. Compared
+  with a screenshot of the original (Pimmons mission 1, mushroom stock 0, share 0%): bar, ring,
+  percentage, button, "1x" and "=2x" land on the same pixels. *(Until December 2026 "1x" and
+  "=2x" were left-aligned in their boxes, 11 and 7 px left of the original.)*
 
 #### Class 4: research (logical 2; `0041a420`)
 

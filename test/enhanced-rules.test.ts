@@ -288,6 +288,11 @@ test('R3: the crop ring on a real mission through the convert command, both edit
     w.schedule({ type: 'convert', player: me, town: t.id, percent: 255 });
     steps(w, 2);
     assert.deepEqual([t.stock[0], t.stock[4]], [3, 3 * k], `${ed}: convert now`);
+    // UMWANDELN is never disabled (side-panel.md class 10): with no raw material it does nothing
+    t.stock[0] = 0;
+    w.schedule({ type: 'convert', player: me, town: t.id, percent: 255 });
+    steps(w, 2);
+    assert.deepEqual([t.stock[0], t.stock[4], t.cropPct], [0, 3 * k, 50], `${ed}: convert now with an empty stock`);
   }
 });
 

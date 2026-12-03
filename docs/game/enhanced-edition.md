@@ -40,6 +40,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R2 | map types for free play and multiplayer | implemented (December 2026), ships with the Gold Edition data |
 | R3 | food rebalance | implemented (December 2026): option A |
 | R4 | selections of more than 12 units | implemented (December 2026) |
+| D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
 
 ### R1 Peace time
 

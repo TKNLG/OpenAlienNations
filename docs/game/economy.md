@@ -845,7 +845,8 @@ happiness) and picks its labels like this:
   different colour when h != 100.
 - Growth label from h: h >= 80 -> #209 "wächst und gedeiht"; h < 50 -> #210 "wächst langsamer";
   50..79 -> #211 "wächst sehr langsam". (The two lower labels are swapped relative to their
-  meaning: an original bug. Reproduce or fix as desired; it is display only.)
+  meaning: an original bug, display only. Classic reproduces it; the Enhanced Edition shows the
+  labels in their meaningful order, side-panel.md class 8.)
 - House condition label from **h** (not from condition%): h >= 50 -> #212 "well kept"; h < 30
   -> #213 "beginning to decay"; 30..49 -> #214 "decaying" (same swap).
 - Food label: food% >= 100 -> #215 "well supplied", below 100 -> #216 "too little food". #217
