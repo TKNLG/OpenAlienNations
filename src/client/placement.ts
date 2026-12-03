@@ -9,7 +9,7 @@
 // state, so this test exists only here; the simulation re-checks the build and found-town commands
 // without fog or territory (`canPlaceSite`, `canFound(..., false)`).
 
-import type { World } from '../engine/world.ts';
+import type { World, Entity } from '../engine/world.ts';
 import type { Town } from '../engine/economy.ts';
 import type { ObjectRule } from '../formats/odb.ts';
 import type { Vision } from './vision.ts';
@@ -38,11 +38,13 @@ export function placementAllowed(w: World, t: Town, r: ObjectRule, x: number, y:
  * The UI's click test (and ghost colour) for the founder's `GRUENDEN` town hall (units-and-jobs.md
  * 11.1, 6.1.1 "Founding uses the same path"): the town-hall rule (free area, slope, outside every
  * territory) plus the same sight test as every building. The founder has no fog exemption:
- * explored-but-fogged and unexplored cells are refused alike.
+ * explored-but-fogged and unexplored cells are refused alike. Enhanced Edition (rule R5): with the
+ * founder given, a site on another landmass than his is refused too (`Logistics.foundReachable`,
+ * always true in Classic).
  */
-export function foundingAllowed(w: World, race: number, x: number, y: number, v: Vision | null | undefined): boolean {
+export function foundingAllowed(w: World, race: number, x: number, y: number, v: Vision | null | undefined, founder?: Entity): boolean {
   const r = w.rules.get(((race << 16) | TOWN_HALL) >>> 0);
-  return !!r && w.logistics.canFound(race, x, y, true) && footprintInSight(v, r, x, y);
+  return !!r && w.logistics.canFound(race, x, y, true) && footprintInSight(v, r, x, y) && (!founder || w.logistics.foundReachable(founder, x, y));
 }
 
 /**

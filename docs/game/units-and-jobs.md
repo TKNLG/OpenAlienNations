@@ -4662,7 +4662,9 @@ Then:
 - it must not be inside a building;
 - its type is not checked: only the UI makes it a founder.
 
-If either test fails, the command is dropped silently.
+If either test fails, the command is dropped silently. Nothing asks whether the founder can walk
+to the site (11.6 "A site the founder cannot walk to"); the Enhanced Edition adds that test
+(`enhanced-edition.md` R5).
 
 **Founding** (`00464aa0`, a method of the unit), in this order:
 
@@ -4850,7 +4852,7 @@ inside) therefore destroys nothing. Every other end destroys the hall:
 
 | event | how the job ends |
 |---|---|
-| path or entry fails (unreachable site: 15 re-plans, 4.1) | job fails, returns 0 |
+| path or entry fails (unreachable site 15 or more cells away: 15 re-plans, 4.1; nearer, see "A site the founder cannot walk to" below) | job fails, returns 0 |
 | player gives the founder any other order (right-click, move, patrol, another `GRUENDEN`) | the order cancels the job; the scheduler deletes it at its next slot |
 | founder is killed | death cancels his job (combat.md 10.1) *(I: his home town pointer is kept on death)* |
 | any of these during the 20-tick pause after completion | the same, but the destroyed hall is the completed, inactive one |
@@ -4898,6 +4900,35 @@ Consequences:
   with an orphaned site, rare)*.
 - **An empty town** (its site gone) is destroyed as above. Its object is freed when the last
   reference goes. Nothing re-founds it.
+- **Quirk, a site the founder cannot walk to** (C at instruction level, December 2026: the
+  tolerance test in `0047fc00` at `0x47fd96`..`0x47fd9f` jumps to `0x47fe52`, which returns 0 with
+  the walk's success byte +0x19 set to 1; the found-town run `00479410` reads only that byte at
+  `0x47944f` before it completes the hall at `0x479497`; the go-to and the enter job ignore their
+  walks' results, 4.2, 4.10). Neither the command's re-check (11.2) nor the computer player's site
+  test (11.7) asks whether the founder can walk to the site. When he cannot (the site lies on other
+  land across water), every plan of the job's walk fails and the walk plans again at its next run
+  (4.1). Before each new plan the arrival tolerance compares the distance d (max + min/2) from the
+  founder's cell to the walk's goal (the go-to cell at the hall's entrance, 4.8) with the number of
+  plans made:
+  - **d ≤ 14**: after d failed plans the tolerance ends the walk **with success**, although the
+    founder has not moved. The job completes the site at once (work animation, mentor#19), its
+    go-to 20 ticks later fails its walk the same way, and the enter job lets him in from where he
+    stands: the founder vanishes on his shore and the new town is active on the other. Time to the
+    completion: 3 + 4 + ... + (2 + d) ticks of plan delays (plus the searches), the same again for
+    the go-to.
+  - **d ≥ 15**: the 15th plan fails, the walk fails (about 150 ticks after the command), the job
+    ends and its destructor destroys the site and the town as in the table.
+
+  On the original's own maps this does not arise: every base mission map (the 40 of the campaigns
+  and tutorials) and every free-play terrain scanned (30 seeds per size, 90 in all) have a single
+  landmass (land cells connected through their eight neighbours; December 2026), and in the add-on
+  a land walk toward another island fails at once (`addon.md` 2.5), so there the job fails and the
+  town is destroyed.
+  It shows on the Enhanced Edition's map types without ships (`enhanced-edition.md` R2), where rule
+  R5 removes it; Classic keeps it. Our build reproduces it (measured on R2 maps: a founder on the
+  mainland 9..14 cells from an island site's entrance completed it 79..137 ticks after the command
+  and was inside 257..430 ticks after it without taking a step; at 15 or more the town was destroyed
+  at tick 154 and the founder, with no other town, died).
 - **Repeated attempts.** Every found-town command creates a new town with a new id, also on the
   very spot of an earlier failed one; a failed one is never reused. Destroyed towns leave the
   nation's town list once freed (`combat.md` 10.4 "Lifetime"), so any number of failed
@@ -4919,7 +4950,9 @@ on with nothing left.
   site. It calls the founding routine `00464aa0` **directly**, without command 19 and its
   checks, as soon as its founder (outside any building) is 8..15 cells from the target, so the
   founder walks the last 8..15 cells under job 0x0E. Its site test (`00467e10`) has no
-  visibility rule.
+  visibility rule, and neither the site test nor the founder's goal (a free land cell 8..15 from
+  the site, `0046ef70`) asks for a way there: a goal across water from the site is walked to and
+  the founding from there follows the quirk of 11.6 "A site the founder cannot walk to".
 - At founding: no leisure job, research slider 40, AI planner objects created (11.2).
 - At activation: planner jobs scheduled after 1/16/33 ticks; births and start goods follow the
   same rules. An AI founding in play normally already has a town, so the new town gets 10 wood,

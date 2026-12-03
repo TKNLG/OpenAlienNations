@@ -825,7 +825,8 @@ class Game implements HudHost {
   /** 11.1 click test: free area, flat enough, outside every town area, in sight (fog-of-war.md 6; MAGICEYE does not lift it) */
   private canFoundHere(x: number, y: number): boolean {
     const w = this.world;
-    return !!w && foundingAllowed(w, this.player, x, y, this.vision);
+    const founder = w && this.founding !== null ? w.get(this.founding) : undefined;
+    return !!w && foundingAllowed(w, this.player, x, y, this.vision, founder);
   }
 
   /**

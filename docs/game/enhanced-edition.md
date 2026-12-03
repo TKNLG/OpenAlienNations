@@ -46,6 +46,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R2 | map types for free play and multiplayer | implemented (December 2026), ships with the Gold Edition data |
 | R3 | food rebalance | implemented (December 2026): option A |
 | R4 | selections of more than 12 units | implemented (December 2026) |
+| R5 | founding only where the founder can walk (the original founds across water within 14 cells) | implemented (December 2026) |
 | D2 | research page fixes: stop quirk, toggle stall, orphaned marks, stale list, library price (keeps "stop first" and one town per invention) | implemented (December 2026) |
 | D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
 
@@ -325,6 +326,69 @@ and the group page shows 12 portraits (`ui/side-panel.md` 5.2 class 2). Enhanced
   (0.13 ms with 12), the group page drawing only the visible portraits.
 - Tests: `test/enhanced-rules.test.ts` (limits per edition, a 100-unit move and order, a 100-id
   move through the multiplayer server with both peers in sync).
+
+### R5 Founding only where the founder can walk
+
+Classic (the original): neither the found-town command nor the computer player's site test asks
+whether the founder can walk to the site, and the walk's arrival tolerance lets a founder who
+cannot reach the site's entrance but stands within 14 cells of it (max + min/2) complete the hall
+and enter it from his own shore (`units-and-jobs.md` 11.6 "A site the founder cannot walk to").
+The original's maps offer no such site (one landmass each, 11.6); the map types of R2 without
+ships do. Play-test
+report (December 2026): a town on an island no unit could walk to, its founder "teleported"
+there. Classic keeps the quirk.
+
+Rule (Enhanced only, for every nation):
+
+- A founding is carried out only when the site lies on the founder's **landmass**: the land
+  cells connected to the founder's cell through their eight neighbours (the path planner steps
+  diagonally between two water cells, `units-and-jobs.md` 4.1, so two pieces of land touching
+  at a corner are one landmass); in add-on worlds the island of the add-on's island grid, the
+  same test the add-on walk makes (`addon.md` 2.5).
+- Otherwise the order does nothing (as an invalid click): no town, no site, the founder goes on
+  with what he was doing. In add-on worlds the original creates the town and destroys it at once
+  when the walk fails; the Enhanced Edition creates none.
+- The `GRUENDEN` ghost is red over a site on another landmass than the founder's.
+- A founder's right-click on an own town-hall site on another landmass is no founding order (he
+  answers it like any unit that cannot found there).
+- The walk itself is unchanged: a site on the founder's landmass that the planner cannot reach
+  in time (a long detour) still fails after 15 plans, as in Classic.
+- Computer players choose founding sites on a landmass of one of their towns and send a founder
+  of that landmass (2.7); in add-on worlds the founder's ship trip stays as it is (2.11).
+
+*Our build (December 2026):*
+
+- **Landmass.** `World.landMass(x, y)`: in add-on worlds the island id (0 = water), otherwise the
+  label of the cell's 8-connected group of land cells (0 = water), computed from the terrain's
+  current water at first use and again after a foundation paved a water cell (possible at a
+  computer town hall: its site test, `00467e10`, leaves the outer row of the pad unchecked, and
+  the foundation paves the whole pad, `units-and-jobs.md` 6.6), so the labels depend on the
+  terrain alone, not on when they are made (a client's ghost may ask first). Derived data: not
+  saved, not hashed, the same on every machine.
+  `World.sameLand(a, b)`: both labels equal, or one of them 0 (as the add-on walk test).
+- **Order.** `Logistics.foundReachable(u, x, y)`: Classic always true; Enhanced the founder's cell
+  and the site's anchor cell (a footprint cell, land by the site test) on one landmass.
+  `Logistics.found` tests it before anything is created, so the player's command (also from a
+  network peer, World command handling) and the computer player's founding (`found(..., false)`)
+  both obey it; the right-click retarget onto an own town-hall site tests it too.
+- **Ghost.** `foundingAllowed` (`client/placement.ts`) takes the founder and adds the same test
+  (checked in headless Chromium on the Seen map of seed 1: red over the lake island, green on the
+  founder's shore).
+- **Computer player.** `expansion.ts`: `townSite` keeps only candidates and exact sites on a
+  landmass of one of the nation's towns (worlds without ships); the mission's founder is taken
+  from that landmass; `foundingRun` gives the site up when its founder stands on another
+  landmass (no ship), founds only from the site's landmass and walks only to an approach cell on
+  it (2.7 "Reachable sites").
+- Measured (R2 maps, base rules, the human's founder): before, a founder on the mainland 9..14
+  cells from an island site's entrance founded there without a step (Classic and Enhanced
+  alike; at 15 or more the town was destroyed and the lone founder died); after, the Enhanced
+  order is refused and the founder stays; Classic is unchanged. The computer player could do the
+  same through its approach cell (2.7 "Reachable sites", observed in a set-up mission), though in
+  nine ordinary R2 worlds it founded no town off the mainland; which founder made the report's
+  town is not known.
+- Tests: `test/enhanced-reach.test.ts` (the landmass; Classic founds across the water; Enhanced
+  refuses the order, the ghost and the direct founding on an island and allows a founding on the
+  mainland; the computer player's mission gives an island site up; the army of 2.9 "Reach").
 
 ### D2 Research page fixes (maintainer's choice "B", December 2026)
 
@@ -794,6 +858,19 @@ builders).
   original's steps a..f; a mission that finds no site, cannot reach it (no approach cell, or five
   failed walks) or runs longer than 9,000 ticks releases its founder and marks the site given up
   (the last 16).
+- **Reachable sites** (R5, December 2026). In worlds without ships the candidates and the exact
+  site of the ring walk lie on the landmass of one of the nation's towns, and the mission's
+  founder is one standing on the site's landmass; a running mission whose founder stands on
+  another landmass gives the site up. In every world the founder founds only from the site's
+  landmass, and his goal is the original's approach cell if it lies there, else the first cell of
+  the same 30-ring search that does (`approachOn`; in the add-on he sails there, 2.11). Before,
+  an approach cell across the water from an island site made the founder found from the other
+  shore (`units-and-jobs.md` 11.6): a mission with an island site of the Binnenmeer map of seed 2
+  and its founder on the mainland shore 12 cells away founded the island town at once, the
+  founder was inside 298 ticks later without a step; now the mission gives the site up. In
+  ordinary games this was rare: nine R2 worlds (three computer players, Mittel, 60,000 ticks)
+  founded 75 towns, none off the mainland and no founding site off it, the same before and after;
+  on maps with one landmass nothing changes (benchmark hashes identical).
 
 ### 2.8 Research (fixes S7)
 
@@ -927,6 +1004,37 @@ attacks first, strong defence, fast expansion), 5 escalating (army size grows wi
   wants a truce with is left alone, raids too; without contact every hostile nation), scored by its defence power (twice for the opportunist), 500
   per cell of distance, minus 2,000 per grudge point, plus 50 per tenth of the opinion (2.10);
   a town the army retreated from is skipped for 6,000 ticks.
+- **Reach** (December 2026, after a play-test report from an R2 map without ships: Sajiki armies
+  gathering at the coast opposite an island town). An army walks, so a target town counts only
+  when one of the nation's towns stands on its landmass (`World.landMass`, R5); the distance in
+  the score is measured from those towns only. In add-on worlds a town on another island counts
+  as before (the army sails) while the nation has a transport ship; without one it does not (a
+  shipyard alone does not do: the naval planner orders transports only while more than 3 requests
+  wait, `addon.md` 8.4, and an army makes one request per island). The rally's
+  home town is the nation's town nearest to the aim on the aim's landmass. When hostile towns
+  exist but none is in reach, the towns get no offence wants (C for hunters, soldiers and
+  priests): no army forms for a war it cannot fight; the defence floor stays. Raids: only targets
+  on the rally's landmass (add-on: its island, as before), also the next target after a kill;
+  the army's skirmish targets: only enemy units on a landmass its members stand on. Diplomacy and war are
+  not changed: a nation out of reach can still be at war.
+  *Measured* (the island harness: an idle human whose only town stands on an island of the
+  Binnenmeer map of seed 1, 37 cells off the nearest computer town, two Enhanced computer players,
+  60,000 ticks): before, all 10 armies of both nations went for the island town, the armies spent
+  39,800 and 40,100 of the 60,000 ticks in the field against it without ever taking it, their
+  members stood idle by the water for 845,000 unit-ticks, 3 raids went for its people; the two
+  computer nations never fought each other. After, no army, raid or rally aim against it; from
+  tick 44,750 the two nations fought each other (11 armies, 5 raids, all on the mainland). On
+  maps with one landmass nothing changes: the benchmark (three computer players, 5 seeds,
+  120,000 ticks) gives bit-identical world hashes at every report. Add-on worlds (Gold data,
+  three computer players, development Mittel, 60,000 ticks): R2 maps with "Seefahrt: Ja"
+  (Binnenmeer and Küsten, two seeds each) bit-identical (no nation started off the mainland, so
+  no army had to cross there); island free play (six seeds) differs through the transport
+  condition only (with it switched off the hashes match): before, 15 armies crossed the water (one
+  never reached its attack), 2 took a town, 34 towns stood at the end; after, 21 crossed (every one
+  launched with a transport at home, every one reached its attack), 4 took a town, 33 towns. Every
+  crossing army before the change had a transport too. For comparison only (Classic has no R2
+  maps): the Classic computer player on the same island map also sends its armies at the island
+  town (594,000 fighter-ticks of attack orders across the water in 40,000 ticks).
 - **Launch and march.** The pool units within 15 cells of the rally that stand still are the
   army (priests of the pool go along). Staging point: 40 cells from the target's town hall
   toward the rally, further out (up to 70) until outside the target race's territory. The army

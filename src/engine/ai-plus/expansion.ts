@@ -255,8 +255,10 @@ export function expansionThink(plus: AiPlus, ps: AiPlayer): boolean {
   ai.town(large.id)!.C[U.Founder] = 1;
   if (x.found) return true;
   let f: Entity | undefined;
+  // R5: without ships only a founder on the site's landmass can found there
+  const reach = (e: Entity) => w.addon || w.sameLand(...ai.cell(e), x.site[0], x.site[1]);
   for (const t of [large, ...towns]) {
-    f = w.entities.find(e => e.kind === KIND_UNIT && e.town === t.id && (e.oid & 0xffff) === U.Founder && (e.oid >>> 16) === t.race && ai.free(e) && e.inside < 0);
+    f = w.entities.find(e => e.kind === KIND_UNIT && e.town === t.id && (e.oid & 0xffff) === U.Founder && (e.oid >>> 16) === t.race && ai.free(e) && e.inside < 0 && reach(e));
     if (f) break;
   }
   if (!f) return true;
@@ -302,6 +304,7 @@ function townSite(plus: AiPlus, race: number): [number, number] | null {
     const b = ((ey >> 3) & gm) * G + ((ex >> 3) & gm);
     if (cls === NC.Tree) trees[b]++; else stones[b]++;
   }
+  const lands = ownLands(ai, race);
   const cands: [number, number][] = [...ai.points(3)];
   for (const [tx, ty] of own) for (let dy = -OWN_MAX; dy <= OWN_MAX; dy += 8) for (let dx = -OWN_MAX; dx <= OWN_MAX; dx += 8) cands.push([tx + dx, ty + dy]);
   const scored: [number, number, number][] = [];
@@ -311,6 +314,7 @@ function townSite(plus: AiPlus, race: number): [number, number] | null {
     if (seen.has(ci)) continue;
     seen.add(ci);
     if (w.terrain.cls[ci] === CLASS_WATER || w.territory.ownerAt(cx, cy) >= 0) continue;
+    if (lands && !lands.has(w.landMass(cx, cy))) continue;
     let bad = false;
     for (let k = 0; k + 1 < x.bad.length; k += 2) if (ai.dist(cx, cy, x.bad[k], x.bad[k + 1]) < 8) bad = true;
     if (bad) continue;
@@ -334,10 +338,37 @@ function townSite(plus: AiPlus, race: number): [number, number] | null {
   }
   scored.sort((a, b) => b[0] - a[0] || a[2] - b[2] || a[1] - b[1]);
   for (const [, cx, cy] of scored.slice(0, 6)) {
-    const site = w.naval.siteSearch(cx, cy, 20, (sx, sy) => ai.siteValid(race, sx, sy));
+    const site = w.naval.siteSearch(cx, cy, 20, (sx, sy) => ai.siteValid(race, sx, sy) && (!lands || lands.has(w.landMass(sx, sy))));
     if (site) return site;
   }
   return null;
+}
+
+/**
+ * R5 (enhanced-edition.md): in a world without ships a founder can found only on his own
+ * landmass, so sites only on the landmasses of the nation's towns (null in add-on worlds, where
+ * the founder sails, 2.11)
+ */
+function ownLands(ai: Ai, race: number): Set<number> | null {
+  const w = ai.w;
+  if (w.addon) return null;
+  const s = new Set<number>();
+  for (const t of w.economy.towns) if (t && t.alive && t.race === race) s.add(w.landMass(t.x, t.y));
+  return s;
+}
+
+/**
+ * The founder's goal (1.12 step f): the original's approach cell (`Ai.approachCell`) when it lies on
+ * the site's landmass, else the first cell of the same search that does (R5: a goal across the
+ * water would leave the founder on the wrong shore)
+ */
+function approachOn(ai: Ai, x: number, y: number): [number, number] | null {
+  const w = ai.w, c = ai.approachCell(x, y);
+  if (!c || w.sameLand(c[0], c[1], x, y)) return c;
+  return w.naval.siteSearch(x, y, 30, (px, py) => {
+    const d = ai.dist(px, py, x, y);
+    return d >= 8 && d <= 15 && !w.blocked[(py << w.bits) | px] && w.landMass(px, py) !== 0 && w.sameLand(px, py, x, y);
+  });
 }
 
 /** remember a founding site that did not work out (the last 16) */
@@ -398,9 +429,12 @@ export function foundingRun(plus: AiPlus, job: Job): number | undefined {
     if (d.length > 5) d[5] = 0;
     return 50;
   }
+  // R5: the founder can found only on his landmass; without ships one on another landmass never gets there
+  const sameLand = w.sameLand(...ai.cell(f), d[2], d[3]);
+  if (!sameLand && !w.addon) { giveUp(x, d[2], d[3]); return stop(f); }
   const dist = ai.distTo(f, d[2], d[3]);
-  // d: 8..15 cells from the site: the town is founded there (the engine's founding)
-  if (dist >= 8 && dist <= 15) {
+  // d: 8..15 cells from the site (and on its landmass, R5): the town is founded there (the engine's founding)
+  if (dist >= 8 && dist <= 15 && sameLand) {
     const j = f.job ? w.sched.get(f.job) : undefined;
     if (j && !j.cancelled && j.kind === 0x0e) return 50;
     f.group = Grp.None;
@@ -421,8 +455,8 @@ export function foundingRun(plus: AiPlus, job: Job): number | undefined {
     if (j && !j.cancelled && j.kind === NJ.Wait && d[5] && !w.naval.requestOpen(ps.race, d[5])) lg.cancelJob(f);
     return 50;
   }
-  // f: a free cell 8..15 from the site; on another island a ship is asked for
-  const c = ai.approachCell(d[2], d[3]);
+  // f: a free cell 8..15 from the site, on its landmass (R5); on another island a ship is asked for
+  const c = approachOn(ai, d[2], d[3]);
   if (!c) { giveUp(x, d[2], d[3]); d[4] = 0; return 50; }
   if (w.addon) {
     const here = w.islandAt(...ai.cell(f)), there = w.islandAt(c[0], c[1]);

@@ -2760,6 +2760,17 @@ export class Logistics {
     return true;
   }
 
+  /**
+   * Enhanced rule R5 (enhanced-edition.md): a founding only on the founder's landmass (the site's
+   * anchor cell, a footprint cell and so land). Classic has no such test: there the arrival
+   * tolerance founds across water within 14 cells (units-and-jobs.md 11.6, quirk kept).
+   */
+  foundReachable(u: Entity, x: number, y: number): boolean {
+    if (this.w.edition !== 'enhanced') return true;
+    const [ux, uy] = this.cellOf(u);
+    return this.w.sameLand(ux, uy, x, y);
+  }
+
   /** "found town" command (11.2): new town + town-hall site at (x, y), the founder walks there */
   found(u: Entity, x: number, y: number, test = true): boolean {
     const race = u.oid >>> 16;
@@ -2767,6 +2778,7 @@ export class Logistics {
     // `test` false: the computer player's founding (`DVUnit::FoundCity` at its checked site, no
     // placement test of its own, ai-diplomacy-trade.md 1.12)
     if (test && !this.canFound(race, x, y, false)) return false;
+    if (!this.foundReachable(u, x, y)) return false;
     const r = this.w.rules.get(((race << 16) | T.TownHall) >>> 0)!;
     this.cancelJob(u);
     const m = this.w.size - 1;
@@ -3189,7 +3201,7 @@ export class Logistics {
         // a founder on an own town-hall site (any town of the nation): found-town job toward it,
         // no repeated-order test (3.2 "Unarmed units and foreign buildings"; our job completes the
         // clicked site, the original the founder's own town's first hall, 11.6 "retarget")
-        if (ut === T.Founder && this.type(target) === T.TownHall && !target.complete && target.alive) {
+        if (ut === T.Founder && this.type(target) === T.TownHall && !target.complete && target.alive && this.foundReachable(u, ...this.cellOf(target))) {
           this.assign(u, LJ.Found, 1, [0, target.id, 0]);
           continue;
         }

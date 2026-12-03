@@ -25,7 +25,7 @@ import type { Ai, AiPlayer } from '../ai.ts';
 import type { AiTown } from '../ai-town.ts';
 import { aliveTown, attackTarget, AI_ATTACK_DELAY } from '../ai-town.ts';
 import { AiJob, Grp, U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from '../ai-defs.ts';
-import { NJ } from '../naval.ts';
+import { NJ, ShipType } from '../naval.ts';
 import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
 import { humanNeedBuildings } from './needs.ts';
@@ -358,7 +358,10 @@ export function militaryThink(plus: AiPlus, ps: AiPlayer): boolean {
   const v = view(ai);
   // the target the rally faces, and a launch when the army is ready
   const pool = poolUnits(ai, m, race);
-  const ranked = rankTargets(plus, ps, m, v, towns);
+  const cut = { n: 0 };
+  const ranked = rankTargets(plus, ps, m, v, towns, cut);
+  // every enemy town out of reach (another landmass, no ships): no offensive troops (2.9 "Reach")
+  if (!ranked.length && cut.n) for (const t of towns) { const s = ai.town(t.id)!; for (const ty of FIGHTERS) s.C[ty] = 0; s.C[U.Priest] = 0; }
   const best = ranked[0];
   const kept = ranked.find(c => c.t.id === m.aim);
   setRally(ai, m, towns, kept && best && kept.score <= best.score + Math.abs(best.score >> 2) ? kept.t : best ? best.t : undefined);
@@ -534,11 +537,12 @@ interface Candidate { t: Town; def: number; score: number }
  * the army retreated from is avoided for 6,000 ticks. The builder only targets nations that
  * attacked it in the last 18,000 ticks.
  */
-function rankTargets(plus: AiPlus, ps: AiPlayer, m: MilNation, v: View, mine: Town[]): Candidate[] {
+function rankTargets(plus: AiPlus, ps: AiPlayer, m: MilNation, v: View, mine: Town[], cut?: { n: number }): Candidate[] {
   const ai = plus.ai, w = ai.w, eco = w.economy, tick = w.tick, per = persona(ai, ps);
   const op = plus.nation(ps.race).dip.op ?? [0, 0, 0];
   const want = plus.nation(ps.race).dip.want ?? [1, 1, 1];
   const out: Candidate[] = [];
+  const sail = w.addon && canSail(ai, ps.race);
   for (let r = 0; r < 3; r++) {
     // hostile, and the opinion asks for war (a nation it wants a truce with is left alone, 2.10)
     if (r === ps.race || !ai.hostile(ps.race, r) || (want[r] ?? 1) >= 2) continue;
@@ -549,9 +553,12 @@ function rankTargets(plus: AiPlus, ps: AiPlayer, m: MilNation, v: View, mine: To
       const t = eco.towns[id];
       if (!t || !t.alive) continue;
       if (m.back[0] === t.id && tick - m.back[1] < 6000) continue;
+      // only towns the army can reach: on the landmass of one of the nation's towns, or by ship
+      const near = reachFrom(ai, mine, t, sail);
+      if (!near.length) { if (cut) cut.n++; continue; }
       const def = powerNear(ai, v, r, t.x, t.y, R);
       let d = Infinity;
-      for (const o of mine) d = Math.min(d, ai.dist(o.x, o.y, t.x, t.y));
+      for (const o of near) d = Math.min(d, ai.dist(o.x, o.y, t.x, t.y));
       // the opinion (tenths) weighs in: the nation it likes least is attacked first
       const score = def * (ps.profile === 1 ? 2 : 1) + d * 500 - (m.grudge[r] >> 4) * 2000 + (op[r] ?? 0) * 50;
       out.push({ t, def, score });
@@ -561,12 +568,32 @@ function rankTargets(plus: AiPlus, ps: AiPlayer, m: MilNation, v: View, mine: To
 }
 
 /**
+ * Reachability of a target town (2.9 "Reach"): the nation's towns on its landmass (an army walks,
+ * `World.landMass`), or, in add-on worlds while the nation can carry troops (`sail`), all of them
+ */
+function reachFrom(ai: Ai, mine: Town[], t: Town, sail: boolean): Town[] {
+  if (sail) return mine;
+  return mine.filter(o => ai.w.sameLand(o.x, o.y, t.x, t.y));
+}
+
+/**
+ * add-on: the nation has a transport ship. A shipyard alone is not enough: the naval planner orders
+ * transports only while more than 3 requests wait (addon.md 8.4), and an army makes one per island
+ */
+function canSail(ai: Ai, race: number): boolean {
+  for (const e of ai.w.entities) if (e.alive && e.kind === KIND_UNIT && e.owner === race && raceOf(e) === race && typeOf(e) === ShipType.Transport) return true;
+  return false;
+}
+
+/**
  * The rally point: inside the home territory (the nation's town nearest to the intended target, else
  * its first town), 12 cells from the town hall toward the target; kept while home and aim stay.
  */
 function setRally(ai: Ai, m: MilNation, towns: Town[], aim: Town | undefined): void {
-  let home = towns[0];
-  if (aim) for (const t of towns) if (ai.dist(t.x, t.y, aim.x, aim.y) < ai.dist(home.x, home.y, aim.x, aim.y)) home = t;
+  // the home town on the aim's landmass (2.9 "Reach"; in add-on worlds the army sails)
+  const homes = aim && !ai.w.addon ? towns.filter(t => ai.w.sameLand(t.x, t.y, aim.x, aim.y)) : towns;
+  let home = homes[0] ?? towns[0];
+  if (aim) for (const t of homes) if (ai.dist(t.x, t.y, aim.x, aim.y) < ai.dist(home.x, home.y, aim.x, aim.y)) home = t;
   const aimId = aim ? aim.id : -1;
   if (m.home === home.id && m.aim === aimId && m.rx | m.ry) return;
   m.home = home.id; m.aim = aimId;
@@ -754,9 +781,12 @@ function assignTargets(ai: Ai, m: MilNation, tt: Town, fighters: Entity[], v: Vi
   const avail = fighters.filter(u => u.inside < 0 && job(ai, u)?.kind !== NJ.Wait);
   if (!avail.length) return;
   const [cx, cy] = centre(ai, avail);
+  // not across the water: only foes on a landmass the members stand on (2.9 "Reach"; add-on: as before)
+  const lands = w.addon ? null : new Set(avail.map(u => w.landMass(...ai.cell(u))));
   const foes = v.armed[tt.race].filter(e => {
     if (!w.combat.valid(e)) return false;
     const [ex, ey] = ai.cell(e);
+    if (lands && !lands.has(w.landMass(ex, ey))) return false;
     return ai.dist(ex, ey, m.tx, m.ty) < R || ai.dist(ex, ey, cx, cy) < 12;
   });
   let targets: Entity[];
@@ -861,8 +891,8 @@ function considerRaid(ai: Ai, ps: AiPlayer, m: MilNation, per: Persona, v: View,
     if (!per.first && !(m.hit[r] >= 0 && tick - m.hit[r] < 18000)) continue;
     if (!raidable(ai, e, r)) continue;
     const [x, y] = ai.cell(e);
-    // add-on: raids walk, so only targets on the rally's island
-    if (w.addon && w.islandAt(x, y) !== w.islandAt(m.rx, m.ry)) continue;
+    // raids walk, so only targets on the rally's island (add-on) or landmass (2.9 "Reach")
+    if (w.addon ? w.islandAt(x, y) !== w.islandAt(m.rx, m.ry) : !w.sameLand(x, y, m.rx, m.ry)) continue;
     const d = ai.dist(x, y, m.rx, m.ry);
     if (d >= bd || !safe(ai, v, r, x, y, pp)) continue;
     best = e; bd = d;
@@ -889,6 +919,7 @@ function nextRaidTarget(ai: Ai, v: View, race: number, x: number, y: number, par
   for (const e of ai.w.combat.scan(x, y, 15)) {
     if (!raidable(ai, e, race)) continue;
     const [ex, ey] = ai.cell(e);
+    if (!ai.w.addon && !ai.w.sameLand(ex, ey, x, y)) continue;
     const d = ai.dist(ex, ey, x, y);
     if (d < bd && safe(ai, v, race, ex, ey, party)) { best = e; bd = d; }
   }

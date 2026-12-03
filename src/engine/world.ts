@@ -21,6 +21,7 @@ import type { MapOrder } from '../formats/mission.ts';
 import { BuildingFlag } from '../formats/odb.ts';
 import { Naval, isNavalJob, goldDefaults, ADDON_TYPES, type GoldOptions, type NavalSnapshot } from './naval.ts';
 import { AO_CLASS_SEA, AO_MOUNTAIN, labelIslands, type AddonTerrain } from '../world/addon-terrain.ts';
+import { components } from '../world/map-types.ts';
 import { Motion, isMotionJob, WS, WalkResult, type FidgetCommand } from './motion.ts';
 import { ring } from './ai-defs.ts';
 import { Territory, type TerritorySnapshot } from './territory.ts';
@@ -458,6 +459,8 @@ export class World {
   /** town territory and border stones (economy.md 11) */
   readonly territory: Territory;
   private planner: Planner | null = null;
+  /** base worlds: landmass label per cell (`landMass`), made at first use, dropped when a foundation paves water; derived, not saved */
+  private masses: Int32Array | null = null;
 
   /** `restoredEdition`: the edition of a world rebuilt from a snapshot (restore passes no setup) */
   constructor(terrain: Terrain, objects: MapObject[], rules: Map<number, ObjectRule> = new Map(), setup?: WorldSetup, restoredEdition?: Edition) {
@@ -765,6 +768,26 @@ export class World {
 
   /** island id of a cell (addon.md 2.4): 0 on water and on base maps */
   islandAt(x: number, y: number): number { return this.island ? this.island[this.cell(x, y)] : 0; }
+
+  /**
+   * The landmass of a cell (enhanced-edition.md R5), 0 for water: in add-on worlds the island id
+   * (the add-on walk's own test, addon.md 2.5), otherwise the label of the cell's group of land
+   * cells connected through their eight neighbours (the planner steps diagonally between two
+   * water cells, units-and-jobs.md 4.1). Made from the terrain's current water at first use and
+   * made again after a foundation paved a water cell (`foundation`), so the labels are a function
+   * of the terrain alone, whenever they are made (a client's ghost may ask first): derived data,
+   * not saved, not hashed, the same on every machine.
+   */
+  landMass(x: number, y: number): number {
+    if (this.island) return this.island[this.cell(x, y)];
+    if (!this.masses) { const cls = this.terrain.cls; this.masses = components(this.size, this.bits, i => cls[i] !== CLASS_WATER, true).comp; }
+    return this.masses[this.cell(x, y)];
+  }
+  /** two cells on one landmass; a 0 (water, or no island id) on either side counts as the same, as the add-on walk test */
+  sameLand(ax: number, ay: number, bx: number, by: number): boolean {
+    const a = this.landMass(ax, ay), b = this.landMass(bx, by);
+    return a === 0 || b === 0 || a === b;
+  }
 
   /** a ship (behaviour class 14, add-on) */
   isShip(e: Entity): boolean { return this.addon && e.kind === Kind.Unit && this.rules.get(e.oid)?.cls === 14; }
@@ -1172,6 +1195,9 @@ export class World {
     for (let xx = x + 1; xx >= x - sx; xx--) for (let yy = y + 1; yy >= y - sy; yy--) {
       const i = this.cell(xx, yy);
       t.height[i] = h;
+      // a water cell paved here (the computer's town-hall site test leaves the pad's outer row
+      // unchecked) is land from now on: the landmass labels are made again at their next use
+      if (t.cls[i] === CLASS_WATER) this.masses = null;
       if (t.cls[i] !== CLASS_PATH) { t.cls[i] = CLASS_PATH; t.tile[i] = this.groundRand.next() % 8; this.pathFlag[i] = 1; }
       this.groundEdits.add(i);
     }
