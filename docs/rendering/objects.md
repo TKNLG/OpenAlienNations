@@ -986,9 +986,10 @@ after the hall.
 `src/client/main.ts sprites()`: anchor cells relative to the camera (no torus reordering), rows by
 x + y, columns by y - x, the face exception, effects after the object on their cell. The
 Enhanced Edition's selection rings are not in this order: they are ground decals drawn before
-every object (7.3). Remaining difference: an object deferred to a building
-that is not in this frame's list (off the scanned area or fogged) is drawn in base order instead
-of not at all.
+every object (7.3). The Enhanced Edition's rule D3 leaves static objects under black ground in
+front of them out of the list (`fog-of-war.md` 5.2, `game/enhanced-edition.md` D3). Remaining
+difference: an object deferred to a building that is not in this frame's list (off the scanned
+area or fogged) is drawn in base order instead of not at all.
 
 Former deviation, for reference: the client sorted by the drawn screen y plus a tiny id term; the
 fix computes (row, column) from the simulation cell (destination for walkers), relative

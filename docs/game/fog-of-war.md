@@ -356,6 +356,14 @@ Since only static objects ever get the seen flag:
   a scout are therefore not drawn until something actually sees them (C, quirk).
 - **Town-border markers** (the border stones) are drawn only on visible cells (C, `00445e40`).
   Placement and drawing: `docs/rendering/territory.md`; territory rules: `economy.md` 11.
+- **Objects behind unexplored ground show through it** (I, from the draw order:
+  `rendering/terrain-drawing.md` "Draw order", `rendering/objects.md` 12.4; not checked in the
+  running original). The test above looks only at the object's anchor cell. The ground is drawn
+  first and every object over it, and nothing tests whether nearer ground covers an object. An
+  object on low ground behind a raised hill whose near side is unexplored is therefore drawn on
+  top of the black hill: a bush or tree seems to float on the black, under the hill's hard
+  outline. Classic keeps this quirk. The Enhanced Edition leaves such static objects out
+  (`enhanced-edition.md` D3).
 
 ### 5.3 Sprite brightness (C, `00435850`)
 
@@ -528,6 +536,7 @@ set. It is not this section's display state and changes nothing in Classic or fo
 3. Vision runs one cell ahead of the sprite during a step (section 3).
 4. Byte counter overflow beyond 255 viewers (section 1.1, U whether it ever happens).
 5. Explore-only on completion does not mark objects as seen (5.2).
+6. Objects behind an unexplored hill are drawn on top of it (5.2; I, from the draw order).
 
 ---
 

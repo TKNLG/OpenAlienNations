@@ -50,6 +50,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R5 | founding only where the founder can walk (the original founds across water within 14 cells) | implemented (December 2026) |
 | R6 | porters for a good in short supply: the dispatcher counts the units already promised to porters, a producer's input orders count what is already open (the original sends a porter for every open request while one unit lies in the store) | implemented (December 2026) |
 | R7 | foreign luxuries count as one need: the open luxuries of the other races count together as one open need in happiness (the original counts each) | implemented (December 2026): the maintainer's choice "A" |
+| D3 | display fix: with fog of war, a static object whose footprint centre lies on the screen under unexplored (black) ground in front of it is not drawn (the original draws every object over the whole ground, so a bush behind an unexplored hill shows on top of the black hill; game/fog-of-war.md 5.2, rendering/terrain-drawing.md "Draw order") | implemented (December 2026) |
 | D2 | research page fixes: stop quirk, toggle stall, orphaned marks, stale list, library price (keeps "stop first" and one town per invention) | implemented (December 2026) |
 | D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
 
@@ -686,6 +687,73 @@ Edition.
   start switches to it; the old invention keeps its progress, as with a stop.
 - Revisit later whether two towns of a nation may research the same invention together (in the
   original only possible through the stop quirk; both towns then add to one progress value).
+
+### D3 Objects behind unexplored ground (display, December 2026)
+
+Classic (`rendering/terrain-drawing.md` "Draw order", `rendering/objects.md` 12.4): the ground is
+drawn first, then every object over it in painter's order. Nothing tests whether a nearer, raised
+terrain quad covers an object. With fog of war a static object is drawn when its anchor cell is in
+sight, or explored and the object was seen (`fog-of-war.md` 5.2), whatever the ground in front of
+it shows. So an object on low ground behind a hill whose near side is unexplored is drawn on top
+of the black hill: a bush seems to float on the black, under the hill's hard outline. A player
+reported it in December 2026. Classic keeps it (the behaviour follows from the documented draw
+order; not checked in the running original).
+
+Rule (Enhanced only, only while fog is drawn; display only): **an object is not drawn when the
+centre of its footprint lies on the screen under black ground of a nearer row.**
+
+- **Which objects:** buildings, construction sites and the nature objects other than animals
+  (class 7) and the add-on's fish shoals (class 15): trees, bushes, stones, crops, rubble. Units,
+  animals, fish and ships are never hidden by it: hiding the player's own units, or a ship on a
+  cell in sight, would take away what the original shows.
+- **Test point:** where the object stands on the ground: the centre of the footprint diamond its
+  picture stands on (`rendering/objects.md` 7.3), at the height the object is drawn at. The diamond's
+  front (bottom) corner is the anchor point, the cell centre (x + 0.5, y + 0.5); a building covers
+  sizeX x sizeY cells back from it, so its centre is (x + 0.5 - sizeX / 2, y + 0.5 - sizeY / 2); every
+  other object counts as 1 x 1, whose centre is the grid vertex (x, y) of its cell, 22 px above the
+  anchor point on the screen.
+- **Covering ground:** a terrain quad of a nearer row (a larger x + y than the test point's cell) that
+  covers the point on the screen, with the terrain renderer's projection, heights and triangle
+  split (`rendering/terrain-drawing.md`). Only the quad drawn last over the point counts, so lit
+  ground in front of the black hill shows the object. The object's own row and farther rows never
+  count: black ground behind an object changes nothing. Rows that even the map's highest vertex
+  cannot lift up to the point are not tested.
+- **Black:** the quad's fog factor at the point, interpolated across its triangle like the
+  terrain's brightness (per vertex 1 in sight, 1/2 explored, 0 unexplored, `fog-of-war.md` 5.1),
+  is below 1/8. Inside an unexplored area it is 0. On the one-quad ramp at a fog edge only the part
+  next to the unexplored side counts, where the ground keeps less than 1/8 of its light (below 30
+  of 256 grey levels, the light being at most 239).
+- **Decided once**, where the frame's list of drawn objects is built: a hidden object is treated
+  like one in the fog. It is not drawn, cannot be clicked or boxed (`fog-of-war.md` 6), and gets no
+  selection ring and no garrison units. A building keeps its display state (doors, layers).
+- **Unchanged:** fog off (the MAGICEYE cheat), objects on flat ground, the minimap, effects
+  (projectiles and impacts keep their own in-sight test), and the simulation: no persistent state,
+  no snapshot change, worlds hash-identical.
+
+Limits (measured with screenshots of two natural hills in free play, seeds 13 and 35, and a bush set
+up under a steeper hill, seed 39; px at zoom 1):
+
+- Whole objects only. An object whose footprint centre is under the black is hidden whole, also
+  where its top would show above the hill.
+- **The test point was chosen by its result.** The anchor point (the footprint's front corner) was
+  tried first: it hid 5 and 8 objects in the two natural scenes, most of them trees and bushes
+  standing at the edge of the black with no pixel on it (trees start 17..20 px and bushes 4..8 px
+  above their anchor point), which left gaps in the trees along the hill's outline. The footprint
+  centre hides only the objects that stand behind the hill: 2 trees and 1 bush there, 22 px or more
+  under the outline, and the bush 71 px under it. An object whose centre is just in front of the
+  outline can still show its lower part on the black (by the sprite heights, a bush up to about
+  22 px under the outline; none in the scenes).
+- The rule checks no ground between the test point and the object's other parts, so a large
+  building half behind a black ridge is either drawn whole or hidden whole.
+
+*Our build (December 2026):* `src/client/fog-occlusion.ts`: `underBlackGround` (the test above:
+it walks the nearer quads on the point's screen column from the nearest down, the first triangle
+over the point decides), `occludable` (which objects), `hiddenBehindFog` (edition and fog gate),
+`groundTop` (the highest vertex at load; foundations level the ground to an average,
+`units-and-jobs.md` 6.6, so it stays an upper bound). `src/client/main.ts` `sprites()` treats a
+hidden object like one off screen. Tests: `test/fog-occlusion.test.ts` (a raised black ridge in
+front, flat ground, black ground behind, a lit wall in front of the ridge, the fog ramp threshold,
+the map wrap, the object kinds, Classic and fog off).
 
 ## 2. The computer player
 

@@ -46,6 +46,7 @@ import { Sfx } from './sfx.ts';
 import { Effects } from './effects.ts';
 import { BorderStones, hoverTown } from './border-stones.ts';
 import { drawOrder, DrawKind, type DrawItem } from './draw-order.ts';
+import { groundTop, hiddenBehindFog, occludable, type FogOcclusionView } from './fog-occlusion.ts';
 import { RingRenderer, type RingDraw } from './ring-renderer.ts';
 import { ringShape, ringColour, ringStroke } from './selection-rings.ts';
 import { garrisonList, garrisonFeet } from './garrison.ts';
@@ -99,6 +100,8 @@ class Game implements HudHost {
   vision: Vision | null = null;
   /** per-vertex light of the current terrain (updated where the ground changes) */
   private light: Uint8Array | null = null;
+  /** highest vertex of the current terrain (Enhanced rule D3, fog-occlusion.ts groundTop) */
+  private groundTop = 0;
   private fogVersion = -1;
   private cheatKeys = '';
   private selected = new Set<number>();
@@ -277,6 +280,7 @@ class Game implements HudHost {
     this.cam = new Camera(terrain.size);
     this.resize();
     this.light = computeLight(terrain);
+    this.groundTop = groundTop(terrain);
     this.terrainR.setTerrain(terrain, this.light);
     this.minimap.setTerrain(terrain, this.data.terrainSets);
     world.groundEvents.length = 0;
@@ -895,6 +899,21 @@ class Game implements HudHost {
    * destination minus the remaining offset of its display (unit-motion.md 2.3), whole pixels in
    * the original's mode, with the height between the two cells' heights.
    */
+  /**
+   * Enhanced rule D3 (enhanced-edition.md, fog-occlusion.ts): the object is hidden by black ground
+   * in front of it. Tested at the centre of its drawn footprint (a building's sizeX x sizeY cells
+   * ending at its front corner, the cell centre of its anchor cell; any other object 1 x 1, whose
+   * centre is the grid vertex of its cell), where it stands on the ground.
+   */
+  private behindFog(v: FogOcclusionView, e: Entity, rule: { cls?: number; sizeX?: number; sizeY?: number } | undefined): boolean {
+    const staticObject = occludable(e.kind, rule?.cls);
+    if (!staticObject) return false;
+    const big = e.kind === Kind.Building;
+    const fx = big ? Math.max(1, rule?.sizeX ?? 1) : 1, fy = big ? Math.max(1, rule?.sizeY ?? 1) : 1;
+    const x = Math.floor(e.x / SUB) + 0.5 - fx / 2, y = Math.floor(e.y / SUB) + 0.5 - fy / 2;
+    return hiddenBehindFog(v, staticObject, x, y, this.heightAt(x, y));
+  }
+
   private toScreen(e: Entity): [number, number] {
     const cam = this.cam;
     const x = e.x / SUB, y = e.y / SUB;
@@ -922,6 +941,9 @@ class Game implements HudHost {
     this.ringDraws.length = 0;
     const rng = this.displays.rng;
     const smooth = this.smoothOn(wall);
+    // Enhanced rule D3 (enhanced-edition.md, fog-of-war.md 5.2): static objects under black ground
+    // in front of them stay out of the drawn list, like objects in the fog
+    const occlusion: FogOcclusionView = { edition: w.edition, fog: vis, ground: t, top: this.groundTop };
     let missing = false;
     // draw order (objects.md 12): every object's sprites are collected with its anchor cell and get
     // their depth from the rank of drawOrder() at the end
@@ -948,7 +970,7 @@ class Game implements HudHost {
       if (Looks.moves(e, rule)) this.looks.motion(e, rule, disp, { t: now, wall, tickMs: this.tickMs, smooth, workCycles: this.workCycles(w, e) });
       const [sx0, sy0] = this.toScreen(e);
       const sx = (sx0 - cam.viewW / 2) / cam.zoom, sy = (sy0 - cam.viewH / 2) / cam.zoom;
-      const onScreen = fog !== 0 && Math.abs(sx) <= halfW && Math.abs(sy) <= halfH;
+      const onScreen = fog !== 0 && Math.abs(sx) <= halfW && Math.abs(sy) <= halfH && !this.behindFog(occlusion, e, rule);
       if (!onScreen && !stateful) { offScreen(e); continue; }
       const view = this.looks.view(e, rule, now, wall, disp, onScreen, rng);
       if (!onScreen || !view.picks.length) continue;
