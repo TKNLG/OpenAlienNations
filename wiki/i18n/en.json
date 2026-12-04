@@ -151,7 +151,7 @@
  },
  "units": {
   "9": "Every resident is born as a transporter (criminals aside). They carry all goods, pick bushes and crops, and become any other profession in training.",
-  "10": "Founds a new town and becomes its mayor in the town hall.",
+  "10": "Founds a new town and becomes its mayor in the town hall. In the Enhanced Edition only on the same piece of land, not across water.",
   "11": "Builds and repairs buildings.",
   "12": "Born instead of a transporter when a town reaches certain sizes. Attacks transporters, pays no tax and lowers happiness, until the police arrest them.",
   "13": "Lives in the embassy and carries offers of peace or cease-fire, or a declaration of war, to other nations.",

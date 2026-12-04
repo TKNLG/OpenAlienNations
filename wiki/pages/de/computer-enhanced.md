@@ -1,15 +1,17 @@
 # Computergegner in der Enhanced Edition
 
-Die Enhanced Edition hat einen eigenen Computergegner. Er nutzt die Befehle, die du auch hast, und spielt nach denselben Regeln: **klüger, nicht reicher**. Die wenigen Ausnahmen aus [Klassisch](computer-classic.html) bleiben, etwa die feste Zufriedenheit und die kostenlosen Lieferungen, es kommen aber keine dazu.
+Die Enhanced Edition hat einen eigenen Computergegner. Er nutzt die Befehle, die du auch hast, und spielt nach denselben Regeln: **klüger, nicht reicher**. Die wenigen Ausnahmen aus [Klassisch](computer-classic.html) bleiben, etwa die feste Zufriedenheit und die kostenlosen Lieferungen, es kommen aber keine dazu. Eine fällt weg: Er macht kein Eisen mehr aus Holz.
 
 ## Was er anders macht
 
 | | Klassisch | Enhanced Edition |
 |---|---|---|
 | Minen und Waffenschmieden | arbeiten immer | ruhen, wenn das Lager fast voll ist oder das Holz für ein Gebäude gebraucht wird |
+| Eisen | auch aus Holz, sogar ohne Mine | nur aus Minen und von Händlern. Eine Stadt, der Eisen fehlt, spart auf ihre erste Mine. |
 | Holzfäller, Steinmetze | feste Zahl, nur nahe der Stadt | so viele wie nötig, auf der ganzen Karte, jeder an einem eigenen Baum |
 | Lagerhäuser | nach Einwohnerzahl | auch, wenn Waren nicht mehr hineinpassen oder die Wege zu lang werden, und dann neben den Bäumen oder Steinen |
 | Außenposten | ab etwa 73 Gebäuden | wenn der Platz für Häuser knapp wird, wenn Holz oder Stein außerhalb seines Landes liegt, und in großen Städten einer je 20 Einwohner |
+| Spähtürme | an vier Punkten seiner Grenze, oft zwei nebeneinander | über die Grenze verteilt, mindestens 30 Felder auseinander, zum Land hin, das noch keines seiner Gebäude überblickt, und außer Reichweite fremder Außenposten |
 | Kein Platz mehr | steht still | reißt ein Haus ab, wenn nicht einmal ein Außenposten passt |
 | Kein Baumeister mehr | steht still | holt einen aus einer anderen Stadt. Die Schule geht allem anderen vor. |
 | Unerreichbare Baustelle | bleibt für immer | wird nach 10 Minuten abgerissen |
@@ -20,7 +22,9 @@ Die Enhanced Edition hat einen eigenen Computergegner. Er nutzt die Befehle, die
 
 Zuerst erforscht er die Berufe für Holz, Stein und Jagd, dann Lagerhaus, Kaserne, Außenposten, Mine und Waffenschmiede. Ab 15 Gebäuden kommen die Außenposten früher. Danach folgt er der Liste.
 
-Eine neue Stadt gründet er, wenn die kleinste groß genug ist oder eine Stadt ganz voll. Den Platz sucht er selbst: freies Land, Wald und Stein in der Nähe, 35 bis 70 Felder von den eigenen Städten und mindestens 40 von allen anderen.
+Die Gebäude, die sich sein Volk wünscht, kommen wie in [Klassisch](computer-classic.html): eines nach dem anderen und von jeder Art nur wenige.
+
+Eine neue Stadt gründet er, wenn die kleinste groß genug ist oder eine Stadt ganz voll. Den Platz sucht er selbst: freies Land, Wald und Stein in der Nähe, 35 bis 70 Felder von den eigenen Städten und mindestens 40 von allen anderen. Wie für dich in der Enhanced Edition lässt sich eine Stadt nur auf dem Land gründen, auf dem der Gründer steht, nie über das Wasser hinweg.
 
 ## Wie er kämpft
 
@@ -32,11 +36,11 @@ Eine neue Stadt gründet er, wenn die kleinste groß genug ist oder eine Stadt g
 - Das Volk hat eine Schule oder eine Kaserne, kann Verluste also ersetzen.
 - Es will Krieg mit diesem Volk. Ohne Botschaften auf beiden Seiten gilt ihm jeder als Feind.
 
-Am liebsten nimmt er schwach verteidigte, nahe Städte und die von Völkern, die ihn angegriffen haben.
+Am liebsten nimmt er schwach verteidigte, nahe Städte und die von Völkern, die ihn angegriffen haben. Er nimmt nur Städte, die er erreichen kann: Eine seiner eigenen Städte muss auf demselben Land stehen, oder er braucht in der Gold Edition ein Transportschiff. Erreicht er keine, behält er nur seine Verteidiger und stellt keine Armee auf.
 
 **Der Marsch.** Die Armee geht in Etappen und wartet jedes Mal, bis vier von fünf nachgekommen sind. Sie hält ein gutes Stück vor deinem Land und greift dann gemeinsam an: erst Kämpfer, dann Kaserne, Schule, Labor, Außenposten und Rathaus. Heiler gehen mit. Sie kehrt um, wenn sie dort weniger als 70 % deiner Stärke hat oder zu wenige übrig sind.
 
-**Überfälle.** Während die Armee wächst, gehen zwei bis vier Jäger oder Bogenschützen auf Träger, Baumeister, Pflanzer, Holzfäller, Steinmetze und Baustellen los. Nie gehen sie dorthin, wo ein Außenposten sie erreichen könnte, nie an fertige Gebäude und nie an die Baustelle einer Schule oder eines Rathauses. Gehen zu viele verloren, hören die Überfälle eine Zeit lang auf. **Ein Außenposten neben deinen Holzfällern hält sie fern,** sogar ein leerer.
+**Überfälle.** Während die Armee wächst, gehen zwei bis vier Jäger oder Bogenschützen auf Träger, Baumeister, Pflanzer, Holzfäller, Steinmetze und Baustellen los. Nie gehen sie übers Wasser, nie dorthin, wo ein Außenposten sie erreichen könnte, nie an fertige Gebäude und nie an die Baustelle einer Schule oder eines Rathauses. Gehen zu viele verloren, hören die Überfälle eine Zeit lang auf. **Ein Außenposten neben deinen Holzfällern hält sie fern,** sogar ein leerer.
 
 ## Die Charaktere
 
@@ -57,14 +61,14 @@ Im freien Spiel und im Mehrspielermodus wählst du bei den Einstellungen der Wel
 
 {{difficulty}}
 
-In Testspielen vom Dezember 2026 gegen jemanden, der nichts tat, brachen die meisten Computergegner um diese Zeit zum ersten Mal auf:
+In Testspielen vom Dezember 2026 gegen jemanden, der eine Stadt gründete und dann nichts mehr tat, brachen die meisten Computergegner um diese Zeit zum ersten Mal auf:
 
 | | Leicht | Normal | Schwer |
 |---|---|---|---|
 | Erster Überfall | 50 Minuten | 30 Minuten | 30 Minuten |
 | Erster großer Angriff | 80 Minuten | 33 Minuten | 30 Minuten |
 
-Die Vorsichtigen blieben oft zu Hause: Auf Normal brach jeder Dritte in zwei Stunden nicht auf.
+Die Vorsichtigen blieben manchmal zu Hause: Auf Normal brach etwa jeder Sechste in zwei Stunden nicht auf.
 
 ## Was er von dir hält
 
@@ -100,4 +104,6 @@ Neben der Schwierigkeit kannst du eine Friedenszeit von 5, 15, 30 oder 60 Minute
 - Ein Gründer, der mit dem Schiff reist, macht nach der Landung weiter und gründet die Stadt.
 - Fischerboote fahren zum nächsten Fisch, Kriegsschiffe bewachen die eigene Küste.
 - Transporte enden nicht mehr nach 50 Fahrten.
+- Setzt eine Armee übers Wasser, nimmt ein Schiff nur so viele, wie hineinpassen, und die anderen warten auf das nächste. Nur wer gelandet ist, greift an.
+- Werft, Hafen, Fischerboot und Transportschiff erforscht er gleich nach der Jagd.
 - Für Hafen und Werft sucht er bis zu 64 Felder vom Rathaus, deshalb bekommen mehr Städte welche.

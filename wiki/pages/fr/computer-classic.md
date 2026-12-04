@@ -33,6 +33,8 @@ Avec moins de cinq bâtiments terminés, l'ordre est fixe : école, maison, labo
 
 Une banque suit quand la ville encaisse plus de 110 pièces d'or, une bibliothèque quand elle dépense plus de 100 pour la recherche. Les maisons viennent dès que les porteurs manquent. Il ne construit qu'un bâtiment de chaque sorte à la fois et ne prévoit que ce dont il a les marchandises.
 
+Les bâtiments que son peuple demande ([Besoins et satisfaction](happiness.html)) viennent un par un, toujours celui qui est demandé au plus petit nombre d'habitants, donc d'abord : [[building:58]]. À part la [[building:54]] (voir le tableau), chacun ne vient que par hasard, au bout d'environ cinq minutes en moyenne. Si le suivant ne peut pas être construit ou reste vide, les autres attendent. Une ville en reçoit au plus deux de chacun de ceux-ci : [[building:58]], [[building:51]], et au plus un de chacun de ceux-ci : [[building:54]], [[building:59]], [[building:57]].
+
 Il suit les découvertes dans un ordre fixe et saute ce qui n'est pas encore possible. Ce qu'il a sauté peut attendre longtemps. Après chaque découverte, il rattrape d'abord les métiers de tailleur de pierres et de bûcheron. Ce qui reste des recettes après l'entretien va à la recherche, sauf une réserve tant que la caisse a moins de 600 pièces d'or.
 
 ## Ses points faibles
@@ -95,14 +97,14 @@ Toutes les 15 secondes, l'ordinateur compare ton nombre au sien. Si le tien est 
 - Si tes combattants près de la mairie sont plus de deux fois plus forts, l'armée fait demi-tour dès qu'elle veut de nouveau viser tes bâtiments. Les mêmes unités peuvent repartir 15 secondes plus tard.
 - Un cessez-le-feu ou la paix renvoie l'armée chez elle.
 
-Dans des parties d'essai de décembre 2026, contre quelqu'un qui ne faisait rien, les premiers combattants sont partis après ce temps :
+Dans des parties d'essai de décembre 2026, contre quelqu'un qui a fondé une ville puis n'a plus rien fait, les premiers combattants sont partis après ce temps :
 
 | Caractère | Départ après environ |
 |---|---|
 | Agressif | 11 minutes |
 | Opportuniste | 15 minutes |
 | Pillard, Vagues croissantes | 22 minutes |
-| Prudent | 41 minutes, certains pas du tout en deux heures |
+| Prudent | la plupart pas du tout en deux heures, les autres après 35 à 60 minutes |
 
 ## Comment il se défend
 

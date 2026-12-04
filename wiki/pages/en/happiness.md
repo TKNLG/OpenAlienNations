@@ -34,7 +34,9 @@ A need opens when the town reaches a size, and closes when the building is **sta
 
 Each further building multiplies the last limit by 2.2.
 
-Luxuries count as needs too, but stock closes them instead of a building: the need stays open while the town has none in store. A town wants its own nation's luxury from 30 residents. Other nations' luxuries follow at 45 and 75 when those nations are in the game.
+Luxuries count as needs too, but stock closes them instead of a building: the need stays open while the town has none in store. A town wants its own nation's luxury from 30 residents. Other nations' luxuries follow at 45 and 75 when those nations are in the game. In the Enhanced Edition these two count together as one open need, see [below](#where-the-editions-differ).
+
+The needs page shows at most four wishes, luxuries first. Further open needs count all the same.
 
 ## What happiness does
 
@@ -66,10 +68,13 @@ The steps that matter are 80 and 90. Above 90 nothing improves any more, except 
 | Four | 73 | 7 % | 17 % | 27 % |
 | Five | 72 | 8 % | 18 % | 28 % |
 
-Because of the rounding, set it one or two percent higher.
+Because of the rounding, set it one or two percent higher. In the Enhanced Edition the other nations' luxuries count as one need here too.
 
 ## Where the editions differ
 
-These rules are the same in Classic and Enhanced. Only food is easier in the Enhanced Edition: a crop gives 4 food instead of 2.
+Most of these rules are the same in Classic and Enhanced. The Enhanced Edition changes two things:
+
+- **Food is easier:** a crop gives 4 food instead of 2.
+- **The other nations' luxuries count as one need.** Missing one or both of them counts as one open need, so with both missing, one delivery alone changes nothing. A town that has everything else stays at 83 from 75 residents on as well, enough for every birth to succeed. In Classic it drops to 77 there. They come only from other nations, and merchants trade only with nations you are at peace with. The needs page still shows each of them as a wish.
 
 Computer players' towns always count as fully happy.

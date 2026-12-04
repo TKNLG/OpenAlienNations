@@ -33,6 +33,8 @@ Mit weniger als fünf fertigen Gebäuden ist die Reihenfolge fest: Schule, Haus,
 
 Eine Bank folgt, wenn die Stadt mehr als 110 Gold einnimmt, eine Bibliothek, wenn sie mehr als 100 für Forschung ausgibt. Häuser kommen, sobald Träger knapp werden. Von jeder Art baut er nur eines zur gleichen Zeit, und er plant nur, wofür die Waren da sind.
 
+Die Gebäude, die sich sein Volk wünscht ([Wünsche und Zufriedenheit](happiness.html)), kommen eines nach dem anderen, immer das, das bei der kleinsten Einwohnerzahl gewünscht wird, zuerst also: [[building:58]]. Außer der [[building:54]] (siehe Tabelle) kommt jedes nur per Zufall, im Schnitt nach etwa fünf Minuten. Lässt sich das nächste nicht bauen oder steht es leer, warten die anderen. Eine Stadt bekommt höchstens zwei von jedem hiervon: [[building:58]], [[building:51]], und höchstens eines von jedem hiervon: [[building:54]], [[building:59]], [[building:57]].
+
 Er geht die Erfindungen in fester Reihenfolge durch und überspringt, was noch nicht möglich ist. Was er übersprungen hat, kann lange warten. Nach jeder Erfindung holt er zuerst die Berufe von Steinmetz und Holzfäller nach. Was nach dem Unterhalt von den Einnahmen übrig ist, geht in die Forschung, bis auf eine Rücklage, solange weniger als 600 Gold in der Kasse sind.
 
 ## Seine Schwächen
@@ -95,14 +97,14 @@ Alle 15 Sekunden vergleicht ein Computergegner deine Zahl mit seiner. Ist deine 
 - Sind deine Kämpfer am Rathaus mehr als doppelt so stark, kehrt die Armee um, sobald sie wieder auf deine Gebäude losgehen will. Dieselben Einheiten können 15 Sekunden später wieder aufbrechen.
 - Waffenstillstand oder Frieden schickt die Armee nach Hause.
 
-In Testspielen vom Dezember 2026 gegen jemanden, der nichts tat, brachen die ersten Kämpfer nach dieser Zeit auf:
+In Testspielen vom Dezember 2026 gegen jemanden, der eine Stadt gründete und dann nichts mehr tat, brachen die ersten Kämpfer nach dieser Zeit auf:
 
 | Charakter | Aufbruch nach etwa |
 |---|---|
 | Angriffslustig | 11 Minuten |
 | Opportunist | 15 Minuten |
 | Plünderer, Wachsende Wellen | 22 Minuten |
-| Vorsichtig | 41 Minuten, manche in zwei Stunden gar nicht |
+| Vorsichtig | die meisten in zwei Stunden gar nicht, die anderen nach 35 bis 60 Minuten |
 
 ## Wie er sich verteidigt
 

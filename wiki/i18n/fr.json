@@ -151,7 +151,7 @@
  },
  "units": {
   "9": "Tous les habitants naissent porteurs (sauf les criminels). Ils portent toutes les marchandises, cueillent les buissons et les récoltes, et peuvent apprendre tout autre métier.",
-  "10": "Fonde une nouvelle ville et la dirige depuis la mairie.",
+  "10": "Fonde une nouvelle ville et la dirige depuis la mairie. Dans l'Enhanced Edition, seulement sur la même terre, pas de l'autre côté de l'eau.",
   "11": "Construit et répare les bâtiments.",
   "12": "Naît à la place d'un porteur quand une ville atteint certaines tailles. Attaque les porteurs, ne paie pas d'impôts et rend la ville moins satisfaite, jusqu'à ce que la police intervienne.",
   "13": "Habite l'ambassade et porte aux autres peuples des offres de paix ou de cessez-le-feu, ou une déclaration de guerre.",

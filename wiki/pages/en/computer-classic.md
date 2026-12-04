@@ -12,7 +12,7 @@ A computer player pays the same prices as you, trains at the same speed and gets
 | Criminals | A newborn is a criminal when the town has a multiple of 36 residents. For you it is 18, or 9 while happiness is below 90. |
 | Wood, stone | When the store is empty and the gatherers find nothing, the stock is set to 2. |
 | Food | When neither hunters nor gatherers find anything, 2 food appear, up to every 15 seconds. |
-| Iron | Without any mine, 2 wood turn into 1 iron up to every 15 seconds, as long as the store has room. |
+| Iron | Even without a mine, 2 wood turn into 1 iron up to every 15 seconds, as long as the store has room. |
 | Trade | It pays nothing for goods a merchant brings. You are paid all the same. |
 | Carrying | Only 2 to 10 of its transporters carry goods. The others are there to be trained. |
 | Start of free play | It begins with a finished town hall, you begin with a founder. |
@@ -32,6 +32,8 @@ With fewer than five finished buildings the order is fixed: school, house, labor
 | from 61 | a second [[building:50]] and [[building:61]], one more [[building:41]] |
 
 A bank follows when the town earns more than 110 gold, a library when it spends more than 100 on research. Homes come whenever transporters run short. Of each kind it builds one at a time, and it only plans what it has the goods for.
+
+The buildings its people ask for ([Needs and happiness](happiness.html)) come one at a time, always the one asked for at the lowest number of residents, so the [[building:58]] comes first. Apart from the [[building:54]] (see the table), each comes only by chance, after about five minutes on average. If the next one cannot be built or stands empty, the others wait. A town gets at most two of each of these: [[building:58]], [[building:51]], and at most one of each of these: [[building:54]], [[building:59]], [[building:57]].
 
 It goes through the inventions in a fixed order and skips what is not possible yet. What it skipped may wait a long time. After every invention it first catches up on the professions of the stonecutter and the woodcutter. What remains of the income after upkeep goes into research, apart from a reserve while the treasury holds less than 600 gold.
 
@@ -95,14 +97,14 @@ Every 15 seconds a computer player compares your number with its own. If yours i
 - If your fighters near the town hall are more than twice as strong, the army turns back when it next goes for your buildings. The same units can set out again 15 seconds later.
 - A ceasefire or peace sends the army home.
 
-In test games in December 2026, against a player who did nothing, the first fighters set out after these times:
+In test games in December 2026, against a player who founded a town and then did nothing, the first fighters set out after these times:
 
 | Character | Set out after about |
 |---|---|
 | Aggressive | 11 minutes |
 | Opportunist | 15 minutes |
 | Raider, Escalating | 22 minutes |
-| Cautious | 41 minutes, some not at all within two hours |
+| Cautious | most not at all within two hours, the others after 35 to 60 minutes |
 
 ## How it defends itself
 

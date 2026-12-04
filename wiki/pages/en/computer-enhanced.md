@@ -1,15 +1,17 @@
 # Computer players in the Enhanced Edition
 
-The Enhanced Edition has its own computer player. It uses the orders you have too and plays by the same rules: **smarter, not richer**. The few exceptions from [Classic](computer-classic.html) stay, such as the fixed happiness and the free deliveries, but nothing is added to them.
+The Enhanced Edition has its own computer player. It uses the orders you have too and plays by the same rules: **smarter, not richer**. The few exceptions from [Classic](computer-classic.html) stay, such as the fixed happiness and the free deliveries, but nothing is added to them. One is gone: it no longer turns wood into iron.
 
 ## What it does differently
 
 | | Classic | Enhanced Edition |
 |---|---|---|
 | Mines and weapon smiths | always work | rest while the store is nearly full or the wood is needed for a building |
+| Iron | also from wood, even without a mine | only from mines and merchants. A town short of iron saves up for its first mine. |
 | Woodcutters, stonecutters | fixed number, only near the town | as many as needed, on the whole map, each at their own tree |
 | Storehouses | by number of residents | also when goods do not fit any more or the ways get too long, and then next to the trees or rocks |
 | Out-posts | from about 73 buildings | when room for homes runs short, when wood or stone lies outside its land, and one for every 20 residents in large towns |
+| Look-out towers | at four points of its border, often two side by side | spread along the border, at least 30 fields apart, toward land none of its buildings overlooks yet, and out of reach of foreign out-posts |
 | No room left | stands still | tears down a house when not even an out-post fits |
 | No master builder left | stands still | gets one from another town. The school comes before everything else. |
 | Unreachable site | stays for ever | is torn down after 10 minutes |
@@ -20,7 +22,9 @@ The Enhanced Edition has its own computer player. It uses the orders you have to
 
 It researches the professions for wood, stone and hunting first, then the storehouse, the barracks, the out-posts, mine and weapon smith. From 15 buildings on, the out-posts come earlier. After that it follows the list.
 
-A new town is founded when the smallest one is large enough or a town is completely full. It looks for the place itself: free land, forest and stone nearby, 35 to 70 fields from its own towns and at least 40 from everybody else's.
+The buildings its people ask for come as in [Classic](computer-classic.html): one at a time, and only a few of each kind.
+
+A new town is founded when the smallest one is large enough or a town is completely full. It looks for the place itself: free land, forest and stone nearby, 35 to 70 fields from its own towns and at least 40 from everybody else's. As for you in the Enhanced Edition, a town can only be founded on the land the founder stands on, never across water.
 
 ## How it fights
 
@@ -32,11 +36,11 @@ A new town is founded when the smallest one is large enough or a town is complet
 - The nation has a school or a barracks, so that losses can be replaced.
 - It wants war with that nation. Without embassies on both sides it treats everybody as an enemy.
 
-It prefers weakly defended, near towns, and those of nations that attacked it.
+It prefers weakly defended, near towns, and those of nations that attacked it. It only picks towns it can reach: one of its own towns must stand on the same land, or, in the Gold Edition, it needs a transport ship. If it can reach none, it keeps only its defenders and raises no army.
 
 **The march.** The army walks in stages and waits until four out of five have caught up. It stops well outside your land, then attacks together: fighters first, then barracks, school, laboratory, out-posts and town hall. Healers go along. It turns back when it has less than 70 % of your strength there, or when too few are left.
 
-**Raids.** While the army grows, two to four hunters or archers go after transporters, master builders, growers, woodcutters, stonecutters and building sites. They never go where an out-post could reach them, never for finished buildings and never for the site of a school or a town hall. If too many are lost, the raids stop for a while. **An out-post next to your woodcutters keeps them away,** even an empty one.
+**Raids.** While the army grows, two to four hunters or archers go after transporters, master builders, growers, woodcutters, stonecutters and building sites. They never cross water, never go where an out-post could reach them, never for finished buildings and never for the site of a school or a town hall. If too many are lost, the raids stop for a while. **An out-post next to your woodcutters keeps them away,** even an empty one.
 
 ## The characters
 
@@ -57,14 +61,14 @@ In free play and in multiplayer you choose **Easy**, **Normal** or **Hard** alon
 
 {{difficulty}}
 
-In test games in December 2026, against a player who did nothing, this is when most computer players set out for the first time:
+In test games in December 2026, against a player who founded a town and then did nothing, this is when most computer players set out for the first time:
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
 | First raid | 50 minutes | 30 minutes | 30 minutes |
 | First main attack | 80 minutes | 33 minutes | 30 minutes |
 
-The cautious ones often stayed at home: on Normal one in three did not set out within two hours.
+The cautious ones sometimes stayed at home: on Normal about one in six did not set out within two hours.
 
 ## What it thinks of you
 
@@ -100,4 +104,6 @@ Next to the difficulty you can set a peace time of 5, 15, 30 or 60 minutes. Unti
 - A founder who travels by ship goes on and founds the town after landing.
 - Fishing boats go to the nearest fish, warships guard their own coast.
 - Transports no longer stop after 50 trips.
+- When an army crosses the water, a ship takes only as many as fit, and the others wait for the next one. Only those who have landed attack.
+- It researches shipyard, harbour, fishing boat and transport ship right after hunting.
 - It looks for a place for harbour and shipyard up to 64 fields from the town hall, so more towns get one.

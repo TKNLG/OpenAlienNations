@@ -34,7 +34,9 @@ Ein Wunsch öffnet sich, wenn die Stadt eine Größe erreicht, und schließt sic
 
 Für jedes weitere Gebäude wird die letzte Grenze mit 2,2 malgenommen.
 
-Auch Luxuswaren zählen als Wünsche, aber sie schließt der Vorrat und kein Gebäude: Der Wunsch bleibt offen, solange die Stadt nichts davon auf Lager hat. Die eigene Luxusware wünscht sich eine Stadt ab 30 Einwohnern. Die der anderen Völker folgen bei 45 und 75, wenn diese Völker im Spiel sind.
+Auch Luxuswaren zählen als Wünsche, aber sie schließt der Vorrat und kein Gebäude: Der Wunsch bleibt offen, solange die Stadt nichts davon auf Lager hat. Die eigene Luxusware wünscht sich eine Stadt ab 30 Einwohnern. Die der anderen Völker folgen bei 45 und 75, wenn diese Völker im Spiel sind. In der Enhanced Edition zählen diese beiden zusammen als ein offener Wunsch, siehe [unten](#wo-sich-die-editionen-unterscheiden).
+
+Die Seite der Wünsche zeigt höchstens vier Wünsche, Luxuswaren zuerst. Weitere offene Wünsche zählen trotzdem.
 
 ## Was die Zufriedenheit bewirkt
 
@@ -66,10 +68,13 @@ Wichtig sind die Stufen 80 und 90. Über 90 wird nichts mehr besser, außer in M
 | Vier | 73 | 7 % | 17 % | 27 % |
 | Fünf | 72 | 8 % | 18 % | 28 % |
 
-Stell ihn wegen der Rundung ein oder zwei Prozent höher.
+Stell ihn wegen der Rundung ein oder zwei Prozent höher. In der Enhanced Edition zählen die Luxuswaren der anderen Völker auch hier als ein Wunsch.
 
 ## Wo sich die Editionen unterscheiden
 
-Diese Regeln sind in Klassisch und in der Enhanced Edition gleich. Nur Nahrung ist in der Enhanced Edition leichter: Eine Ernte gibt 4 statt 2 Nahrung.
+Die meisten dieser Regeln sind in Klassisch und in der Enhanced Edition gleich. Die Enhanced Edition ändert zwei Dinge:
+
+- **Nahrung ist leichter:** Eine Ernte gibt 4 statt 2 Nahrung.
+- **Die Luxuswaren der anderen Völker zählen als ein Wunsch.** Fehlt eine oder fehlen beide, zählt das als ein offener Wunsch. Fehlen beide, ändert eine Lieferung allein also nichts. Eine Stadt, der sonst nichts fehlt, bleibt deshalb auch ab 75 Einwohnern bei 83, genug, dass jede Geburt klappt. In Klassisch fällt sie dort auf 77. Diese Waren gibt es nur bei anderen Völkern, und Händler handeln nur mit Völkern, mit denen du Frieden hast. Die Seite der Wünsche zeigt trotzdem jede davon als Wunsch.
 
 Städte von Computergegnern gelten immer als vollkommen zufrieden.

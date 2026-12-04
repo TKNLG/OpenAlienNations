@@ -34,7 +34,9 @@ Un besoin s'ouvre quand la ville atteint une taille, et se ferme quand le bâtim
 
 Chaque bâtiment de plus multiplie la dernière limite par 2,2.
 
-Les produits de luxe comptent aussi comme besoins, mais c'est la réserve qui les ferme et non un bâtiment : le besoin reste ouvert tant que la ville n'en a pas en stock. Une ville demande le produit de son propre peuple à partir de 30 habitants. Ceux des autres peuples suivent à 45 et 75, quand ces peuples sont dans la partie.
+Les produits de luxe comptent aussi comme besoins, mais c'est la réserve qui les ferme et non un bâtiment : le besoin reste ouvert tant que la ville n'en a pas en stock. Une ville demande le produit de son propre peuple à partir de 30 habitants. Ceux des autres peuples suivent à 45 et 75, quand ces peuples sont dans la partie. Dans l'Enhanced Edition, ces deux-là comptent ensemble comme un seul besoin ouvert, voir [plus bas](#les-diffe-rences-entre-e-ditions).
+
+La page des besoins montre au plus quatre besoins, les produits de luxe d'abord. Les autres besoins ouverts comptent quand même.
 
 ## Ce que fait la satisfaction
 
@@ -66,10 +68,13 @@ Les seuils importants sont 80 et 90. Au-dessus de 90, plus rien ne s'améliore, 
 | Quatre | 73 | 7 % | 17 % | 27 % |
 | Cinq | 72 | 8 % | 18 % | 28 % |
 
-À cause de l'arrondi, règle-le un ou deux pour cent plus haut.
+À cause de l'arrondi, règle-le un ou deux pour cent plus haut. Dans l'Enhanced Edition, les produits de luxe des autres peuples comptent ici aussi comme un seul besoin.
 
 ## Les différences entre éditions
 
-Ces règles sont les mêmes en Classique et dans l'Enhanced Edition. Seule la nourriture est plus facile dans l'Enhanced Edition : une récolte donne 4 nourritures au lieu de 2.
+La plupart de ces règles sont les mêmes en Classique et dans l'Enhanced Edition. L'Enhanced Edition change deux choses :
+
+- **La nourriture est plus facile :** une récolte donne 4 nourritures au lieu de 2.
+- **Les produits de luxe des autres peuples comptent comme un seul besoin.** Qu'il en manque un ou les deux, cela compte comme un seul besoin ouvert. S'il manque les deux, une livraison seule ne change donc rien. Une ville qui a tout le reste reste ainsi à 83 même à partir de 75 habitants, assez pour que chaque naissance réussisse. En Classique, elle tombe là à 77. Ces produits ne viennent que des autres peuples, et les marchands ne commercent qu'avec les peuples avec lesquels tu es en paix. La page des besoins montre quand même chacun d'eux comme un besoin.
 
 Les villes des joueurs ordinateurs comptent toujours comme entièrement satisfaites.
