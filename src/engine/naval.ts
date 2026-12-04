@@ -983,6 +983,13 @@ export class Naval {
    */
   private boardingStep(ship: Entity, s: PlannerShip, r: PlannerRequest | undefined): void {
     let n = s.counter - ship.passengers.length;
+    // Enhanced Edition (enhanced-edition.md 2.11): the ship sends as many waiting units as it has
+    // free places, and an entry that cannot board (dead, aboard another ship, inside a building)
+    // leaves the list without using a place; the others stay on the list (and wait) for the next
+    // ship or the next trip. The original sends every waiting unit to a ship of the request service
+    // and drops for good those that do not get in, and a ship whose counter is 0 sails empty
+    const enhanced = this.w.edition === 'enhanced';
+    if (enhanced) n = this.capacity(ship) - ship.passengers.length;
     if (n < 1) {
       s.state = 4;
       if (r) this.startSail(ship, r.dx, r.dy, 5);
@@ -995,6 +1002,7 @@ export class Naval {
       const id = r.waiting.shift()!;
       const u = this.w.get(id);
       if (u && u.alive && u.inside < 0) this.startBoard(u, ship, 5);
+      else if (enhanced) { if (!u && r.gone) for (let k = 0; k + 2 < r.gone.length; k += 3) if (r.gone[k] === id) { r.gone.splice(k, 3); break; } continue; }
       else if (u) this.reaim(ship, ...this.cellOf(u));
       else {
         const g = r.gone ?? [];

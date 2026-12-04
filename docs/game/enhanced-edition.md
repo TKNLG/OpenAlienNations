@@ -1502,6 +1502,15 @@ towns when the first town has none.
   and open requests whose waiting units all left without goods; an ending Enhanced army takes its
   members off the waiting lists (`Naval.dropWaiting`), so no ship fetches them later. Classic keeps
   the cap and every served request.
+- Armies across the water do not stand at their own coast. *Our build (December 2026, `naval.ts`
+  `boardingStep`, `military.ts`; Enhanced only; diagnosis in 2.13 "Step 2, round 6"):* the naval
+  planner's boarding step sends only as many waiting units as the ship has free places, and an entry that
+  cannot board (dead, aboard, inside) leaves the list without using a place, so the others wait on the open
+  request for the next ship or trip (the original sends every waiting unit and drops those that do not get
+  in, `addon.md` 8.4); members of an army standing idle on another island than its staging point ask for a
+  ship again; the army's attack orders and its priests' healing go only to the members on the target's
+  island (an attack order on a target across the water only walks a unit to its own coast). Classic keeps
+  the original's planner.
 - Fishing boats fish at the nearest fish to the harbour instead of random sea cells.
   *Our build (December 2026, `economy.ts fishing`):* every 150 ticks while food has room, a
   fishing boat of the gang without a fishing job gets the nearest catchable fish to the town's
@@ -2458,8 +2467,8 @@ after the other:
   add-on worlds without the landmass filter of 2.9. A unit with an attack order on a target it cannot reach
   walks to its own coast and stands there until the attack limit ends the army: the "stuck at the coast".
 
-*A fix, proposed as its own change* (the live Enhanced game; not in this build, delivered separately): in
-the Enhanced Edition the boarding step sends only as many waiting units as the ship has free places, and an
+*The fix* (the live Enhanced game, 2.11 "Armies across the water"; committed on its own after this round):
+in the Enhanced Edition the boarding step sends only as many waiting units as the ship has free places, and an
 entry that cannot board (dead, aboard, inside) leaves the list without using a place, so the rest stay on
 the open request with their wait job for the next ship or the next trip (the request service sends the next
 idle ship at once); members of an army standing idle on another island than its staging point (a ship
@@ -4914,8 +4923,8 @@ The armies with every switch off had 26.3 members at the launch on average, 31.8
 attack limit. With h+f+hauling the same picture: 114 armies across the water ended by the attack limit, and
 77 % of their fighters stood at home with an attack order on a target across the water.
 
-*The proposed fix of the island armies* (a scratch tree: 2b97462 with the fix, the patch delivered with
-this round, not in this build; the probe above on it, 60 of 60 runs with the benchmark's world hash; the
+*The fix of the island armies* (2.11; measured on 2b97462 with the fix, before it was committed; the probe
+above on it, 60 of 60 runs with the benchmark's world hash; the
 benchmark on the same 30 seeds; "the pool shipped home" = a variant that also sends the field army's idle
 units standing on another island than their goal back by ship, measured and not proposed):
 
@@ -4952,7 +4961,7 @@ units standing on another island than their goal back by ship, measured and not 
   round 6: 0.21 and 0.40 per nation against 0.43 and 0.49, within the noise of those rows); with round 6, below.
 
 *Round 6 against the baselines* (island free play, 30 seeds; "the ship's look alone" = the build with
-`SCOUT_FERRY` off; "with the fix of the island armies" = round 6 with the proposed fix above applied on top;
+`SCOUT_FERRY` off; "with the fix of the island armies" = round 6 with the fix above applied on top;
 the look columns of the rows without the switch are the observer's):
 
 | run | people (median) | dead | first army / raid (median; never) | armies (won / back) | across the water: launched / landed | rally faced a town across: ticks / with a fresh look | ticks with a fresh look at a town across | fresh looks across (with a ship / a scout seeing the town hall) | ship look trips | scouts carried over | army ends across: taken / retreat / time limits / other | explorers at the end | first contact per pair (median; never) | warships / transports lost | fighters stranded at the end |
@@ -5022,12 +5031,12 @@ tool; the final tool):
   version counted every scout with the leave job as carried over, also one leaving the school: Binnenmeer with
   ships, vision, seed 10 changed at 60,000 ticks; the carried scout now needs a ship as the object of his
   go-to or leave job. The runs above are of the corrected build.)
-- **The proposed fix** leaves Classic island and land worlds (given the four switches, 1..3 each), the land free play
+- **The fix of the island armies** leaves Classic island and land worlds (given the four switches, 1..3 each), the land free play
   (every switch off 1..5, vision 1..3) and Binnenmeer with ships (every switch off, 1..5) unchanged: 19 of 19.
 - **The tools are read-only**: the round-6 benchmark (without its two scout columns) gives the same hash at
   every report as 2b97462's in all 240 baseline runs; the army probe the benchmark's final hash in 120 of 120
   runs (head and fix, both rule sets); the explorer-want probe in 80 of 80.
-- 810 tests pass (803 and the 7 of `test/ai-plus-vision2.test.ts`).
+- 810 tests pass (803 and the 7 of `test/ai-plus-vision2.test.ts`); with the fix 812 (its 2 in `test/addon-ferry.test.ts`).
 
 *Decisions for the maintainer (round 6).*
 
@@ -5039,9 +5048,9 @@ tool; the final tool):
    sees it without the switch, want fewer explorers than on land maps, grow as before, lose as many nations
    as without the switch, and do not start earlier. The price: about half a warship and one transport more
    lost per nation. Turning `SCOUT_FERRY` off leaves the ship's look.
-2. **The fix of the island armies** (the separate patch; the live Enhanced game, every switch off): the
-   reported "stuck at the coast" is the computer army's, and the fix removes it. Recommended: yes, as an
-   Enhanced rule, knowing that it makes the island wars bloodier (more towns taken, more nations dead: 6
+2. **The fix of the island armies** (2.11, committed on its own; the live Enhanced game, every switch off):
+   the reported "stuck at the coast" is the computer army's, and the fix removes it. Kept as an Enhanced
+   rule, knowing that it makes the island wars bloodier (more towns taken, more nations dead: 6
    against 3 of 90 with every switch off, 11 against 7 with h+f+hauling) and leaves more fighters across the
    water after an army ends. The variant that ships the pool home is not recommended (it trades those
    fighters for lost transports). A later step could make the attack phase wait for the ferry (half of
@@ -5088,7 +5097,9 @@ training floor by the dearest trainable fighter, the budget's share rule and tre
 old cliff, the slider a town wants with both truncations and without free places or beyond the cap, the
 nation's plan cheapest first within the treasury above the floor, the economy job setting the slider,
 lowering research and the settlement paying it, and no slider without the switch);
-`test/ai-plus-vision2.test.ts` (2.13 step 2 round 6: a warship's look trip to a cell from which its own sight
+`test/addon-ferry.test.ts` (2.11: an Enhanced ship sends only as many waiting units as it has places,
+Classic every one; an Enhanced army's attack orders only on the target's island, and members a ship left
+at home asking for one again); `test/ai-plus-vision2.test.ts` (2.13 step 2 round 6: a warship's look trip to a cell from which its own sight
 covers a town hall across the water, the look made by the knowledge's update, the patrol again after it; an
 idle transport of the naval planner on the trip, taken back at once by a request, sailing home after the
 look; no trip to a town hall no ship can see and none without the switch; an explorer carried across by

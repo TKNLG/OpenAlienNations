@@ -979,18 +979,21 @@ function launch(ai: Ai, m: MilNation, race: number, t: Town, units: Entity[]): v
     if (w.islandAt(m.sx, m.sy) !== isl) [m.sx, m.sy] = freeCell(ai, t.x, t.y) ?? [t.x, t.y];
   }
   // add-on: members on another island than the staging point ask the naval planner for a ship
-  if (w.addon) {
-    const target = w.islandAt(m.sx, m.sy);
-    const groups = new Map<number, Entity[]>();
-    for (const u of units) { const i = w.islandAt(...ai.cell(u)); if (i !== target) (groups.get(i) ?? groups.set(i, []).get(i)!).push(u); }
-    for (const isl of [...groups.keys()].sort((a, b) => a - b)) {
-      const g = groups.get(isl)!;
-      const [px, py] = ai.cell(g[0]);
-      const req = w.naval.request(race, g.length, 0, px, py, m.sx, m.sy, 1);
-      for (const u of g) if (req) w.naval.addWaiting(race, req, u); else w.logistics.assign(u, NJ.Wait, 5, []);
-    }
-  }
+  if (w.addon) askShips(ai, m, race, units);
   nextLeg(ai, m, alive(ai, m.mem));
+}
+
+/** add-on: the units on another island than the staging point ask the naval planner for a ship, one request per island, and wait */
+function askShips(ai: Ai, m: MilNation, race: number, units: Entity[]): void {
+  const w = ai.w, target = w.islandAt(m.sx, m.sy);
+  const groups = new Map<number, Entity[]>();
+  for (const u of units) { const i = w.islandAt(...ai.cell(u)); if (i !== target) (groups.get(i) ?? groups.set(i, []).get(i)!).push(u); }
+  for (const isl of [...groups.keys()].sort((a, b) => a - b)) {
+    const g = groups.get(isl)!;
+    const [px, py] = ai.cell(g[0]);
+    const req = w.naval.request(race, g.length, 0, px, py, m.sx, m.sy, 1);
+    for (const u of g) if (req) w.naval.addWaiting(race, req, u); else w.logistics.assign(u, NJ.Wait, 5, []);
+  }
 }
 
 /** the next waypoint: at most 30 cells from the group's centre toward the staging point; members walk as a group */
@@ -1018,6 +1021,9 @@ function endArmy(ai: Ai, m: MilNation, race: number, retreat: boolean): void {
   m.ph = 0; m.tgt = -1; m.mem = []; m.lastEnd = w.tick;
 }
 
+/** add-on: the unit stands on the island of the town (other worlds: always true) */
+const onTargetIsland = (ai: Ai, u: Entity, t: Town) => !ai.w.addon || ai.w.islandAt(...ai.cell(u)) === ai.w.islandAt(t.x, t.y);
+
 function runArmy(ai: Ai, m: MilNation, race: number, v: View): void {
   const w = ai.w, tick = w.tick;
   const before = m.mem.length;
@@ -1030,6 +1036,9 @@ function runArmy(ai: Ai, m: MilNation, race: number, v: View): void {
   if (!tt || (!tt.alive && !ai.plus.sight?.knows(race, tt.id))) { m.st[2]++; if (tt && tt.race >= 0 && tt.race < 3) m.won[tt.race] = tick; endArmy(ai, m, race, false); return; }
   if (!ai.hostile(race, tt.race)) { endArmy(ai, m, race, false); return; }
   const fighters = mem.filter(u => typeOf(u) !== U.Priest);
+  // add-on: members standing idle on another island than the staging point (a ship left without them)
+  // ask for a ship again
+  if (w.addon) { const left = mem.filter(u => idle(ai, u) && w.islandAt(...ai.cell(u)) !== w.islandAt(m.sx, m.sy)); if (left.length) askShips(ai, m, race, left); }
   // too few left to make progress: back home to join the next, larger army
   if (fighters.length < Math.max(3, Math.ceil((m.n0 * 2) / 5))) { endArmy(ai, m, race, true); return; }
   const mine = sumPow(ai, fighters);
@@ -1062,10 +1071,12 @@ function runArmy(ai: Ai, m: MilNation, race: number, v: View): void {
   if (mine * 10 < enemy * 7) { endArmy(ai, m, race, true); return; }
   if (tick - m.leg > ATTACK_MAX) { endArmy(ai, m, race, false); return; }
   assignTargets(ai, m, tt, fighters, v, race);
-  // priests follow the army and heal
-  const [cx, cy] = centre(ai, fighters);
+  // priests follow the army and heal (add-on: those on the target's island, after its fighters there)
+  const there = fighters.filter(u => onTargetIsland(ai, u, tt));
+  if (!there.length) return;
+  const [cx, cy] = centre(ai, there);
   for (const u of mem) {
-    if (typeOf(u) !== U.Priest || !idle(ai, u)) continue;
+    if (typeOf(u) !== U.Priest || !idle(ai, u) || !onTargetIsland(ai, u, tt)) continue;
     if (ai.distTo(u, cx, cy) > 6) { const c = freeCell(ai, cx, cy); if (c) ai.walkToward(u, c[0], c[1], 2); }
     else w.combat.startHeal(u, undefined, true, 5);
   }
@@ -1083,7 +1094,9 @@ function assignTargets(ai: Ai, m: MilNation, tt: Town, fighters: Entity[], v: Vi
   const w = ai.w, sight = ai.plus.sight;
   // the vision switch: buildings only once seen (or in sight)
   const known = (b: Entity) => !sight || sight.seenBuilding(own, b) || sight.sees(own, b);
-  const avail = fighters.filter(u => u.inside < 0 && job(ai, u)?.kind !== NJ.Wait);
+  // add-on: only the members on the target's island fight; the others wait for their ship (an
+  // attack on a target across the water only walks them to their own coast)
+  const avail = fighters.filter(u => u.inside < 0 && job(ai, u)?.kind !== NJ.Wait && onTargetIsland(ai, u, tt));
   if (!avail.length) return;
   const [cx, cy] = centre(ai, avail);
   // not across the water: only foes on a landmass the members stand on (2.9 "Reach"; add-on: as before)
