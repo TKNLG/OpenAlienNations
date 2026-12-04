@@ -32,10 +32,11 @@ export const cropFood = (edition: string | undefined): number => (edition === 'e
  * - Imports: computer buyers pay for merchant imports from other races (ai-diplomacy-trade.md 4.4);
  * - Hauling: the human porter rules: every free porter of group 0 hauls (not only the porter gang,
  *   1.10), and idle porters get the leisure job of a human town (units-and-jobs.md 5.7).
- * Two more bits measure the foreign-luxury variants of 2.13 "Step 2, round 3" for every town (human
- * and computer), a rule the maintainer is to decide on, not a human rule:
- * - ForeignLuxOne (variant A): the open foreign luxuries count as one open need in needs% (5.5);
- * - ForeignLuxNone (variant B): they do not count in needs% at all (it wins if both are set).
+ * Two more bits measured the foreign-luxury variants of 2.13 "Step 2, round 3" for every town (human
+ * and computer), not human rules:
+ * - ForeignLuxOne (variant A): the open foreign luxuries count as one open need in needs% (5.5).
+ *   The maintainer chose A as the Enhanced rule R7 (December 2026), so the bit now changes nothing;
+ * - ForeignLuxNone (variant B): they do not count in needs% at all (it wins over R7).
  * One more human rule, measured on its own (2.13 "Step 2, round 4"), not part of `all`:
  * - Vision: the computer nations keep a knowledge of the map (what they see, have explored and
  *   know of the other nations, ai-plus/sight.ts) and the Enhanced computer player acts only on it.
@@ -367,15 +368,16 @@ export class Economy {
   private humanHappiness(p: Player): boolean { return !p.computer || this.humanRule(HumanRule.Happiness); }
 
   /**
-   * The open needs that needs% counts (5.5): the size of the open-needs set; under the measuring
-   * bits of the foreign-luxury variants (enhanced-edition.md 2.13 "Step 2, round 3"; Enhanced only,
-   * set only by the benchmark) the open luxuries of other races than the town's count as one need
-   * (ForeignLuxOne) or not at all (ForeignLuxNone). The set itself is unchanged (its re-evaluation,
-   * advisor lines and rand() draws, the mission goals and the needs page read it as before).
+   * The open needs that needs% counts (5.5). Classic: the size of the open-needs set. Enhanced
+   * Edition (enhanced-edition.md R7, every town, human and computer): the open luxuries of other
+   * races than the town's count together as one need; under the benchmark's measuring bit
+   * ForeignLuxNone (variant B of 2.13 "Step 2, round 3") they do not count at all. The set itself is
+   * unchanged (its re-evaluation, advisor lines and rand() draws, the mission goals and the needs
+   * page read it as before).
    */
   openNeedsCounted(t: Town): number {
     const n = t.open.length;
-    if (!this.humanRule(HumanRule.ForeignLuxOne | HumanRule.ForeignLuxNone)) return n;
+    if (this.host.edition !== 'enhanced') return n;
     let foreign = 0;
     for (const o of t.open) if (o >= 1000 && o !== 1006 + t.race) foreign++;
     if (!foreign) return n;

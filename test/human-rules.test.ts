@@ -136,11 +136,12 @@ test('human rules, happiness: a computer town gets the human formula (one open n
   }
 });
 
-test('foreign-luxury variants: the open foreign luxuries count as one need (A) or none (B) in needs%, for every town; the set stays', { skip }, () => {
+test('foreign luxuries: Enhanced counts the open ones as one need (R7, variant A) or none (bit B) in needs%, for every town; the set stays', { skip }, () => {
   // a town of 80 with every building need closed, its own luxury in stock and food for a round: the
-  // ceilings of 2.13 "Step 2, round 3" (C, the original: 77 with both foreign luxuries open, 83 with one)
+  // ceilings of 2.13 "Step 2, round 3" (C, the original: 77 with both foreign luxuries open, 83 with one;
+  // the Enhanced rule R7 is variant A, so the bit ForeignLuxOne changes nothing)
   const cases: [string, number, number, number, number][] = [
-    ['enhanced', H.Happiness, 77, 83, 2], ['enhanced', H.Happiness | H.ForeignLuxOne, 83, 83, 1],
+    ['enhanced', H.Happiness, 83, 83, 1], ['enhanced', H.Happiness | H.ForeignLuxOne, 83, 83, 1],
     ['enhanced', H.Happiness | H.ForeignLuxNone, 100, 100, 0], ['enhanced', H.Happiness | H.ForeignLuxOne | H.ForeignLuxNone, 100, 100, 0],
     ['classic', 63, 100, 100, 2],
   ];
@@ -161,12 +162,28 @@ test('foreign-luxury variants: the open foreign luxuries count as one need (A) o
     t.open = [51, own, foreign[0], foreign[1]].sort((a, b) => a - b);
     assert.equal(w.economy.openNeedsCounted(t), edition === 'classic' ? 4 : 2 + counted);
   }
-  // a human town (the variants are a rule for every town): an idle-human world is not needed, the
-  // count does not look at the nation
-  const w = freePlay('enhanced', H.ForeignLuxNone, false);
-  const t = townOf(w, 0);
-  t.open = [58, 1007, 1008];
-  assert.equal(w.economy.openNeedsCounted(t), 1);
+  // a human town (the rule is for every town): an idle-human world is not needed, the count does not
+  // look at the nation; R7 without any measuring bit, the original in Classic, B under its bit
+  for (const [edition, rules, counted] of [['enhanced', 0, 2], ['classic', 0, 3], ['enhanced', H.ForeignLuxNone, 1]] as const) {
+    const w = freePlay(edition, rules, false);
+    const t = townOf(w, 0);
+    t.open = [58, 1007, 1008];
+    assert.equal(w.economy.openNeedsCounted(t), counted, `${edition} ${rules}`);
+  }
+});
+
+test('foreign luxuries: R7 in a human town of the Enhanced Edition: happiness 83 with both open and everything else in order (the original: 77)', { skip }, () => {
+  for (const [edition, want] of [['enhanced', 83], ['classic', 77]] as const) {
+    const w = freePlay(edition, 0, false);
+    const t = townOf(w, 0);
+    // the nation as a human player's (the helper's worlds have computer nations only)
+    w.economy.players[0]!.computer = false;
+    const own = 1006 + t.race;
+    t.population = 80; t.stock[4] = 16; t.stock[6 + t.race] = 3;
+    t.open = [1006, 1007, 1008].filter(g => g !== own);
+    w.economy.updateHappiness(t);
+    assert.equal(t.happiness, want, edition);
+  }
 });
 
 test('human rules, happiness: the criminal divisor 9 / 18 instead of 36 for computer towns', { skip }, () => {

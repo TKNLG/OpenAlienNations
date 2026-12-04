@@ -44,7 +44,8 @@
 //                          luxury, crop pickers and police (2.13 "Step 2", rounds 1 and 2,
 //                          ai-plus/needs.ts) and repairs (round 3). The foreign-luxury variants of
 //                          round 3, for every town: foreignluxone = the open foreign luxuries count
-//                          as one need in needs%, foreignluxnone = not at all (not part of `all`)
+//                          as one need in needs% (since December 2026 the Enhanced rule R7, so this
+//                          bit changes nothing), foreignluxnone = not at all (not part of `all`)
 //     --json               also print one machine-readable line per nation and report (prefix
 //                          `JSON `), one per computer town at the end of a run and one per run
 // Needs columns (read-only, also with every switch off): h = the towns' happiness as the world

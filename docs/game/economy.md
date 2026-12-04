@@ -870,6 +870,8 @@ happiness = h
   division by 3; `45a8e3`..`45a912` the motivation bonus.
 - food% is 100 when the stock covers one round of consumption (population/5).
 - needs%: 0 open needs -> 100, 1 -> 50, 2 -> 33, 3 -> 25, 4 -> 20, 5 -> 16 ...
+- *Enhanced Edition (our design, `enhanced-edition.md` R7):* the open luxury needs of the other
+  races count together as one open need here; the open-needs set itself is unchanged.
 - The motivation bonus in points is about the motivation slider percent (it is the stored full
   slider value relative to income), and it applies even if the motivation money could not be
   paid at the last settlement (4.6).

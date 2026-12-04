@@ -49,6 +49,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R4 | selections of more than 12 units | implemented (December 2026) |
 | R5 | founding only where the founder can walk (the original founds across water within 14 cells) | implemented (December 2026) |
 | R6 | porters for a good in short supply: the dispatcher counts the units already promised to porters, a producer's input orders count what is already open (the original sends a porter for every open request while one unit lies in the store) | implemented (December 2026) |
+| R7 | foreign luxuries count as one need: the open luxuries of the other races count together as one open need in happiness (the original counts each) | implemented (December 2026): the maintainer's choice "A" |
 | D2 | research page fixes: stop quirk, toggle stall, orphaned marks, stale list, library price (keeps "stop first" and one town per invention) | implemented (December 2026) |
 | D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
 
@@ -567,6 +568,42 @@ remains possible.
   unit for the next one, Classic sends several; a porter carrying the good delivers directly while
   the unit in the store goes to another porter in the same pass). Classic's behaviour stays covered
   by `test/supply.test.ts`.
+
+### R7 Foreign luxuries count as one need
+
+Classic (the original, `economy.md` 5.2, 5.4, 5.5): a town opens the luxury need of another race's
+luxury good at 45 people and the second at 75 (5.2 thresholds), and needs% counts every open need
+alike: needs% = 100 / (open + 1). So a town with every building need closed, its own luxury in
+stock, food for a round and no criminal tops out at happiness 83 from 45 people and 77 from 75.
+Foreign luxuries come only by trade. A player at war with the other nations cannot trade with them,
+so a large town can never reach 80, where every birth succeeds (3.2). Maintainer's report (December
+2026): the foreign luxuries are "really a tough one to get, and basically impossible to get if a
+player really wants to win and fight the other nations"; suggestion: weaken their weight on
+happiness.
+
+Rule (Enhanced only, every town, human and computer): **the open luxury needs of the other races
+count together as one open need in needs%.** The own race's luxury and the building needs count
+as before. Ceilings with everything else in order: 83 from 45 people and from 75 (Classic: 83 and
+77). The maintainer chose this variant ("A") over "B" (not counted at all: ceiling 100) and the
+original ("C") after the measurement of 2.13 "Step 2, round 3" (section 4), "for now and see how
+that works out".
+
+- Only the count passed to the happiness formula changes. The open-needs set stays as in Classic:
+  its re-evaluation with its advisor lines and rand() draws (5.4), the needs page (both foreign
+  luxuries still shown as wishes), the mission goals that count open needs, and the luxury
+  consumption (5.2: a town that has a foreign luxury still eats it).
+- With both foreign luxuries open, delivering one of them does not raise happiness until the other
+  is there too (one need, closed when both are). With one open, the rule changes nothing.
+- The computer player's town happiness is 100 by its own rule (ai-diplomacy-trade.md 1.14), so R7
+  affects it only under the benchmark's happiness switch (2.13).
+
+*Our build (December 2026):* `Economy.openNeedsCounted` (`src/engine/economy.ts`) returns the size
+of the open set in Classic; in the Enhanced Edition it counts the open luxuries of other races (the
+open set's numbers 1006..1008 other than 1006 + race) as one. `updateHappiness` passes it to
+`happinessFormula`. The benchmark bit `foreignluxnone` (2.13) still measures variant B; the bit
+`foreignluxone` now changes nothing. Benchmark numbers of 2.13 and section 4 measured before R7
+counted each foreign luxury (C). Tests: `test/human-rules.test.ts` (the counts per edition and
+bit, a human town's 83 against Classic's 77).
 
 ### D2 Research page fixes (maintainer's choice "B", December 2026)
 
@@ -1630,8 +1667,8 @@ each off by default, each giving every Enhanced computer town one rule of a huma
 | food | 2 | no +2 food gift (ADT 1.8; the wood and stone gifts stay) | `ai-plus/economy.ts` `gather` |
 | imports | 4 | a computer buyer pays the seller's price for an import from another race, and its money limits the amount, as for a human (ADT 4.4) | `Trade.exchange` |
 | hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7); and (step 2 round 2, below) the computer player keeps no porter gang and two haulers back from the training | `Logistics.haulGroup`, `Economy.foundTown`; `ai-plus/planner.ts` `porterGang`, `ai-town.ts` `trainOne`, `haulers` |
-| foreignluxone | 16 | not a human rule: variant A of the foreign-luxury rule (step 2 round 3, below), for every town (human and computer): the open luxuries of the other races count as one open need in needs% | `Economy.openNeedsCounted` |
-| foreignluxnone | 32 | variant B: they do not count in needs% at all (wins when both are set) | `Economy.openNeedsCounted` |
+| foreignluxone | 16 | not a human rule: variant A of the foreign-luxury rule (step 2 round 3, below), for every town (human and computer): the open luxuries of the other races count as one open need in needs%. Since December 2026 the Enhanced rule R7, so the bit changes nothing | `Economy.openNeedsCounted` |
+| foreignluxnone | 32 | variant B: they do not count in needs% at all (wins over R7) | `Economy.openNeedsCounted` |
 | vision | 64 | the computer nations keep a knowledge of the map (in sight, explored, known towns, seen buildings, first contact), and the Enhanced computer player acts only on it: targets, army, raids, threat, founding sites, opinions, watchtowers, explorers (step 2 round 4, below) | `ai-plus/sight.ts`; `ai-plus/military.ts`, `expansion.ts` `townSite`, `diplomacy.ts`, `sites.ts` `towerSite` |
 
 Stored in the snapshot from version 31 only when set (older saves load with none; the two variant
@@ -1669,6 +1706,7 @@ haul group and leisure job, no food gift for towns that find nothing edible).
   Enhanced Edition for everyone (a rule, not only for the computer player); the form is to be
   decided (e.g. both foreign luxuries counted as one need: ceiling 83 for a town with everything
   else in order; or not counted at all: ceiling 100). Both measured in round 3 (below; section 4).
+  **Decided (December 2026): A, counted as one need, for now** (rule R7).
 - **Food.** More gatherers, sized dynamically toward the food goal: hunters and farms. The
   Enhanced Edition's 4 food per crop (R3) made farms work well for players; the computer player
   should use farms and the crop conversion too. To be tuned by trying.
@@ -2003,7 +2041,8 @@ original) 83 from 45 people (one foreign luxury open) and 77 from 75 (both); var
 from 75; variant B 100 at every size. So with everything else in order the own luxury decides 83 against 100 under B (births
 certain either way, `economy.md` 3.2: every birth succeeds from 80), 77 against 83 under A and, for
 45..74 people, under C (a third of the births against all of them), and 75 against 77 under C from 75.
-Measured in section 4.
+Measured in section 4. The maintainer chose A, now the Enhanced rule R7 (section 1), so the
+Enhanced Edition counts this way without the bit.
 
 **Step 2, round 4: the computer player's fog of war (December 2026, our build).** The maintainer's
 point 9 ("Fog of war" above): the computer player has to find the other nations first, with its
@@ -3728,7 +3767,7 @@ failed births of the run per nation):
    per nation against 297,000..400,000 with every switch off; from 45 people a town cannot pass 83 (77
    from 75 under C) without the motivation bonus or foreign luxuries.
 2. **The foreign-luxury rule** (the table above): the maintainer's decision; under B the large towns
-   can reach certain births.
+   can reach certain births. Decided (December 2026): A, rule R7.
 3. **The own luxury against food.** The works is held back by the budget, and lifting the budget costs
    food and people (a works eats 8 food of crops per unit). If the maintainer prefers the own luxury,
    the first works regardless of the budget together with the deliveries is the candidate (45..74 open
