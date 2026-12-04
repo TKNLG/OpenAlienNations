@@ -11,6 +11,7 @@ different game.
 | Die Völker / Alien Nations | May 1999 | base game: 3 campaigns x 10 missions, 5 tutorials, free play |
 | Mission pack ("Missionspack", the add-on) | Sept 1999 | 3 new **add-on campaigns** set in a tropical island world, a new difficulty level, saving in multiplayer, new buildings **harbour** and **shipyard**, ships (transport ships, fishing boats, sea combat units) |
 | Gold Edition | Oct 2000 | base game + mission pack on one disc |
+| Mission pack, other countries | 1999 / 2000 | MobyGames (game 2278, "Alien Nations: Mission Pack") lists three releases: **Germany** 1999 (JoWooD Productions Software GmbH), **United States** 1999 ("Alien Nations: Mission Pack", JoWooD Productions Software AG; no product code listed, language not stated) and **Russia** 18 Sep 2000 ("Okean Elfov (Zateryannyj Mir 2)", 1C Company / Snowball.ru, localized by Snowball.ru). No French release and no other-language Gold Edition listed. Whether the US release had English texts is not confirmed (no copy, box or review checked) |
 | GOG.com | 2009, Galaxy builds "2.05" (2017) and "2.05 Hotfix" (2018) | base game only, `Bin/AN.exe`; no add-on files |
 
 Patches listed on patches-scrolls.com (cumulative): German 1.6 (digital download), German 2.05
@@ -115,6 +116,7 @@ gameplay in [addon.md](addon.md).
 
 - https://de.wikipedia.org/wiki/Die_Völker (mission pack and Gold Edition contents and dates)
 - https://www.pcgamingwiki.com/wiki/Alien_Nations
+- https://www.mobygames.com/game/2278/alien-nations-mission-pack/releases/ (release list, read December 2026)
 - https://www.gog.com/en/game/alien_nations , https://www.gogdb.org/product/1207658717
 - https://www.patches-scrolls.com/alien_nations.php (patch list)
 - https://www.gamepressure.com/download/alien-nations-ready2play-launcher-v5112023-mod/z514e6e
