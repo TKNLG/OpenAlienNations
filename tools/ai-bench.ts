@@ -16,6 +16,13 @@
 //                          whole run to measure the economy without wars; Classic ignores it
 //     --difficulty 1       Enhanced worlds: the computer players' difficulty (enhanced-edition.md
 //                          2.12): 0 Leicht, 1 Normal (default), 2 Schwer; Classic ignores it
+//     --maptype 0          Enhanced worlds: the map type of R2 (0 Klassisch, 1 Seen, 2 Binnenmeer,
+//                          3 Küsten; free-play menu "Kartentyp"); without --seafaring the base rules
+//                          and no ships
+//     --seafaring          with --maptype: the map type with ships ("Seefahrt: Ja": the add-on record
+//                          InfiniteAO.mdb with the merged add-on rules; needs AN_GOLD)
+//     --addon              the Gold Edition's island free play ("Addon: Ja": InfiniteAO.mdb, the
+//                          island generator, the merged add-on rules; needs AN_GOLD; no map type)
 // Economy columns (enhanced-edition.md 2.5..2.7): area = cells of the blocks the nation's towns
 // own (counted, not the AI's inflated block count), wh = completed warehouses, iron = iron in the
 // stores of the nation's towns, mines = completed mines, and the stall flags
@@ -76,19 +83,30 @@
 // living foreign towns of all living foreign towns, the tick a computer nation first knew a living
 // foreign town on the landmass of one of its own living towns (a reachable one; never: -1), its scouts
 // exploring (explore job) and alive; per run the first contact per pair of nations (the earlier of
-// the two; with the idle human the computer nation's).
+// the two; with the idle human the computer nation's). For maps with water (--maptype, --addon,
+// --seafaring): the tick a nation first knew a living foreign town reachable by 2.9's rule ("reach2":
+// on the landmass of one of its towns, in add-on worlds on the island of one of them or anywhere while
+// the nation has a transport ship), the known living foreign towns on no landmass / island of its own
+// towns at the end ("across"), the first tick one of those had a look at its town hall in the knowledge
+// ("look across", the record's look; with the switch the nation's own knowledge acts on it), the
+// ticks the rally faced a town across the water and of them those with a look at it in the last 6,000
+// ticks (the launch's freshness), the nation's ships and transports, and the armies launched at a town
+// on no landmass / island of the rally's home town (count, first tick, and those that set a member down
+// on the target's landmass / island).
 import { readFileSync } from 'node:fs';
 import { parseMdb, type Mission } from '../src/formats/mission.ts';
 import { parseOs } from '../src/formats/os.ts';
 import { parseIdb } from '../src/formats/idb.ts';
 import { CLASS_TILESET } from '../src/world/terrain.ts';
-import { World, humanRulesOf, type WorldSetup, type Entity } from '../src/engine/world.ts';
+import { World, humanRulesOf, SUB, type WorldSetup, type Entity } from '../src/engine/world.ts';
 import { happinessFormula, HUMAN_RULE_NAMES, HUMAN_RULES_ALL, type Town } from '../src/engine/economy.ts';
 import { buildGeneratedWorld } from '../src/world/free-play.ts';
 import { applyFreePlay, spDefaults } from '../src/client/frontend/freeplay.ts';
-import { rulesOf, DATA } from '../test/helpers/mission.ts';
+import { rulesOf, dataReader, DATA, GOLD } from '../test/helpers/mission.ts';
 import { findSite } from '../src/engine/ai-plus/sites.ts';
-import { Sight, SIGHT_EVERY } from '../src/engine/ai-plus/sight.ts';
+import { Sight, SIGHT_EVERY, DEF_FRESH } from '../src/engine/ai-plus/sight.ts';
+import { aoPickTables } from '../src/world/addon-terrain.ts';
+import { animalTypeCount } from '../src/formats/addon.ts';
 
 const arg = (name: string, def: string): string => {
   const i = process.argv.indexOf(`--${name}`);
@@ -101,7 +119,15 @@ const seeds = arg('seeds', '1,2,3').split(',').map(Number);
 const TICKS = Number(arg('ticks', '120000')), EVERY = Number(arg('every', '20000'));
 const mode = arg('mode', 'idle'), humanRace = Number(arg('race', '0'));
 const editions = arg('edition', 'both') === 'both' ? ['classic', 'enhanced'] : [arg('edition', 'classic')];
-const params = { ...spDefaults(), resources: Number(arg('res', '2')), development: Number(arg('dev', '0')), stock: Number(arg('stock', '0')), size: Number(arg('size', '1')) };
+const mapType = Number(arg('maptype', '0'));
+const params = { ...spDefaults(), resources: Number(arg('res', '2')), development: Number(arg('dev', '0')), stock: Number(arg('stock', '0')), size: Number(arg('size', '1')), mapType };
+// the Gold Edition's add-on worlds: island free play, or a map type with ships (enhanced-edition.md R2)
+const goldWorld = flag('addon') || (flag('seafaring') && mapType > 0);
+if (goldWorld && !GOLD) { console.error('--addon / --seafaring need AN_GOLD (the Gold Edition\'s data folder)'); process.exit(1); }
+if (flag('addon') && mapType) { console.error('--addon is the island free play, which has no map type (use --maptype with --seafaring)'); process.exit(1); }
+const goldRead = goldWorld ? dataReader(GOLD) : null;
+/** a map with water between the nations' lands possible: the water columns are printed */
+const water = mapType > 0 || goldWorld;
 const quiet = flag('quiet');
 const json = flag('json');
 const ruleArg = arg('rules', 'none');
@@ -112,11 +138,15 @@ const ruleText = HUMAN_RULE_NAMES.filter((_, i) => humanRules & (1 << i)).join('
 
 const RACE_DIRS = ['AMAZONS', 'PIMONS', 'SAJIKI'];
 const NAMES = ['Amazons', 'Pimmons', 'Sajiki'];
-const rules = rulesOf(DATA, false);
-const pick = CLASS_TILESET.map(name => parseOs(readFileSync(`${DATA}/${name}.os`)).pick);
-const idb = RACE_DIRS.map(d => parseIdb(readFileSync(`${DATA}/${d}/DV.idb`)));
+const rules = goldRead ? rulesOf(GOLD, true) : rulesOf(DATA, false);
+const pickOf = (name: string) => parseOs(goldRead ? goldRead(`${name}.os`)! : readFileSync(`${DATA}/${name}.os`)).pick;
+const pick = CLASS_TILESET.map(pickOf);
+// research costs and prerequisites: the races' DV.idb (base), the merged trees (add-on)
+const costs = goldRead ? rules.inventions.map(l => l.map(i => i.cost)) : RACE_DIRS.map(d => parseIdb(readFileSync(`${DATA}/${d}/DV.idb`)).map(i => i.cost));
+const prereqs = goldRead ? rules.inventions.map(l => l.map(i => i.prerequisites)) : RACE_DIRS.map(d => parseIdb(readFileSync(`${DATA}/${d}/DV.idb`)).map(i => i.prerequisites));
 const hallOf = (race: number) => { const r = rules.rules.get(((race << 16) | 40) >>> 0); return r ? { sizeX: r.sizeX, sizeY: r.sizeY, radius: r.radius || 25 } : undefined; };
-const base = parseMdb(readFileSync(`${DATA}/Infinite.mdb`))[mode === 'idle' ? humanRace : 0];
+const base = parseMdb(goldRead ? goldRead('InfiniteAO.mdb')! : readFileSync(`${DATA}/Infinite.mdb`))[mode === 'idle' ? humanRace : 0];
+const goldOpts = goldRead ? { aoPick: aoPickTables(pickOf), animalTypes: animalTypeCount(rules.rules) } : {};
 
 const KIND_UNIT = 0, KIND_BUILDING = 1;
 const SOLDIER = (t: number) => t >= 29 && t <= 36, HUNTER = 17, OUTPOST = (t: number) => t === 52 || t === 53, MINE = 50, IRON = 3;
@@ -126,9 +156,9 @@ function world(seed: number, edition: string): World {
   const m: Mission = mode === 'ai3'
     ? { ...m0, races: m0.races.map(r => ({ ...r, present: true, computer: true })) }
     : { ...m0, races: m0.races.map(r => ({ ...r, present: true, computer: r.race !== humanRace })) };
-  const g = buildGeneratedWorld(m, { player: mode === 'idle' ? humanRace : 0, hallOf, pick });
+  const g = buildGeneratedWorld(m, { player: mode === 'idle' ? humanRace : 0, hallOf, pick, ...goldOpts });
   const setup = {
-    races: m.races, costs: idb.map(l => l.map(i => i.cost)), prerequisites: idb.map(l => l.map(i => i.prerequisites)),
+    races: m.races, costs, prerequisites: prereqs,
     goals: m.goals, weapons: rules.weapons, orders: [], lists: g.result.lists, edition, peaceEnd: Number(arg('peace', '0')),
     difficulty: Number(arg('difficulty', '1')), humanRules,
   } as WorldSetup;
@@ -137,8 +167,10 @@ function world(seed: number, edition: string): World {
 
 interface Sample { towns: number; bld: number; sites: number; pop: number; area: number; outposts: number; units: number; fighters: number; research: number; money: number; stalls: number; def: number; mil: Mil; wh: number; wstall: number; bstall: number; xstall: number; iron: number; mines: number }
 /** military metrics per nation (enhanced-edition.md 2.9): armies and raids launched, units lost, towns lost, tick the nation died (-1 alive) */
-interface Mil { armies: number; raids: number; wins: number; retreats: number; raidLost: number; fLost: number; cLost: number; townsLost: number; dead: number; enh: number; razes: number; firstArmy: number; firstRaid: number; fullTowns: number; fullChecks: number }
-const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost: 0, fLost: 0, cLost: 0, townsLost: 0, dead: -1, enh: 0, razes: 0, firstArmy: -1, firstRaid: -1, fullTowns: 0, fullChecks: 0 });
+interface Mil { armies: number; raids: number; wins: number; retreats: number; raidLost: number; fLost: number; cLost: number; townsLost: number; dead: number; enh: number; razes: number; firstArmy: number; firstRaid: number; fullTowns: number; fullChecks: number; armiesX: number; firstArmyX: number; armiesX2: number; xArmy: number }
+const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost: 0, fLost: 0, cLost: 0, townsLost: 0, dead: -1, enh: 0, razes: 0, firstArmy: -1, firstRaid: -1, fullTowns: 0, fullChecks: 0, armiesX: 0, firstArmyX: -1, armiesX2: 0, xArmy: -1 });
+/** the two cells lie on one landmass (add-on worlds: one island), the reach of an army that walks (2.9) */
+const sameArea = (w: World, ax: number, ay: number, bx: number, by: number) => (w.addon ? w.islandAt(ax, ay) === w.islandAt(bx, by) : w.sameLand(ax, ay, bx, by));
 /** towns that had no house site left at a check (every 3,000 ticks) */
 const fullSeen = new Set<number>();
 function roomCheck(w: World): void {
@@ -277,9 +309,20 @@ function trackMil(w: World, mw: MilWatch): void {
     const m = mils.get(p.race)!;
     if (m.dead < 0 && w.tick > 1000 && !p.towns.some(id => w.economy.towns[id]?.alive)) m.dead = w.tick;
     // armies and raids: the Enhanced military's counters (ai-plus/military.ts `st`), else the Classic army job ids
-    const ms = w.ai.plus.state.nations[p.race]?.mil as { st?: number[]; job?: number } | undefined;
+    const ms = w.ai.plus.state.nations[p.race]?.mil as { st?: number[]; job?: number; ph?: number; tgt?: number; home?: number; mem?: number[] } | undefined;
     const st = ms?.job ? ms.st : undefined;
     if (st) {
+      // a launch since the last sample at a town on no landmass / island of the rally's home town (an army that sails)
+      if ((st[0] ?? 0) > m.armies && ms?.ph) {
+        const tt = w.economy.towns[ms.tgt ?? -1], home = w.economy.towns[ms.home ?? -1];
+        if (tt && home && !sameArea(w, home.x, home.y, tt.x, tt.y)) { m.armiesX += (st[0] ?? 0) - m.armies; if (m.firstArmyX < 0) m.firstArmyX = w.tick; m.xArmy = st[0] ?? 0; }
+      }
+      // that army crossed: one of its members stands on the target's landmass / island (outside a ship)
+      if (m.xArmy >= 0 && m.xArmy === (st[0] ?? 0) && ms?.ph) {
+        const tt = w.economy.towns[ms.tgt ?? -1];
+        const over = !!tt && (ms.mem ?? []).some(id => { const e = w.get(id); return !!e && e.alive && e.inside < 0 && sameArea(w, Math.floor(e.x / SUB), Math.floor(e.y / SUB), tt.x, tt.y); });
+        if (over) { m.armiesX2++; m.xArmy = -1; }
+      }
       m.enh = 1; m.armies = st[0] ?? 0; m.raids = st[1] ?? 0; m.wins = st[2] ?? 0; m.retreats = st[3] ?? 0; m.raidLost = st[4] ?? 0;
       if (m.firstArmy < 0 && m.armies > 0) m.firstArmy = w.tick;
       if (m.firstRaid < 0 && m.raids > 0) m.firstRaid = w.tick;
@@ -537,35 +580,61 @@ const fmtNeeds = (n: NeedSample, race: number) => {
 /** the observer's knowledge (every nation) and, per nation, the tick it first knew a reachable living foreign town (-1 never) */
 let observer: Sight | null = null;
 const reachFirst = [-1, -1, -1];
-const SCOUT = 24, EXPLORE_JOB = 0x28;
-/** every SIGHT_EVERY ticks (after the world's own update of that tick): the reach column */
+/** per nation: the first tick it knew a town reachable by 2.9's rule, and the first look at a known town on no landmass / island of its own towns (-1 never) */
+const reach2First = [-1, -1, -1], lookXFirst = [-1, -1, -1];
+/** per nation: 50-tick samples with the rally facing a town across the water, and of them with a look at it in the last 6,000 ticks (the launch's freshness, DEF_FRESH) */
+const aimX = [0, 0, 0], aimXFresh = [0, 0, 0];
+const SCOUT = 24, EXPLORE_JOB = 0x28, TRANSPORT = 67;
+/** the nation has a transport ship (2.9 "Reach" in add-on worlds) */
+const sails = (w: World, race: number) => w.entities.some(e => e.alive && e.kind === KIND_UNIT && e.owner === race && (e.oid >>> 16) === race && (e.oid & 0xffff) === TRANSPORT);
+/** the town lies on the landmass (add-on: island) of one of the towns */
+const local = (w: World, mine: Town[], t: Town) => mine.some(o => sameArea(w, o.x, o.y, t.x, t.y));
+/** every SIGHT_EVERY ticks (after the world's own update of that tick): the reach columns */
 function trackSight(w: World): void {
   if (!observer) return;
   observer.update();
   for (let race = 0; race < 3; race++) {
-    if (reachFirst[race] >= 0 || !observer.nation(race) || !w.economy.players[race]?.computer) continue;
+    if (!observer.nation(race) || !w.economy.players[race]?.computer) continue;
+    if (water) {
+      const ms = w.ai.plus.state.nations[race]?.mil as { aim?: number; home?: number } | undefined;
+      const aim = w.economy.towns[ms?.aim ?? -1], home = w.economy.towns[ms?.home ?? -1];
+      if (aim && aim.alive && home && !sameArea(w, home.x, home.y, aim.x, aim.y)) {
+        aimX[race]++;
+        const k = observer.record(race, aim.id);
+        if (k && k.look >= 0 && w.tick - k.look <= DEF_FRESH) aimXFresh[race]++;
+      }
+    }
+    if (reachFirst[race] >= 0 && reach2First[race] >= 0 && lookXFirst[race] >= 0) continue;
     const mine = w.economy.towns.filter(t => t && t.alive && t.race === race);
-    const ok = observer.records(race).some(k => {
-      const t = w.economy.towns[k.id];
-      return !!t && t.alive && (w.addon || mine.some(o => w.sameLand(o.x, o.y, t.x, t.y)));
-    });
-    if (ok) reachFirst[race] = w.tick;
+    const known = observer.records(race).map(k => ({ k, t: w.economy.towns[k.id] })).filter(x => !!x.t && x.t.alive);
+    if (reachFirst[race] < 0 && known.some(x => w.addon || local(w, mine, x.t))) reachFirst[race] = w.tick;
+    if (reach2First[race] < 0 && (known.some(x => local(w, mine, x.t)) || (w.addon && known.length > 0 && sails(w, race)))) reach2First[race] = w.tick;
+    if (lookXFirst[race] < 0 && mine.length) for (const x of known) if (x.k.look >= 0 && !local(w, mine, x.t)) { lookXFirst[race] = x.k.look; break; }
   }
 }
-interface VisSample { exp: number; met: number[]; known: number; foreign: number; reach: number; scouts: number; explorers: number }
+interface VisSample { exp: number; met: number[]; known: number; foreign: number; reach: number; scouts: number; explorers: number; reach2: number; across: number; lookX: number; ships: number; transports: number; aimX: number; aimXFresh: number }
 function visSample(w: World, race: number): VisSample {
   const n = observer?.nation(race);
-  const v: VisSample = { exp: 0, met: [-1, -1, -1], known: 0, foreign: 0, reach: reachFirst[race], scouts: 0, explorers: 0 };
+  const v: VisSample = { exp: 0, met: [-1, -1, -1], known: 0, foreign: 0, reach: reachFirst[race], scouts: 0, explorers: 0, reach2: reach2First[race], across: 0, lookX: lookXFirst[race], ships: 0, transports: 0, aimX: aimX[race] * SIGHT_EVERY, aimXFresh: aimXFresh[race] * SIGHT_EVERY };
   if (n) {
     let c = 0;
     for (let i = 0; i < n.explored.length; i++) c += n.explored[i];
     v.exp = Math.round((c * 1000) / n.explored.length);
     v.met = [...n.met];
-    for (const k of observer!.records(race)) if (w.economy.towns[k.id]?.alive) v.known++;
+    const mine = w.economy.towns.filter(t => t && t.alive && t.race === race);
+    for (const k of observer!.records(race)) {
+      const t = w.economy.towns[k.id];
+      if (!t?.alive) continue;
+      v.known++;
+      if (mine.length && !local(w, mine, t)) v.across++;
+    }
   }
   for (const t of w.economy.towns) if (t && t.alive && t.race !== race) v.foreign++;
   for (const e of w.entities) {
-    if (e.kind !== KIND_UNIT || !e.alive || (e.oid >>> 16) !== race || (e.oid & 0xffff) !== SCOUT) continue;
+    if (e.kind !== KIND_UNIT || !e.alive || (e.oid >>> 16) !== race) continue;
+    // add-on ships (fishing, light and heavy warship, transport: 64..67)
+    if ((e.oid & 0xffff) >= 64 && (e.oid & 0xffff) <= TRANSPORT && e.owner === race) { v.ships++; if ((e.oid & 0xffff) === TRANSPORT) v.transports++; }
+    if ((e.oid & 0xffff) !== SCOUT) continue;
     v.scouts++;
     const j = e.job ? w.sched.get(e.job) : undefined;
     if (j && !j.cancelled && j.kind === EXPLORE_JOB) v.explorers++;
@@ -582,9 +651,10 @@ function pairContact(w: World): number[] {
     return ok.length ? Math.min(...ok) : -1;
   });
 }
-const fmtVis = (v: VisSample) => `sight: explored ${(v.exp / 10).toFixed(1)} % met ${v.met.map(x => (x < 0 ? '-' : x)).join('/')} known towns ${v.known}/${v.foreign} reachable from ${v.reach < 0 ? '-' : v.reach} scouts ${v.explorers}/${v.scouts}`;
+const fmtVis = (v: VisSample) => `sight: explored ${(v.exp / 10).toFixed(1)} % met ${v.met.map(x => (x < 0 ? '-' : x)).join('/')} known towns ${v.known}/${v.foreign} reachable from ${v.reach < 0 ? '-' : v.reach} scouts ${v.explorers}/${v.scouts}` +
+  (water ? ` reach (2.9) from ${v.reach2 < 0 ? '-' : v.reach2} across the water ${v.across} first look across ${v.lookX < 0 ? '-' : v.lookX} ships ${v.ships} (transports ${v.transports})` : '');
 
-const fmtMil = (s: Sample) => `def ${String(s.def).padStart(3)} armies ${s.mil.armies} ${s.mil.enh ? `(won ${s.mil.wins}, back ${s.mil.retreats}) raids ${s.mil.raids} (lost ${s.mil.raidLost})` : '(Classic: won/back n/a)'} lost ${s.mil.fLost}f/${s.mil.cLost}c towns lost ${s.mil.townsLost}${s.mil.dead >= 0 ? ` DEAD@${s.mil.dead}` : ''}${s.mil.razes ? ` razed ${s.mil.razes}` : ''}${s.mil.fullTowns ? ` full towns ${s.mil.fullTowns} (${s.mil.fullChecks} checks)` : ''}${s.mil.firstArmy >= 0 ? ` first army ${s.mil.firstArmy}` : ''}${s.mil.firstRaid >= 0 ? ` first raid ${s.mil.firstRaid}` : ''}`;
+const fmtMil = (s: Sample) => `def ${String(s.def).padStart(3)} armies ${s.mil.armies} ${s.mil.enh ? `(won ${s.mil.wins}, back ${s.mil.retreats}) raids ${s.mil.raids} (lost ${s.mil.raidLost})` : '(Classic: won/back n/a)'} lost ${s.mil.fLost}f/${s.mil.cLost}c towns lost ${s.mil.townsLost}${s.mil.dead >= 0 ? ` DEAD@${s.mil.dead}` : ''}${s.mil.razes ? ` razed ${s.mil.razes}` : ''}${s.mil.fullTowns ? ` full towns ${s.mil.fullTowns} (${s.mil.fullChecks} checks)` : ''}${s.mil.firstArmy >= 0 ? ` first army ${s.mil.firstArmy}` : ''}${s.mil.firstRaid >= 0 ? ` first raid ${s.mil.firstRaid}` : ''}${water ? ` armies across the water ${s.mil.armiesX}${s.mil.firstArmyX >= 0 ? ` (first ${s.mil.firstArmyX}, ${s.mil.armiesX2} landed)` : ''}` : ''}`;
 
 const fmt = (s: Sample) => `towns ${s.towns} bld ${String(s.bld).padStart(3)}${s.sites ? '+' + s.sites : ''} pop ${String(s.pop).padStart(3)} area ${String(s.area).padStart(5)} outp ${s.outposts} units ${String(s.units).padStart(3)} fight ${String(s.fighters).padStart(3)} res ${String(s.research).padStart(2)} money ${String(s.money).padStart(6)} wh ${s.wh} iron ${s.iron} mines ${s.mines}${s.stalls ? ` STALLED ${s.stalls} (W${s.wstall} B${s.bstall})` : ''}${s.xstall ? ` X${s.xstall}` : ''}`;
 
@@ -604,7 +674,7 @@ for (const edition of editions) {
     fullSeen.clear();
     observer = new Sight(w, w.economy.players.filter(p => !!p).map(p => p!.race));
     observer.update();
-    reachFirst.fill(-1);
+    reachFirst.fill(-1); reach2First.fill(-1); lookXFirst.fill(-1); aimX.fill(0); aimXFresh.fill(0);
     if (!quiet) console.log(`\n== ${edition}, seed ${seed}, ${mode}${mode === 'idle' ? ` (human ${NAMES[humanRace]})` : ''}, profiles ${JSON.stringify(w.ai.players.map(p => p ? p.profile : null))}`);
     const t0 = Date.now();
     for (let i = 1; i <= TICKS; i++) {
@@ -654,7 +724,7 @@ function med(l: number[]): string {
   const v = l.filter(x => x >= 0).sort((a, b) => a - b);
   return v.length ? String(v[Math.floor((v.length - 1) / 2)]) : '-';
 }
-console.log(`\nsummary after ${TICKS} ticks, mean per computer nation over ${seeds.length} seed(s), mode ${mode}${arg('difficulty', '1') !== '1' ? `, difficulty ${arg('difficulty', '1')}` : ''}${humanRules ? `, human rules ${ruleText}` : ''}:`);
+console.log(`\nsummary after ${TICKS} ticks, mean per computer nation over ${seeds.length} seed(s), mode ${mode}${mapType ? `, map type ${mapType}${goldWorld ? ' with ships' : ''}` : ''}${flag('addon') ? ', island free play' : ''}${arg('difficulty', '1') !== '1' ? `, difficulty ${arg('difficulty', '1')}` : ''}${humanRules ? `, human rules ${ruleText}` : ''}:`);
 for (const [edition, list] of finals) {
   const n = list.length || 1;
   const mean = (k: Exclude<keyof Sample, 'mil'>) => (list.reduce((a, s) => a + s[k], 0) / n).toFixed(1);
@@ -686,6 +756,7 @@ for (const [edition, list] of finals) {
   if (vf.length) {
     const vm = (f: (v: VisSample) => number) => (vf.reduce((a, v) => a + f(v), 0) / vf.length).toFixed(1);
     console.log(`  ${''.padEnd(9)} vision: explored ${vm(v => v.exp / 10)} % of the map; known foreign towns ${vm(v => v.known)} of ${vm(v => v.foreign)}; first contact per pair at ${med(vp)} (median; never ${vp.filter(x => x < 0).length} of ${vp.length}); first reachable foreign town at ${med(vf.map(v => v.reach))} (median), never found one ${vf.filter(v => v.reach < 0).length} of ${vf.length} nations; scouts exploring ${vm(v => v.explorers)}, alive ${vm(v => v.scouts)}`);
+    if (water) console.log(`  ${''.padEnd(9)} water: reachable by 2.9 at ${med(vf.map(v => v.reach2))} (median), never ${vf.filter(v => v.reach2 < 0).length} of ${vf.length} nations; known foreign towns across the water at the end ${vm(v => v.across)}; a look across the water at ${med(vf.map(v => v.lookX))} (median), never ${vf.filter(v => v.lookX < 0).length}; ships at the end ${vm(v => v.ships)} (transports ${vm(v => v.transports)}); armies across the water ${(list.reduce((a, s) => a + s.mil.armiesX, 0) / n).toFixed(1)} per nation, first at ${med(list.map(s => s.mil.firstArmyX))} (median; nations with one ${list.filter(s => s.mil.armiesX > 0).length}), with a member landed at the target ${(list.reduce((a, s) => a + s.mil.armiesX2, 0) / n).toFixed(1)}; rally facing a town across the water ${vm(v => v.aimX)} ticks per nation, of them with a look in the last 6,000 ticks ${vm(v => v.aimXFresh)}`);
   }
   if (dw) console.log(`  ${''.padEnd(9)} diplomacy per run: accepted offers ${(dw.offers / seeds.length).toFixed(1)}, contact or closure ${(dw.contact / seeds.length).toFixed(1)}, war again by impacts ${(dw.hits / seeds.length).toFixed(1)}, shortest gap between two changes of a pair ${dw.gap}, relation changes per 30,000-tick window ${dw.windows.map(c => (c / seeds.length).toFixed(1)).join(' / ')}`);
 }

@@ -1637,7 +1637,7 @@ for the computer player:
 | 13 | the outpost garrison: a completed outpost of a computer town files one archer worker request per garrison place; a player orders archers in by hand | `combat.md` 9.2; `Logistics.complete` | neutral (an automation of a player's order) | - | listed |
 | 14 | AI groups 50..54 (porter gang, gatherer gangs, defence, founder): units in them are not free, so worker requests and the dispatcher leave them alone; a player's selection groups do nothing of that kind | ADT 0, 1.8, 1.10; `Logistics.free` | neutral (structural, as 7) | - | listed |
 | 15 | founding: the AI calls the founding without the command's placement test at that moment (its own test checked the site when it was chosen) | ADT 1.12; `units-and-jobs.md` 11.7; `Logistics.found(..., false)` | neutral apart from 10 | - | listed |
-| 16 | add-on: the head of a computer ship's door queue is admitted from any distance, a human ship's only from closer than 4 | `addon.md` 5.1; `Naval` boarding | advantage (faster boarding) | small, add-on only | listed: the benchmark builds no island worlds |
+| 16 | add-on: the head of a computer ship's door queue is admitted from any distance, a human ship's only from closer than 4 | `addon.md` 5.1; `Naval` boarding | advantage (faster boarding) | small, add-on only | listed: the benchmark of step 1 built no island worlds (it does since round 4's follow-up, `--addon`, `--seafaring`; not measured) |
 | 17 | no advisor, no goal job (computer nations have no mission goals), no cheats, no human-only player jobs | ADT 1.14; `Economy.setupPlayers`, `World` cheat command | neutral (display, missions) | - | - |
 | 18 | a new computer town's research slider starts at 40 (the AI writes it every 150 ticks anyway) | `units-and-jobs.md` 11.2 | neutral | - | - |
 | 19 | the Enhanced fix D2-3 (a destroyed town's orphaned research mark) applies only to nations played by a person | D2; `Economy.releaseLostTownMark` | neutral (a panel fix) | - | - |
@@ -1682,8 +1682,9 @@ is unchanged**: the off paths draw no new rand() and reorder nothing. Checked: t
 computer players, seeds 473942186, 1, 2, the Enhanced three-computer worlds also with
 `--peace 120000`) are identical to the tree before the switches, with the switches absent and
 with 0 given; Classic worlds given all four switches too. Rows 9..16 and 23..26 are listed, not switched:
-rows 10, 11 and 24 need vision in the simulation, rows 9, 16 and 25 cannot be measured with the
-benchmark (no acting player, no island worlds), rows 12..15, 23 and 26 are neutral or minor.
+rows 10, 11 and 24 need vision in the simulation, rows 9, 16 and 25 could not be measured with the
+benchmark of step 1 (no acting player, no island worlds; island worlds since round 4's follow-up), rows
+12..15, 23 and 26 are neutral or minor.
 
 Tests: `test/human-rules.test.ts` (the setting and Classic ignoring it, the snapshot round trip
 with a version-30 save, the hash only when set, the formula as a function; on a free-play world:
@@ -2181,6 +2182,81 @@ targets read whether another nation is still alive or defeated, also for a natio
 
 The knowledge is made for the computer nations present when the computer players start (the World
 starts them once, after the map); a computer nation added later would get none.
+
+*Follow-up: the dead nations, and maps with water (December 2026, our build).* Round 4's two grids of
+three computer players ended with 4 dead nations of 30 each, against 1 and 2 without the switch. The
+follow-up looked for the cause with a read-only probe of every army (it plays the benchmark's worlds:
+the defence the launch used and the real one, the army and the enemy at the staging point, the end,
+and the victim town's threat), with ablations (scratch copies that put one part of the computer player
+back on the shared view), on 30 seeds instead of 10 and on an A/A variant of the benchmark (section 4,
+"Human rules, step 2, round 4, follow-up: measured"). Findings:
+
+- **Not the defence estimate.** At a launch the defence seen at the last look was a median 40 %
+  (vision) and 50 % (h+f+hauling+vision) of the real one within the 40 cells. 55 of 167 and 28 of 105
+  armies (ten seeds) went out that the real defence would have held back; they took 1 and 3 towns, the
+  rest came back. The towns taken came from armies the real count would have sent too (43 of 44, 40 of
+  43). The estimate sends attacks that fail, not ones that take towns, so it is left as it is (its change
+  is a maintainer decision, section 4). Whether those failed launches weakened attackers that died later
+  was not checked.
+- **The victim's threat: seen in time, its defence not smaller as far as measured.** An enemy army
+  that came within 35 cells of a town hall was in the town's sight at the same 50-tick sample in nearly
+  every case, at most 100 ticks later (247 armies). When the army stood at its staging point the town
+  saw only part of it (the threat in sight a median 5,250 and 0 of 10,285 and 15,535 within 35 cells),
+  and its remembered threat was a median 20,785 and 15,750 against 30,855 and 28,833 without the switch,
+  but its defence floor was higher (67,390 and 53,340 against 46,605 and 39,083) and its defence group
+  not weaker. The size of the threat stays a suspect among the military readers.
+- **Not the assault's building filter.** At the staging point the army sees none of the defenders (a
+  median 0 in sight of 5 within the 40 cells; without the switch it sees all of them), so it goes for the
+  buildings it knows at once; its first assault target differed from the one without the switch in 19
+  of 153 and 13 of 97 attacks. Making every building of the target known to the assault (an ablation)
+  left the dead nations as they were (15 and 13 of 90). The foes in sight at the staging point were not
+  tested on their own; the retreat tests on the shared view (ten seeds only) gave 4 and 5 dead of 30.
+- **The 4 against 1 is noise-sized; over 30 seeds a small excess remains, spread over the seeds.** Dead
+  nations of 90: 14 and 13 (the A/A variant) with vision against 8 and 10 without; 13 and 10 with
+  h+f+hauling+vision against 5 and 8. The deaths fall in 24 and 18 of the 30 seeds, not in a few.
+  Putting every military reader of the knowledge back on the shared view (targets, army, assault, raids,
+  threat; explorers, founding and watchtowers kept on the knowledge) gave 9 and 6, together with the
+  diplomacy 7 and 10, the diplomacy alone 11 and 9. So the excess, about 4 of 90, sits in the military
+  readers as a group. It cannot be split further on this sample: the same rules give counts up to 3
+  apart in the benchmark's worlds and the A/A variant, and a fix of that size could not be told from the
+  noise by its before and after.
+- **So no change was made in this follow-up**: the part that is not noise could not be located, and a
+  fix of its size could not be judged by the measurement. The dead are the nations that were already the smallest
+  at 30,000 and 60,000 ticks; with h+f+hauling+vision 10 of 13 never launched an army: half of them
+  cautious nations, whose opinion mostly asks for a truce (a cautious nation's rally faced no target in
+  95 % of the samples, without the switch 88 %), the others too small for an army.
+- **Round 4's earlier first army with h+f+hauling+vision does not hold up with three computer players**
+  (round 4, decision 2): over 30 seeds the median first army comes 6,000 ticks earlier in the benchmark's
+  worlds and 900 ticks earlier in the A/A variant (vision alone: 2,250 and 2,400 ticks later). The idle
+  human's mode (10,650 ticks earlier in round 4) was not re-measured.
+- **The benchmark draws random numbers.** Its full-town check (`findSite` for every computer town every
+  3,000 ticks) draws the site padding from the AI's rand(), so the benchmark's worlds are variants of the
+  plain games, the same for both sides of a comparison. The A/A variant of this follow-up is the
+  benchmark without that check.
+
+*Maps with water and large maps* (the stall class of round 4: a computer nation that never knows a
+living foreign town it can reach; new benchmark options `--maptype`, `--seafaring`, `--addon`):
+
+- **R2 map types without ships** (Seen, Binnenmeer, Küsten): every start and every town stands on the
+  mainland (R2, R5), and every nation found a reachable town, with and without the switch (0 of 15
+  each), at about the same first contact as on land maps. **512 x 512**: likewise (0 of 15).
+- **Binnenmeer with ships** ("Seefahrt: Ja"): transports in 11..15 of 15 nations, but the rally never
+  faced a town across the water and no army crossed.
+- **Island free play** (the add-on): one nation of 15 never knew a foreign town with h+f+hauling+vision
+  (a town of 28 people on its island at the end); in the h+f+hauling world the same nation died at
+  95,150 ticks and would not have known one either: a small nation on a remote island, not the switch.
+- **No attack across the water under the switch.** The explorers look only at towns on their own
+  island (`scoutGoal`), and nothing else brings a look across the water but chance (a ship passing the
+  coast, a foreign embassy near the town hall). The rally faced a town across the water for about 36,000
+  ticks per nation, with a look in the last 6,000 ticks during 1,300 of them (vision) and never
+  (h+f+hauling+vision); armies across the water: 0.1 and 0.0 per nation, against 4.3 and 3.1 without the
+  switch. The explorer want never ends there (0.9 explorers per nation to the end, against 0.2..0.5 on
+  land maps). A maintainer decision (section 4).
+- **Without the switch** 2.7 of the 4.3 armies per nation on the island maps (2.2 of 3.1 with
+  h+f+hauling) end neither with a town taken nor in a retreat, by one of the army's time limits (9,000
+  ticks for the march, 9,000 for the attack); most of them got across (3.7 and 2.7 put a member on the
+  target's island). That is the computer player without the switch, not a vision effect; whether it is
+  the armies "stuck at the coast" of the play-testers' reports was not looked into.
 
 ## 3. Phases
 
@@ -3957,7 +4033,200 @@ again). The knowledge adds about 14 KB of text to a snapshot at 120,000 ticks (t
    maintainer's choice; none was tuned.
 8. **Measure the stall class where it can occur**: larger maps (menu size 2, 512 x 512) and maps with
    water between the nations; on the benchmark's 256 x 256 land maps every nation finds a reachable town
-   by 15,000 ticks, with or without the switch.
+   by 15,000 ticks, with or without the switch. (Done in the follow-up below.)
+
+**Human rules, step 2, round 4, follow-up: measured (December 2026, 2.13 "Step 2, round 4", "Follow-up").**
+The same benchmark, three computer players at war (no peace time), Normal, 120,000 ticks, on 30 seeds
+(473942186 and 1..29); the rows of the first ten seeds are round 4's runs, identical when re-run (every
+world hash). Two new kinds of runs:
+
+- **The A/A variant**: the benchmark without its full-town check. That check (`findSite` for every
+  computer town every 3,000 ticks) draws the site padding from the AI's rand(), so the benchmark's worlds
+  are variants of the plain games; without it the same seeds play other, equally valid worlds.
+- **Ablations**: scratch copies of the tree in which one part of the computer player reads the shared
+  view again under the switch. "Military readers": the targets and the launch's defence (`rankTargets`),
+  the army's march, retreat and fall tests, the assault, the raids and the defence's threat (`viewFor`);
+  explorers, founding and watchtowers stay on the knowledge. "Diplomacy": the opinion's border and
+  crowding (`diplomacyThink`). "Every building known to the assault": `assignTargets` without its
+  knowledge filter for buildings.
+
+*The probe* (ten seeds, every army; read-only, it plays the benchmark's worlds, the world hash at the end
+checked against the benchmark's): vision / h+f+hauling+vision / every switch off / h+f+hauling.
+
+- Armies 167 / 105 / 184 / 180, towns taken 44 / 43 / 21 / 31.
+- The defence the launch used, of the real one within 40 cells: a median 0.40 / 0.50 / 1.00 / 1.00.
+- Launches the real defence would have held back (the army below the personality's superiority over it):
+  55 / 28 / 5 / 4, of them took their town 1 / 3 / 0 / 0, came back 51 / 21 / 4 / 2. Towns taken by
+  launches the real count allows: 43 of 112 / 40 of 77 / 21 of 179 / 31 of 176.
+- At the staging point (the first sample of the attack phase), enemy armed units within 40 cells of the
+  target in sight / there: a median 0 / 5 with the switch, 3 / 3 without.
+- The first assault target (the first of the important list the army knows; ADT 2.5) differs from the
+  one without the switch in 19 of 153 and 13 of 97 attacks.
+- An enemy army within 35 cells of the victim's town hall entered the victim's sight at the same 50-tick
+  sample in nearly every case, at most 100 ticks later (153 and 94 armies; none unseen). At the first
+  sample of the attack phase (the army at its staging point): the victim's threat in sight within 35
+  cells a median 5,250 / 0 / 15,535 / 10,285 of a real 10,285 / 15,535 / 15,535 / 10,285; its
+  remembered threat 20,785 / 15,750 / 30,855 / 28,833; its defence floor 67,390 / 53,340 / 46,605 /
+  39,083; its defence group 5,250 / 5,250 / 5,250 / 0.
+
+A second probe of every nation (30 seeds, h+f+hauling with and without the vision bit, every 150 ticks
+from 15,000): the cautious nations' rally faced no target in 95 % of the samples with the vision bit and
+88 % without; their opinion of a hostile nation mostly asks for a truce, and the military attacks only
+where it asks for war (2.10).
+
+*The dead nations of round 4's grids* (ten seeds; killers: the races whose army aimed at the lost
+towns; the last army that took one of its towns: the defence it launched on against the real one, and
+the victim's remembered threat / defence floor / defence group power at its attack phase; the victim's
+own armies; the same nation in the world without the vision bit):
+
+| run | seed | race (personality) | dead at | towns lost: tick (people) | killers | armies against it (took a town) | last taker: defence used / real | victim: threat / floor / defence group | own armies | without the vision bit |
+|---|---|---|---|---|---|---|---|---|---|---|
+| vision | 2 | 2 (opportunist) | 100,450 | 4: 43,204 (2), 74,030 (59), 91,553 (2), 100,406 (52) | 0 | 8 (4) | 0 / 0 | 143,660 / 172,392 / 0 | 1 | alive, 315 people |
+| vision | 4 | 0 (cautious) | 54,550 | 2: 28,800 (5), 54,506 (28) | 1, 2 | 7 (3) | 0 / 0 | 311,353 / 373,623 / 0 | 0 | alive, 261 people |
+| vision | 7 | 0 (cautious) | 112,450 | 5: 76,665 (1), 94,240 (20), 101,369 (76), 103,742 (73), 112,439 (40) | 2, 1 | 11 (7) | 88,306 / 134,696 | 51,425 / 113,780 / 52,500 | 4 | alive, 635 people |
+| vision | 8 | 1 (aggressive) | 111,150 | 2: 109,062 (6), 111,113 (61) | 2, 0 | 13 (2) | 0 / 10,200 | 119,210 / 143,052 / 0 | 5 | alive, 296 people |
+| h+f+hauling+vision | 4 | 0 (cautious) | 117,500 | 3: 39,767 (2), 108,496 (2), 117,469 (48) | 1, 2 | 9 (3) | 6,200 / 6,200 | 248,600 / 298,320 / 0 | 0 | alive, 366 people |
+| h+f+hauling+vision | 7 | 2 (cautious) | 67,950 | 3: 39,592 (9), 66,133 (5), 67,925 (18) | 1 | 4 (3) | 5,100 / 10,200 | 50,400 / 60,480 / 0 | 0 | alive, 284 people |
+| h+f+hauling+vision | 8 | 0 (cautious) | 88,850 | 4: 66,934 (4), 71,532 (13), 86,174 (38), 88,824 (25) | 1, 2 | 12 (8) | 0 / 0 | 564,887 / 677,864 / 0 | 0 | alive, 354 people |
+| h+f+hauling+vision | 9 | 0 (opportunist) | 73,200 | 4: 50,386 (32), 54,439 (31), 70,050 (5), 73,187 (7) | 2, 1 | 6 (5) | 5,100 / 3,000 | 419,269 / 503,122 / 0 | 0 | alive, 412 people |
+
+Every town lost had an army aiming at it (no town fell to raids). In seven of the eight the last
+taker met a town with no defence group at all, while the town's threat and floor stood high: the town
+had seen the enemy and wanted a large defence but had no units for it. All eight nations survive in the
+world without the vision bit, which is another world (the knowledge changes the computer player's
+founding and scouting from its first town on), so the pairs say little one by one; the 30 seeds below
+are the evidence.
+
+*Dead nations over 30 seeds* (of 90 nations; worlds with a dead nation; people per nation at the end):
+
+| run | people (median) | dead (worlds) | first army / raid (median) | armies (won / back) | towns lost |
+|---|---|---|---|---|---|
+| vision | 384 (med 386) | 14 of 90 (13 worlds) | 31,250 / 30,500 | 5.9 (1.6 / 3.1) | 1.3 |
+| vision, A/A variant | 396 (med 432) | 13 of 90 (13 worlds) | 33,200 / 35,300 | 5.7 (1.5 / 2.9) | 1.2 |
+| vision, military readers on the shared view | 397 (med 411) | 9 of 90 (9 worlds) | 31,100 / 30,350 | 7.4 (1.6 / 3.9) | 1.2 |
+| vision, military readers and diplomacy on the shared view | 396 (med 407) | 7 of 90 (6 worlds) | 30,350 / 30,500 | 7.4 (1.3 / 3.9) | 1.1 |
+| vision, diplomacy on the shared view | 384 (med 373) | 11 of 90 (10 worlds) | 31,700 / 33,800 | 5.5 (1.7 / 2.6) | 1.5 |
+| vision, every building known to the assault | 390 (med 422) | 15 of 90 (14 worlds) | 31,100 / 35,450 | 5.8 (1.5 / 2.8) | 1.3 |
+| every switch off | 397 (med 397) | 8 of 90 (8 worlds) | 29,000 / 27,200 | 6.7 (1.4 / 3.5) | 1.1 |
+| every switch off, A/A variant | 405 (med 416) | 10 of 90 (9 worlds) | 30,800 / 29,000 | 6.4 (1.4 / 3.2) | 1.1 |
+| h+f+hauling+vision | 305 (med 325) | 13 of 90 (12 worlds) | 37,100 / 40,400 | 4.2 (1.5 / 1.9) | 1.3 |
+| h+f+hauling+vision, A/A variant | 307 (med 333) | 10 of 90 (9 worlds) | 37,850 / 38,000 | 4.9 (1.4 / 2.8) | 1.2 |
+| h+f+hauling+vision, military readers on the shared view | 319 (med 324) | 6 of 90 (6 worlds) | 41,600 / 39,200 | 5.7 (1.3 / 3.1) | 1.0 |
+| h+f+hauling+vision, military readers and diplomacy on the shared view | 308 (med 307) | 10 of 90 (9 worlds) | 37,400 / 36,500 | 5.3 (1.1 / 2.8) | 1.0 |
+| h+f+hauling+vision, diplomacy on the shared view | 302 (med 318) | 9 of 90 (9 worlds) | 39,350 / 40,250 | 4.4 (1.3 / 2.1) | 1.1 |
+| h+f+hauling+vision, every building known to the assault | 319 (med 338) | 13 of 90 (13 worlds) | 38,900 / 41,300 | 5.0 (1.3 / 2.6) | 1.0 |
+| h+f+hauling | 340 (med 333) | 5 of 90 (5 worlds) | 43,100 / 36,050 | 6.1 (1.4 / 3.1) | 1.2 |
+| h+f+hauling, A/A variant | 318 (med 325) | 8 of 90 (8 worlds) | 38,750 / 35,600 | 6.0 (1.5 / 3.0) | 1.2 |
+
+- **The ten seeds of round 4 alone are too few.** The A/A variant moved the towns taken per nation on
+  them from 1.5 to 1.2 (vision) and 1.4 to 0.9 (h+f+hauling+vision), as far as the assault ablation did
+  (0.9, 1.0); on the seeds 10..29 vision and its baseline took the same (1.7 and 1.7, 1.5 and 1.6).
+- **Dead nations**: the four arms with the military readers on the knowledge (the switch, the A/A
+  variant, the diplomacy and the assault ablations) lost 53 of 360 (vision) and 45 of 360
+  (h+f+hauling+vision) nations, the two with the military readers on the shared view 16 and 16 of 180,
+  the baselines 18 and 13 of 180: about 4 nations in 90 more, gone when the military readers as a group
+  read the shared view. They are spread over 24 and 18 of the 30 seeds. The same rules give counts up
+  to 3 apart in the benchmark's worlds and the A/A variant, so the excess could not be split further,
+  and a fix of that size could not be judged by its own before and after (splitting it would take well
+  over 100 seeds per arm). The retreat tests on the shared view were tried on the ten seeds only (4 and 5
+  dead of 30, round 4: 4 and 4).
+- **People** within the noise of the A/A variant (vision -3 and -2 %, h+f+hauling+vision -10 and -3 %).
+  At peace (round 4's ten seeds) vision alone grows as without it (338 against 342 people at 60,000
+  ticks); h+f+hauling+vision is 6 % behind at 60,000 ticks (225 against 240) with 0.4 fewer towns (3.5
+  against 3.9), the founding on explored land being the likely part (not measured; an economy part, left
+  out of this follow-up).
+- **First army** (three computer players): with h+f+hauling+vision 6,000 ticks earlier than without the
+  vision bit in the benchmark's worlds and 900 earlier in the A/A variant; round 4's "7,350 ticks
+  earlier, beyond the A/A spread" (ten seeds, its decision 2) does not hold for this mode. Vision alone:
+  2,250 and 2,400 ticks later. The idle human's mode was not re-measured.
+
+*The stall class on maps with water and on large maps* (`--maptype 1..3`, `--maptype 2 --seafaring`,
+`--addon`, `--size 2`; five seeds 1..5 each, three computer players at war, 120,000 ticks; 15 nations per
+row; "never found a reachable town": round 4's rule / 2.9's reach (the landmass of one of its towns, in
+add-on worlds its island or anywhere while it has a transport); "the rally faced a town across the
+water": ticks per nation, of them with a look at that town in the last 6,000 ticks, and the nations whose
+rally faced one but never with a fresh look; armies across the water: launched at a town on no landmass /
+island of the rally's home town, and of them with a member set down on the target's island; transports:
+nations with one at the end):
+
+| run | first contact per pair (median; never) | never found a reachable town | first reachable by 2.9 (median) | the rally faced a town across the water: ticks / with a fresh look (nations never) | armies across the water: launched / landed | transports | people | dead | first army (median) | armies (won / back) | explored at the end |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Seen, vision | 11,850 (0 of 15) | 0 / 0 of 15 | 11,850 | - | - | - | 370 | 1 | 34,250 | 6.1 (1.5 / 2.9) | 99 % |
+| Seen, every switch off | 10,450 (0 of 15) | 0 / 0 of 15 | 11,000 | - | - | - | 391 | 1 | 32,300 | 6.5 (1.5 / 3.0) | 89 % |
+| Seen, h+f+hauling+vision | 14,350 (0 of 15) | 0 / 0 of 15 | 14,100 | - | - | - | 256 | 2 | 46,100 | 6.3 (1.5 / 3.7) | 99 % |
+| Seen, h+f+hauling | 13,100 (0 of 15) | 0 / 0 of 15 | 13,100 | - | - | - | 295 | 1 | 38,150 | 6.5 (1.5 / 2.8) | 82 % |
+| Binnenmeer, vision | 12,050 (0 of 15) | 0 / 0 of 15 | 12,000 | - | - | - | 342 | 3 | 23,600 | 6.1 (2.1 / 2.7) | 89 % |
+| Binnenmeer, every switch off | 11,650 (0 of 15) | 0 / 0 of 15 | 10,850 | - | - | - | 400 | 1 | 24,200 | 7.0 (1.1 / 4.5) | 85 % |
+| Binnenmeer, h+f+hauling+vision | 14,100 (0 of 15) | 0 / 0 of 15 | 14,100 | - | - | - | 262 | 3 | 39,800 | 7.0 (2.0 / 3.3) | 88 % |
+| Binnenmeer, h+f+hauling | 12,400 (0 of 15) | 0 / 0 of 15 | 12,450 | - | - | - | 318 | 1 | 39,500 | 5.7 (1.5 / 2.5) | 81 % |
+| Küsten, vision | 11,600 (0 of 15) | 0 / 0 of 15 | 11,600 | - | - | - | 352 | 2 | 21,500 | 6.1 (1.2 / 3.1) | 78 % |
+| Küsten, every switch off | 11,700 (0 of 15) | 0 / 0 of 15 | 11,400 | - | - | - | 355 | 1 | 33,200 | 5.3 (0.7 / 3.3) | 67 % |
+| Küsten, h+f+hauling+vision | 13,150 (0 of 15) | 0 / 0 of 15 | 13,300 | - | - | - | 251 | 3 | 35,750 | 3.1 (1.3 / 1.0) | 77 % |
+| Küsten, h+f+hauling | 13,350 (0 of 15) | 0 / 0 of 15 | 14,500 | - | - | - | 272 | 2 | 54,500 | 4.8 (1.3 / 1.8) | 64 % |
+| 512 x 512, vision | 12,800 (0 of 15) | 0 / 0 of 15 | 12,250 | - | - | - | 556 | 0 | 41,150 | 5.7 (1.0 / 3.0) | 87 % |
+| 512 x 512, every switch off | 12,650 (0 of 15) | 0 / 0 of 15 | 12,450 | - | - | - | 502 | 0 | 25,400 | 8.3 (0.9 / 4.4) | 69 % |
+| 512 x 512, h+f+hauling+vision | 13,800 (0 of 15) | 0 / 0 of 15 | 13,550 | - | - | - | 362 | 0 | 44,150 | 3.7 (0.6 / 2.0) | 73 % |
+| 512 x 512, h+f+hauling | 14,150 (0 of 15) | 0 / 0 of 15 | 13,500 | - | - | - | 392 | 0 | 40,100 | 8.3 (1.5 / 4.1) | 64 % |
+| Binnenmeer with ships, vision | 13,150 (0 of 15) | 0 / 0 of 15 | 12,850 | 0 / 0 | 0.0 / 0.0 | 12 | 268 | 3 | 29,450 | 3.1 (1.5 / 0.7) | 94 % |
+| Binnenmeer with ships, every switch off | 12,300 (0 of 15) | 0 / 0 of 15 | 12,800 | 0 / 0 | 0.0 / 0.0 | 12 | 289 | 3 | 34,550 | 5.1 (2.1 / 1.5) | 77 % |
+| Binnenmeer with ships, h+f+hauling+vision | 15,550 (0 of 15) | 0 / 0 of 15 | 13,750 | 0 / 0 | 0.0 / 0.0 | 11 | 222 | 4 | 35,300 | 5.5 (1.6 / 2.3) | 90 % |
+| Binnenmeer with ships, h+f+hauling | 13,950 (0 of 15) | 0 / 0 of 15 | 13,650 | 0 / 0 | 0.0 / 0.0 | 15 | 291 | 0 | 38,000 | 6.1 (1.5 / 3.3) | 84 % |
+| island free play, vision | 13,950 (0 of 15) | 0 / 0 of 15 | 14,400 | 36,553 / 1,273 (6 of 8) | 0.1 / 0.1 | 14 | 202 | 1 | 21,950 | 0.1 (0.1 / 0.0) | 31 % |
+| island free play, every switch off | 13,850 (0 of 15) | 0 / 0 of 15 | 14,500 | 42,763 / 11,287 (4 of 12) | 4.3 / 3.7 | 14 | 214 | 1 | 24,500 | 4.3 (0.3 / 1.3) | 40 % |
+| island free play, h+f+hauling+vision | 16,100 (1 of 15) | 1 / 1 of 15 | 26,800 | 35,150 / 0 (9 of 9) | 0.0 / 0.0 | 15 | 163 | 0 | - | 0.0 (0.0 / 0.0) | 29 % |
+| island free play, h+f+hauling | 20,750 (0 of 15) | 1 / 1 of 15 | 24,200 | 45,220 / 14,223 (7 of 14) | 3.1 / 2.7 | 13 | 170 | 2 | 37,400 | 3.1 (0.3 / 0.7) | 39 % |
+
+(The rows without the vision bit show what the observer would know: the look columns are the
+observer's, which the computer player does not use there. In the island free play most of the map is
+sea and other islands, which no explorer reaches, so the explored share stays low.)
+
+- **The stall class did not occur on the land of these maps**: every nation of the R2 map types and of
+  the 512 x 512 maps knew a reachable town, at about the same first contact as on land maps (10,450 ..
+  15,550 ticks). In the island free play one nation of 15 with h+f+hauling(+vision) never knew any
+  foreign town (seed 3, race 2, on a remote island, alive at the end with one town of 28 people with the
+  switch, dead at 95,150 ticks without it): the map, not the switch.
+- **No look across the water, so no attack across it**: with the switch the island nations' rally faced
+  a town across the water for about 36,000 ticks per nation, but saw its town hall in the 6,000 ticks a
+  launch needs for 1,273 of them (vision) and never (h+f+hauling+vision); two nations launched one army
+  each (vision), none with h+f+hauling+vision; without the vision bit 4.3 and 3.1 armies per nation,
+  3.7 and 2.7 of them set a member down on the target's island. The explorers look only on their own
+  island (`scoutGoal`: the look and the exploring grid are restricted to the scout's island) and nothing
+  else of the computer player's looks across the water; the explorer want never ends there (0.9
+  explorers per nation to the end, 0.2..0.5 on the land maps).
+- **The R2 map types with ships** build transports (11..15 of 15 nations), but the rally never faced a
+  town across the water and no army crossed; first contact and the stall class are as without ships.
+
+*Neutrality.* No file under `src/` changed in this follow-up (only `tools/ai-bench.ts` and this
+document), so every world, with and without the switch, is the one of 640379e by construction. The
+benchmark's new options are off by default and its new columns read only: runs without them print the
+same world hash at every report as 640379e's benchmark (26 runs of the tool's versions, the final one
+included: every switch off, h+f+hauling, vision and h+f+hauling+vision, three computer players with and
+without peace, seeds 1 and 2), and the island runs repeat from one version of the tool to the next (22 of
+22). 795 tests pass.
+
+*Decisions for the maintainer (follow-up).*
+
+1. **The look across the water** (the add-on, and the R2 map types with ships once a town stands off the
+   mainland): under the switch the computer player never attacks across the water. Recommended, as its
+   own round: a look by ship (a warship or transport of the nation sails to the coast nearest the town
+   hall of the town the rally faces, as close as its sight reaches, when the nation has one; the
+   explorer want then counts only the looks a scout can make on its island). Alternatives: count a look
+   that any sight source makes (already so; the ships simply never go), or launch on the last defence
+   seen however old when the town is across the water.
+2. **The small excess of dead nations** (about 4 in 90 nations, in the military readers as a group):
+   recommended to accept it for now and look again with the look across the water and the estimate (item
+   3), each of which changes the military readers; splitting it needs over 100 seeds per arm. The first
+   suspects: the threat, which at the staging moment counts only the part of the army in sight, and the
+   assault starting with no foe in sight at the staging point (neither ablated on its own).
+3. **The defence estimate** (round 4, decision 2: the defence seen from 12 cells covers a third of the
+   circle): not the cause of the dead nations (launches the real defence would refuse took 1 and 3 towns
+   of 55 and 28; the others came back). Recommended as its own round, judged on those refused launches: scale the defence seen by the share of the 40-cell circle in sight at the look, or
+   count it only when most of the circle was in sight.
+4. **The benchmark's full-town check draws random numbers** (`findSite`'s padding): recommended to make it
+   draw nothing (keep the AI's random state around it) at the next round that re-runs every baseline
+   anyway; until then the like-for-like comparisons stand as they are.
+5. **Island armies that end by their time limits without the switch** (2.7 of 4.3 per nation): not a
+   vision effect; worth a look of its own (whether they are the reported armies "stuck at the coast").
 
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
 wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the
