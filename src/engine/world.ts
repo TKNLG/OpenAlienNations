@@ -1699,6 +1699,9 @@ export class World {
     if (snap.lists) w.lists = snap.lists.map(l => l.map(([x, y]) => [x, y] as [number, number]));
     if (snap.territory) w.territory.restore(snap.territory);
     else w.migrateTerritory();
+    // add-on games saved on a GOG base install with the add-on files: their towns had no storage
+    // capacity (formats/addon.ts withGoldBaseFlags); with the Gold flags now set it is given back
+    w.economy.repairAddonCapacity();
     return w;
   }
 

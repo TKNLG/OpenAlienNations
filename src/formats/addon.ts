@@ -51,6 +51,37 @@ export const AddonClass = { Ship: 14, Fish: 15 } as const;
 /** new building/unit flag bits (odb +0xB8, addon.md 2.5) */
 export const AddonFlag = { AddsCapacity: 0x10, TradingPost: 0x20, Carrier: 0x40, WearsPaths: 0x80 } as const;
 
+/**
+ * The Gold Edition's `dv.odb` differs from the GOG one only in these record flags (addon.md 12.1,
+ * 2.5), per race group 0..2: WearsPaths on the units 9, 17, 19, 27, 29..36 and on the Amazon
+ * trader 28; Carrier on the trader 28 of every race; AddsCapacity on the town hall 40 and the
+ * warehouse 41; TradingPost on the market 48.
+ */
+export function goldBaseFlags(group: number, type: number): number {
+  if (group < 0 || group > 2) return 0;
+  if (type === 9 || type === 17 || type === 19 || type === 27 || (type >= 29 && type <= 36)) return AddonFlag.WearsPaths;
+  if (type === 28) return AddonFlag.Carrier | (group === 0 ? AddonFlag.WearsPaths : 0);
+  if (type === 40 || type === 41) return AddonFlag.AddsCapacity;
+  if (type === 48) return AddonFlag.TradingPost;
+  return 0;
+}
+
+/**
+ * An install that combines a GOG base game with the add-on files of a Gold Edition or mission pack
+ * install has the GOG `dv.odb`. Add-on games read the Gold flags (addon.md 2.5), so they would have
+ * no storage capacity at all (every delivery lost), no worn paths and no carrier flag on the
+ * traders. The add-on rule table gets the Gold bits here, so such an install plays like the Gold
+ * Edition. With the Gold `dv.odb` the bits are set already and nothing changes.
+ */
+function withGoldBaseFlags(rules: Map<number, ObjectRule>): Map<number, ObjectRule> {
+  const out = new Map<number, ObjectRule>();
+  for (const [id, r] of rules) {
+    const bits = goldBaseFlags(r.group, r.type);
+    out.set(id, bits && (r.flags & bits) !== bits ? { ...r, flags: r.flags | bits } : r);
+  }
+  return out;
+}
+
 /** add-on strings (Addon.tdb, addon.md 5) */
 export const AddonString = { AddonToggle: 325, AddonCampaigns: 326, ToFishingGrounds: 327, Fishing: 328, OnBoard: 329, Unload: 330 } as const;
 
@@ -128,7 +159,7 @@ function assemble(addon: boolean, f: {
   const names = ruleFiles(addon);
   const width = addon ? ADDON_TABLE_WIDTH : BASE_TABLE_WIDTH;
   let rules = mergeOdb(parseOdb(need(names.odb[0], f.odb[0])), new Map(), width);
-  if (addon) rules = mergeOdb(rules, parseOdb(need(names.odb[1], f.odb[1])), width);
+  if (addon) rules = withGoldBaseFlags(mergeOdb(rules, parseOdb(need(names.odb[1], f.odb[1])), width));
   let objects: Map<number, ObjectDesc> | null = null;
   if (f.od) {
     objects = parseOd(need(names.od[0], f.od[0]));

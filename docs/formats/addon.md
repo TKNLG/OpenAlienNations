@@ -1018,6 +1018,31 @@ The GOG `AN.exe` is not simply "Gold without the add-on": Gold also lacks small 
 3.3). For base-game rules the docs follow AN.exe; where the two differ (cluster bias, worn paths)
 a rebuild has to pick one per edition.
 
+### 12.3 Mixed installs: a GOG base game with the add-on files (rebuild)
+
+GOG sells only the base game. Players with the English or French GOG edition have copied the
+add-on files of a German Gold Edition (`Addon.*`, `addon.wdb`, the `*AO.mdb` and `*AO.dvm` files,
+the race `AO.idb`) into their GOG data folder. Such an install keeps the GOG `dv.odb`, which lacks
+the flag bits of 12.1, and add-on games read those bits (2.5). With the GOG `dv.odb`:
+
+- town halls and warehouses add no storage capacity, so every town has capacity 0 and every
+  delivery is lost; computer towns skip their building pass while the capacity is 0;
+- no unit wears paths (units-and-jobs.md 4.5, Gold rule);
+- the traders lack the carrier bit 0x40.
+
+This follows from 2.5 for the Gold executable as well (not tried in the original, whose installer
+ships both files together). The rebuild sets the 12.1 bits on the add-on rule table
+(`src/formats/addon.ts` `withGoldBaseFlags`). The add-on rules of a German, English or French GOG
+`dv.odb` with the Gold add-on files are then identical to the Gold rules in every field except
+the names (`test/addon-mixed-install.test.ts`). Saves of add-on games made on such an install
+before December 2026 store capacity 0: on restore, a town of an add-on world with capacity 0 and
+an active store gets what its active stores add (`Economy.repairAddonCapacity`). With the Gold
+data a town with an active store never has capacity 0, so other saves are unchanged.
+
+A mixed install also lacks Gold's `mainmenu.gd` (add-on menu art, 3.2) and the race
+`interface.gd` / `interface.OD` (add-on icons, 3.3) unless those were copied too, and its add-on
+texts (`Addon.tdb`, the `*AO.mdb` briefings) are German.
+
 ---
 
 ## 13. Open points

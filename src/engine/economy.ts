@@ -1051,6 +1051,28 @@ export class Economy {
   isStarted(p: Player, i: number): boolean { return !!p.started?.includes(i); }
 
   /**
+   * Saves of add-on games made on an install with a GOG `dv.odb` before December 2026: its town
+   * halls and warehouses lacked the Gold storage flag 0x10 when they became active (now added by
+   * formats/addon.ts `withGoldBaseFlags`), so the towns kept capacity 0 and every delivery was
+   * lost. On restore, a town of an add-on world with capacity 0 gets what its active stores add, as
+   * `activate` adds it. With the Gold data a town with an active store never has capacity 0, so
+   * other saves are unchanged.
+   */
+  repairAddonCapacity(): void {
+    if (!this.host.addon) return;
+    for (const t of this.towns) {
+      if (!t || t.capacity !== 0) continue;
+      let cap = 0;
+      for (const b of this.host.entities) {
+        if (b.kind !== KIND_BUILDING || b.town !== t.id || !b.active) continue;
+        const r = this.ruleOf(b);
+        if (r && r.product === -1 && this.addsCapacity(r)) cap += r.amount;
+      }
+      t.capacity = cap;
+    }
+  }
+
+  /**
    * Saves before version 30 kept no marks for the human nations: every nation gets the marks of
    * the projects its living towns have selected (economy.md 4.4.1)
    */
