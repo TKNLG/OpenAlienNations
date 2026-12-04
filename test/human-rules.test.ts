@@ -35,12 +35,13 @@ const restore = (s: WorldSnapshot) => World.restore(flatTerrain(7), JSON.parse(J
 
 test('human rules: Enhanced keeps the switch bits, Classic always has none; names and numbers', {}, () => {
   assert.deepEqual([HumanRule.Happiness, HumanRule.Food, HumanRule.Imports, HumanRule.Hauling, HUMAN_RULES_ALL], [1, 2, 4, 8, 15]);
-  assert.deepEqual([HumanRule.ForeignLuxOne, HumanRule.ForeignLuxNone, HUMAN_RULE_MASK], [16, 32, 63]);
-  assert.deepEqual([...HUMAN_RULE_NAMES], ['happiness', 'food', 'imports', 'hauling', 'foreignluxone', 'foreignluxnone']);
+  assert.deepEqual([HumanRule.ForeignLuxOne, HumanRule.ForeignLuxNone, HumanRule.Vision, HUMAN_RULE_MASK], [16, 32, 64, 127]);
+  assert.deepEqual([...HUMAN_RULE_NAMES], ['happiness', 'food', 'imports', 'hauling', 'foreignluxone', 'foreignluxnone', 'vision']);
   assert.equal(humanRulesOf(['happiness', 'imports']), 5);
   assert.equal(humanRulesOf(['hauling', 'nope']), 8, 'unknown names are dropped');
   assert.equal(humanRulesOf(['foreignluxone', 'happiness']), 17);
-  assert.deepEqual([undefined, null, 'x', 1.5, -1, 99, 0, 6, 128 + 32].map(humanRulesOf), [0, 0, 0, 0, 63, 35, 0, 6, 32]);
+  assert.deepEqual([undefined, null, 'x', 1.5, -1, 99, 0, 6, 128 + 32, 128 + 64].map(humanRulesOf), [0, 0, 0, 0, 127, 99, 0, 6, 32, 64]);
+  assert.equal(humanRulesOf(['vision', 'food']), 66);
   assert.equal(plain({ edition: 'enhanced' }).humanRules, 0, 'absent: none');
   assert.equal(plain({ edition: 'enhanced', humanRules: 5 }).humanRules, 5);
   assert.equal(plain({ humanRules: 15 }).humanRules, 0, 'Classic ignores them');
@@ -81,7 +82,7 @@ test('human rules: snapshot 31 keeps the switches, none is not stored, older sav
   assert.equal(restore(vs).humanRules, 33);
   assert.equal(restore(vs).hash(), v.hash());
   assert.notEqual(v.hash(), plain({ edition: 'enhanced', humanRules: 1 }).hash());
-  assert.equal(plain().hash(), plain({ humanRules: 63 }).hash(), 'a Classic world given every bit hashes as before');
+  assert.equal(plain().hash(), plain({ humanRules: 127 }).hash(), 'a Classic world given every bit hashes as before');
 });
 
 test('human rules: the happiness formula as a function is the one of economy.md 5.5', {}, () => {

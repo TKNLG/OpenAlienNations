@@ -17,6 +17,11 @@
 // move order, but not marked as a player order, so members answer strikes), attack jobs, heal jobs
 // of priests. Hostility only through `ai.hostile` (the one decision, which also knows the peace
 // time). State: integers only (`MilNation`, `MilTown`), defaults filled on first use.
+//
+// Under the vision switch (2.13 "Step 2, round 4", `ai.plus.sight`) the nation acts only on its own
+// knowledge: targets are the known towns with the defence seen there, the army, the raids and the
+// threat count only what is in sight (and outposts seen), explorers go to unexplored land. With the
+// switch off (`sight` null) every routine runs exactly as before.
 
 import type { Job } from '../scheduler.ts';
 import type { Entity } from '../world.ts';
@@ -29,6 +34,8 @@ import { NJ, ShipType } from '../naval.ts';
 import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
 import { humanNeedBuildings } from './needs.ts';
+import { DEF_FRESH, type TownRecord } from './sight.ts';
+import { CLASS_WATER } from '../../world/terrain.ts';
 
 // ---------------------------------------------------------------- state
 
@@ -327,6 +334,27 @@ function makeView(ai: Ai): View {
   return { armed, outposts };
 }
 
+/**
+ * The world as nation `race` knows it (the vision switch, 2.13 round 4): the other nations' armed
+ * units only in sight, their outposts only once seen; its own as they are. Without the switch the
+ * shared view itself. One per nation and tick (derived data, not state).
+ */
+const nationViews = new WeakMap<Ai, Map<number, { tick: number; n: number; v: View }>>();
+function viewFor(ai: Ai, race: number): View {
+  const v = view(ai), s = ai.plus.sight;
+  if (!s) return v;
+  let c = nationViews.get(ai);
+  if (!c) nationViews.set(ai, c = new Map());
+  const n = ai.w.entities.length, hit = c.get(race);
+  if (hit && hit.tick === ai.w.tick && hit.n === n) return hit.v;
+  const fv: View = {
+    armed: v.armed.map((l, r) => (r === race ? l : l.filter(e => s.sees(race, e)))),
+    outposts: v.outposts.map((l, r) => (r === race ? l : l.filter(o => s.seenBuilding(race, o.b) || s.sees(race, o.b)))),
+  };
+  c.set(race, { tick: ai.w.tick, n, v: fv });
+  return fv;
+}
+
 /** power of race r near (x, y): armed units outside within `rad`, plus 2 x the garrisons of its outposts within `rad` (or whose range reaches the point) */
 function powerNear(ai: Ai, v: View, r: number, x: number, y: number, rad: number, ranges = false): number {
   let s = 0;
@@ -348,14 +376,17 @@ export function militaryThink(plus: AiPlus, ps: AiPlayer): boolean {
   budget(ai, m, race, tick);
   for (let r = 0; r < 3; r++) m.grudge[r] -= m.grudge[r] >> 4;
   const per = persona(ai, ps), L = levelOf(ai);
+  const sight = plus.sight;
   for (const t of towns) {
     const s = ai.town(t.id)!;
     offenceWants(ai, ps, m, per, t, s);
-    scouts(ai, ps, m, t, s);
+    if (!sight) scouts(ai, ps, m, t, s);
   }
+  // the vision switch: explorers for the nation (2.13 round 4)
+  if (sight) explorers(plus, ps, m, towns);
   calm(ai, m, race);
   ensureJob(ai, m, race);
-  const v = view(ai);
+  const v = viewFor(ai, race);
   // the target the rally faces, and a launch when the army is ready
   const pool = poolUnits(ai, m, race);
   const cut = { n: 0 };
@@ -369,7 +400,8 @@ export function militaryThink(plus: AiPlus, ps: AiPlayer): boolean {
   if (m.ph === 0 && best && tick >= L.firstArmy) {
     const gathered = pool.filter(u => typeOf(u) !== U.Priest && ai.distTo(u, m.rx, m.ry) <= 15 && !u.path);
     const mine = sumPow(ai, gathered);
-    const ready = ranked.find(c => attackReady(mine, gathered.length, c.def, per.sup, minArmy(ps.profile, tick, L.min)));
+    // (the vision switch: only a town whose defence was seen lately, `def` -1 otherwise)
+    const ready = ranked.find(c => c.def >= 0 && attackReady(mine, gathered.length, c.def, per.sup, minArmy(ps.profile, tick, L.min)));
     if (ready && !stalled(ai, towns)) launch(ai, m, race, ready.t, [...gathered, ...pool.filter(u => typeOf(u) === U.Priest)]);
   }
   considerRaid(ai, ps, m, per, v, pool);
@@ -462,6 +494,152 @@ function scouts(ai: Ai, ps: AiPlayer, m: MilNation, t: Town, s: AiTown): void {
   }
 }
 
+/**
+ * Explorers under the vision switch (2.13 round 4, "Scouts"): none until the nation's largest town has
+ * 16 people, then one, two while the largest town has more than 40 people and another living nation
+ * has no known town; every personality; none any more (the living ones go on, the dead are not
+ * replaced) once no explorer goal is left on the landmass of a town of the nation and the town the
+ * rally faces needs no look. The largest town trains them (C[24] = the explorers wanted less those of
+ * the other towns); free scouts of any town are sent first (the largest town's first), watchtower
+ * scouts are inside and never taken.
+ */
+function explorers(plus: AiPlus, ps: AiPlayer, m: MilNation, towns: Town[]): void {
+  const ai = plus.ai, w = ai.w, sight = plus.sight!, race = ps.race;
+  let large = towns[0];
+  for (const t of towns) if (t.population > large.population) large = t;
+  let want = 0;
+  if (large.population > 15) {
+    want = 1;
+    const recs = sight.records(race);
+    if (large.population > 40 && [0, 1, 2].some(r => r !== race && ai.living(r) && !recs.some(k => k.race === r))) want = 2;
+    const posts = foreignPosts(ai, race);
+    if (!lookWanted(plus, race, m) && !towns.some(t => exploreCell(plus, race, t.x, t.y, posts, () => 0))) want = 0;
+  }
+  m.exp = m.exp.filter(id => { const e = w.get(id); return !!e && e.alive && job(ai, e)?.kind === AiJob.Explore; });
+  let others = 0;
+  for (const id of m.exp) if (w.get(id)!.town !== large.id) others++;
+  for (const t of towns) ai.town(t.id)!.C[U.Scout] = t === large ? Math.max(0, want - others) : 0;
+  if (m.exp.length >= want) return;
+  for (const t of [large, ...towns.filter(o => o !== large)]) {
+    for (const e of w.entities) {
+      if (m.exp.length >= want) return;
+      if (e.kind === KIND_UNIT && e.town === t.id && typeOf(e) === U.Scout && raceOf(e) === race && ai.free(e)) {
+        w.logistics.assign(e, AiJob.Explore, 1 + (ai.rand() % 5), [0, 0, 0, 0]);
+        m.exp.push(e.id);
+      }
+    }
+  }
+}
+
+/**
+ * An explorer's next leg under the vision switch (the explore job 0x28, 2.13 round 4 "Scouts"): the
+ * last goal, when still unexplored and the scout more than 12 cells from it, is given up; the new goal is the best unexplored cell of the
+ * 8-cell grid on the scout's landmass (`scoutGoal`), the walk to the first free cell of the spiral
+ * around it with the original's first plan 1 + rand() % 5 ticks later. Data [goal x, goal y, a walk
+ * was made, legs]. Undefined (the original's random cell): the switch is off, the unit is no scout of
+ * a nation with a knowledge, or nothing is left to look at.
+ */
+export function scoutLeg(plus: AiPlus, u: Entity, j: Job): number | undefined {
+  const ai = plus.ai, w = ai.w, sight = plus.sight;
+  const race = raceOf(u);
+  if (!sight || !sight.nation(race) || typeOf(u) !== U.Scout || u.owner !== race) return undefined;
+  const d = j.data;
+  // (a scout that stands at its goal sees it at the next update; one farther than 12 cells did not get there)
+  if (d[2] && !sight.explored(race, d[0], d[1]) && ai.distTo(u, d[0], d[1]) > 12) sight.giveUp(race, d[0], d[1]);
+  const goal = scoutGoal(plus, race, u);
+  if (!goal) return undefined;
+  const c = w.naval.spiral(goal[0], goal[1], 8, (px, py) => w.blocked[(ai.mask(py) << w.bits) | ai.mask(px)] === 0) ?? goal;
+  const delay = 1 + (ai.rand() % 5);
+  d[0] = goal[0]; d[1] = goal[1]; d[2] = 0; d[3] = (d[3] ?? 0) + 1;
+  if (w.follow(u, c[0], c[1], 0, delay)) d[2] = 1;
+  return delay;
+}
+
+/**
+ * The explorer's goal (2.13 round 4 "Scouts"): first a look at the town the rally faces (`aim`), when the
+ * nation is hostile to it, it stands on the scout's landmass (add-on: its island) and its town hall was
+ * not in sight in the last DEF_FRESH ticks: 12 cells short of its town hall toward the scout; else, of the
+ * cells every 8 cells (offset 4), those not explored, not water, on its landmass, not given up and out of
+ * the range + 4 of every outpost seen of another nation, the one with the smallest cost: the distance
+ * from the scout plus half the distance from the nation's nearest town, less 60 within 30 cells of the
+ * last sighting of a unit of a nation with no known town, plus 40 within 24 cells of another explorer's
+ * goal. None left: 12 cells short of the town hall of the known foreign town on its landmass looked at
+ * longest ago, when that point is out of the outposts' range; else null.
+ */
+export function scoutGoal(plus: AiPlus, race: number, u: Entity): [number, number] | null {
+  const ai = plus.ai, w = ai.w, sight = plus.sight!, n = sight.nation(race)!;
+  const [ux, uy] = ai.cell(u);
+  const towns = townsOf(ai, race);
+  const m = milNation(plus, race);
+  const goals: [number, number][] = [];
+  for (const id of m.exp) {
+    if (id === u.id) continue;
+    const e = ai.w.get(id), oj = e ? job(ai, e) : undefined;
+    if (oj && oj.kind === AiJob.Explore && oj.data[2]) goals.push([oj.data[0], oj.data[1]]);
+  }
+  const recs = sight.records(race);
+  const land = (x: number, y: number) => (w.addon ? w.islandAt(x, y) === w.islandAt(ux, uy) : w.sameLand(ux, uy, x, y));
+  // first a look at the town the rally faces when its town hall was not in sight lately (a main attack
+  // needs it) and the nation is hostile to it
+  const look = lookWanted(plus, race, m);
+  if (look && land(look.x, look.y)) return toward(ai, look.x, look.y, ux, uy, 12);
+  const hints: [number, number][] = [];
+  for (let r = 0; r < 3; r++) if (r !== race && n.hint[3 * r + 2] >= 0 && !recs.some(k => k.race === r)) hints.push([n.hint[3 * r], n.hint[3 * r + 1]]);
+  const posts = foreignPosts(ai, race);
+  const best = exploreCell(plus, race, ux, uy, posts, (gx, gy) => {
+    let c = ai.dist(ux, uy, gx, gy), dt = Infinity;
+    for (const t of towns) dt = Math.min(dt, ai.dist(t.x, t.y, gx, gy));
+    if (dt < Infinity) c += dt >> 1;
+    for (const [hx, hy] of hints) if (ai.dist(hx, hy, gx, gy) < 30) { c -= 60; break; }
+    for (const [ox, oy] of goals) if (ai.dist(ox, oy, gx, gy) < 24) { c += 40; break; }
+    return c;
+  });
+  if (best) return best;
+  let old: [number, number] | null = null, oldLook = Infinity;
+  for (const k of recs) {
+    if (!land(k.x, k.y) || k.look >= oldLook) continue;
+    const p = toward(ai, k.x, k.y, ux, uy, 12);
+    if (!inRange(ai, posts, p[0], p[1])) { old = p; oldLook = k.look; }
+  }
+  return old;
+}
+
+/** the town the rally faces when the nation is hostile to it and its town hall was not in sight in the last DEF_FRESH ticks (a main attack needs a look) */
+function lookWanted(plus: AiPlus, race: number, m: MilNation): TownRecord | undefined {
+  const ai = plus.ai, k = m.aim >= 0 ? plus.sight?.record(race, m.aim) : undefined;
+  return k && ai.hostile(race, k.race) && !(k.look >= 0 && ai.w.tick - k.look <= DEF_FRESH) ? k : undefined;
+}
+
+/** the other nations' outposts the nation has seen: cell and range (their garrisons shoot within it) */
+function foreignPosts(ai: Ai, race: number): [number, number, number][] {
+  const v = viewFor(ai, race), out: [number, number, number][] = [];
+  for (let r = 0; r < 3; r++) if (r !== race) for (const o of v.outposts[r]) out.push([o.x, o.y, o.range]);
+  return out;
+}
+/** the cell lies within the range of one of them, plus 4 cells */
+function inRange(ai: Ai, posts: [number, number, number][], x: number, y: number): boolean {
+  for (const [px, py, r] of posts) if (ai.dist(px, py, x, y) <= r + 4) return true;
+  return false;
+}
+
+/**
+ * The explorers' grid (2.13 round 4 "Scouts"): of the cells every 8 cells (offset 4), those not
+ * explored, not water, on the landmass of (x, y) (add-on: its island), not given up and (`posts`) out of
+ * the range + 4 of every outpost seen of another nation: the one with the smallest `cost`, or null
+ */
+function exploreCell(plus: AiPlus, race: number, x: number, y: number, posts: [number, number, number][] | null, cost: (gx: number, gy: number) => number): [number, number] | null {
+  const ai = plus.ai, w = ai.w, sight = plus.sight!, N = w.size;
+  const land = (gx: number, gy: number) => (w.addon ? w.islandAt(gx, gy) === w.islandAt(x, y) : w.sameLand(x, y, gx, gy));
+  let best: [number, number] | null = null, bs = Infinity;
+  for (let gy = 4; gy < N; gy += 8) for (let gx = 4; gx < N; gx += 8) {
+    if (sight.explored(race, gx, gy) || w.terrain.cls[(gy << w.bits) | gx] === CLASS_WATER) continue;
+    if (!land(gx, gy) || sight.givenUp(race, gx, gy) || (posts && inRange(ai, posts, gx, gy))) continue;
+    const c = cost(gx, gy);
+    if (c < bs) { bs = c; best = [gx, gy]; }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------- relations: stop fighting the non-hostile
 
 /**
@@ -543,28 +721,41 @@ function rankTargets(plus: AiPlus, ps: AiPlayer, m: MilNation, v: View, mine: To
   const want = plus.nation(ps.race).dip.want ?? [1, 1, 1];
   const out: Candidate[] = [];
   const sail = w.addon && canSail(ai, ps.race);
+  const sight = plus.sight;
   for (let r = 0; r < 3; r++) {
     // hostile, and the opinion asks for war (a nation it wants a truce with is left alone, 2.10)
     if (r === ps.race || !ai.hostile(ps.race, r) || (want[r] ?? 1) >= 2) continue;
     const p = eco.players[r];
     if (!p || p.defeated) continue;
     if (!per.first && !(m.hit[r] >= 0 && tick - m.hit[r] < 18000)) continue;
-    for (const id of p.towns) {
+    // the vision switch: only the towns the nation knows (also one that fell unseen: the last known
+    // position), with the defence seen there (2.13 round 4)
+    const known = sight ? sight.records(ps.race).filter(k => k.race === r) : null;
+    for (const id of known ? known.map(k => k.id) : p.towns) {
       const t = eco.towns[id];
-      if (!t || !t.alive) continue;
+      if (!t || (!t.alive && !known)) continue;
       if (m.back[0] === t.id && tick - m.back[1] < 6000) continue;
       // only towns the army can reach: on the landmass of one of the nation's towns, or by ship
       const near = reachFrom(ai, mine, t, sail);
       if (!near.length) { if (cut) cut.n++; continue; }
-      const def = powerNear(ai, v, r, t.x, t.y, R);
+      const k = known?.find(x => x.id === id);
+      const def = k ? (k.look >= 0 && tick - k.look <= DEF_FRESH ? k.def : -1) : powerNear(ai, v, r, t.x, t.y, R);
       let d = Infinity;
       for (const o of near) d = Math.min(d, ai.dist(o.x, o.y, t.x, t.y));
-      // the opinion (tenths) weighs in: the nation it likes least is attacked first
-      const score = def * (ps.profile === 1 ? 2 : 1) + d * 500 - (m.grudge[r] >> 4) * 2000 + (op[r] ?? 0) * 50;
+      // the opinion (tenths) weighs in: the nation it likes least is attacked first (the vision
+      // switch: scored with the last defence seen, 0 before any)
+      const score = (k ? Math.max(0, k.def) : def) * (ps.profile === 1 ? 2 : 1) + d * 500 - (m.grudge[r] >> 4) * 2000 + (op[r] ?? 0) * 50;
       out.push({ t, def, score });
     }
   }
   return out.sort((a, b) => a.score - b.score || a.t.id - b.t.id);
+}
+
+/** the attack targets of a computer nation now, best first, with the defence each is measured by (-1: not seen lately; the think's own ranking, for tests) */
+export function attackTargets(plus: AiPlus, race: number): { town: number; def: number }[] {
+  const ai = plus.ai, ps = ai.players[race];
+  if (!ps) return [];
+  return rankTargets(plus, ps, milNation(plus, race), viewFor(ai, race), townsOf(ai, race)).map(c => ({ town: c.t.id, def: c.def }));
 }
 
 /**
@@ -723,8 +914,9 @@ function runArmy(ai: Ai, m: MilNation, race: number, v: View): void {
   m.st[5] += before - mem.length;
   m.mem = mem.map(u => u.id);
   const tt = w.economy.towns[m.tgt];
-  // the target town fell: a success
-  if (!tt || !tt.alive) { m.st[2]++; if (tt && tt.race >= 0 && tt.race < 3) m.won[tt.race] = tick; endArmy(ai, m, race, false); return; }
+  // the target town fell: a success (the vision switch: once the nation has seen the empty site,
+  // which drops its record; until then the army goes on to the last known position)
+  if (!tt || (!tt.alive && !ai.plus.sight?.knows(race, tt.id))) { m.st[2]++; if (tt && tt.race >= 0 && tt.race < 3) m.won[tt.race] = tick; endArmy(ai, m, race, false); return; }
   if (!ai.hostile(race, tt.race)) { endArmy(ai, m, race, false); return; }
   const fighters = mem.filter(u => typeOf(u) !== U.Priest);
   // too few left to make progress: back home to join the next, larger army
@@ -758,7 +950,7 @@ function runArmy(ai: Ai, m: MilNation, race: number, v: View): void {
   const enemy = powerNear(ai, v, tt.race, m.tx, m.ty, R);
   if (mine * 10 < enemy * 7) { endArmy(ai, m, race, true); return; }
   if (tick - m.leg > ATTACK_MAX) { endArmy(ai, m, race, false); return; }
-  assignTargets(ai, m, tt, fighters, v);
+  assignTargets(ai, m, tt, fighters, v, race);
   // priests follow the army and heal
   const [cx, cy] = centre(ai, fighters);
   for (const u of mem) {
@@ -776,8 +968,10 @@ function runArmy(ai: Ai, m: MilNation, race: number, v: View): void {
  * per target (the assault). A member whose running attack is on a target of that tier or lower
  * keeps it. Members on a ship, waiting for one, or walking far away are left alone.
  */
-function assignTargets(ai: Ai, m: MilNation, tt: Town, fighters: Entity[], v: View): void {
-  const w = ai.w;
+function assignTargets(ai: Ai, m: MilNation, tt: Town, fighters: Entity[], v: View, own: number): void {
+  const w = ai.w, sight = ai.plus.sight;
+  // the vision switch: buildings only once seen (or in sight)
+  const known = (b: Entity) => !sight || sight.seenBuilding(own, b) || sight.sees(own, b);
   const avail = fighters.filter(u => u.inside < 0 && job(ai, u)?.kind !== NJ.Wait);
   if (!avail.length) return;
   const [cx, cy] = centre(ai, avail);
@@ -795,17 +989,21 @@ function assignTargets(ai: Ai, m: MilNation, tt: Town, fighters: Entity[], v: Vi
   if (foes.length) { targets = foes; per = 3; tier = 0; }
   else {
     let important: Entity | undefined;
-    for (const ty of IMPORTANT) { important = ai.list(tt, ty)[0]; if (important) break; }
+    for (const ty of IMPORTANT) { important = sight ? ai.list(tt, ty).find(known) : ai.list(tt, ty)[0]; if (important) break; }
     const posts = w.entities.filter(e => e.kind === KIND_BUILDING && e.alive && e.town === tt.id && raceOf(e) === tt.race &&
-      (typeOf(e) === B.SmallOutpost || typeOf(e) === B.LargeOutpost) && e.id !== important?.id);
+      (typeOf(e) === B.SmallOutpost || typeOf(e) === B.LargeOutpost) && e.id !== important?.id && known(e));
     targets = important ? [important, ...posts] : posts;
     per = 6; tier = 2;
     if (!targets.length) {
       // nothing important left: any building of the town within the circle
-      targets = w.combat.scan(m.tx, m.ty, R).filter(e => e.kind === KIND_BUILDING && raceOf(e) === tt.race);
+      targets = w.combat.scan(m.tx, m.ty, R).filter(e => e.kind === KIND_BUILDING && raceOf(e) === tt.race && known(e));
     }
   }
-  if (!targets.length) return;
+  if (!targets.length) {
+    // the vision switch: nothing in sight at the target: the idle members walk to the town hall's cell
+    if (sight) { const stand = avail.filter(u => idle(ai, u)); if (stand.length) moveGroup(ai, stand, tt.x, tt.y, 2); }
+    return;
+  }
   const counts = new Map<number, number>();
   const free: Entity[] = [];
   // a running attack is kept when its target is of that tier or lower and lies at the battle (within
@@ -883,6 +1081,7 @@ function considerRaid(ai: Ai, ps: AiPlayer, m: MilNation, per: Persona, v: View,
   const size = 2 + (ai.rand() % 3);
   const party = fast.slice(-size);
   const pp = sumPow(ai, party);
+  const sight = ai.plus.sight;
   let best: Entity | undefined, bd = 101;
   for (const e of w.entities) {
     if (e.kind === KIND_NATURE || !e.alive) continue;
@@ -890,6 +1089,8 @@ function considerRaid(ai: Ai, ps: AiPlayer, m: MilNation, per: Persona, v: View,
     if (r > 2 || r === ps.race || !ai.hostile(ps.race, r) || (want[r] ?? 1) >= 2) continue;
     if (!per.first && !(m.hit[r] >= 0 && tick - m.hit[r] < 18000)) continue;
     if (!raidable(ai, e, r)) continue;
+    // the vision switch: a target only in sight
+    if (sight && !sight.sees(ps.race, e)) continue;
     const [x, y] = ai.cell(e);
     // raids walk, so only targets on the rally's island (add-on) or landmass (2.9 "Reach")
     if (w.addon ? w.islandAt(x, y) !== w.islandAt(m.rx, m.ry) : !w.sameLand(x, y, m.rx, m.ry)) continue;
@@ -913,11 +1114,13 @@ function endRaid(ai: Ai, m: MilNation, r: number[]): void {
   m.raids = m.raids.filter(x => x !== r);
 }
 
-/** the next raid target near (x, y): within 15 cells, safe */
-function nextRaidTarget(ai: Ai, v: View, race: number, x: number, y: number, party: number): Entity | undefined {
+/** the next raid target near (x, y): within 15 cells, safe; under the vision switch in sight of nation `own` */
+function nextRaidTarget(ai: Ai, v: View, race: number, x: number, y: number, party: number, own: number): Entity | undefined {
   let best: Entity | undefined, bd = 16;
+  const sight = ai.plus.sight;
   for (const e of ai.w.combat.scan(x, y, 15)) {
     if (!raidable(ai, e, race)) continue;
+    if (sight && !sight.sees(own, e)) continue;
     const [ex, ey] = ai.cell(e);
     if (!ai.w.addon && !ai.w.sameLand(ex, ey, x, y)) continue;
     const d = ai.dist(ex, ey, x, y);
@@ -946,7 +1149,7 @@ function runRaid(ai: Ai, m: MilNation, own: number, r: number[], v: View): void 
   }
   let tg = w.get(r[0]);
   if (!tg || !raidable(ai, tg, race)) {
-    tg = nextRaidTarget(ai, v, race, cx, cy, party);
+    tg = nextRaidTarget(ai, v, race, cx, cy, party, own);
     if (!tg) { if (r[1] === 1 || mem.every(u => idle(ai, u))) endRaid(ai, m, r); return; }
     r[0] = tg.id;
   }
@@ -983,7 +1186,7 @@ export function armyRun(plus: AiPlus, job: Job): number | undefined {
     return 0;
   }
   calm(ai, m, race);
-  const v = view(ai);
+  const v = viewFor(ai, race);
   if (m.ph) runArmy(ai, m, race, v);
   for (const r of [...m.raids]) runRaid(ai, m, race, r, v);
   keepPool(ai, m, race);
@@ -1018,7 +1221,7 @@ export function militaryRun(plus: AiPlus, job: Job): number | undefined {
   const ps = ai.players[t.race];
   if (!ps) return 50;
   const m = milNation(plus, t.race), mt = milTown(plus, t.id);
-  const v = view(ai);
+  const v = viewFor(ai, t.race);
   const intr = intruders(ai, m, t, s);
   threat(ai, mt, t, v);
   if ((mt.ph++ & 1) === 0) defenceGroup(ai, ps, m, mt, t, s, v);

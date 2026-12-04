@@ -286,12 +286,15 @@ function freeLand(ai: Ai): number {
  * from the nearest own town and at least 40 from every foreign town. Score: free land within 12
  * cells, forest (up to 30) and stone (up to 20) within about 20 cells, a little less with distance.
  * Around the best candidates the original's site test (`Ai.siteValid`, the radius-20 ring walk)
- * gives the exact site.
+ * gives the exact site. Under the vision switch (2.13 round 4) the candidates and the site lie on
+ * explored cells and the foreign towns are the known ones (their recorded positions).
  */
 function townSite(plus: AiPlus, race: number): [number, number] | null {
   const ai = plus.ai, w = ai.w, eco = w.economy, m = w.size - 1, x = expOf(plus, race);
   const own: [number, number][] = [], foreign: [number, number][] = [];
-  for (const t of eco.towns) if (t && t.alive) (t.race === race ? own : foreign).push([t.x, t.y]);
+  const sight = plus.sight;
+  for (const t of eco.towns) if (t && t.alive) { if (t.race === race) own.push([t.x, t.y]); else if (!sight) foreign.push([t.x, t.y]); }
+  if (sight) for (const k of sight.records(race)) foreign.push([k.x, k.y]);
   if (!own.length) return null;
   // trees and stones per 8 x 8 block
   const G = Math.max(1, w.size >> 3), gm = G - 1;
@@ -313,6 +316,7 @@ function townSite(plus: AiPlus, race: number): [number, number] | null {
     const cx = px & m, cy = py & m, ci = (cy << w.bits) | cx;
     if (seen.has(ci)) continue;
     seen.add(ci);
+    if (sight && !sight.explored(race, cx, cy)) continue;
     if (w.terrain.cls[ci] === CLASS_WATER || w.territory.ownerAt(cx, cy) >= 0) continue;
     if (lands && !lands.has(w.landMass(cx, cy))) continue;
     let bad = false;
@@ -338,11 +342,14 @@ function townSite(plus: AiPlus, race: number): [number, number] | null {
   }
   scored.sort((a, b) => b[0] - a[0] || a[2] - b[2] || a[1] - b[1]);
   for (const [, cx, cy] of scored.slice(0, 6)) {
-    const site = w.naval.siteSearch(cx, cy, 20, (sx, sy) => ai.siteValid(race, sx, sy) && (!lands || lands.has(w.landMass(sx, sy))));
+    const site = w.naval.siteSearch(cx, cy, 20, (sx, sy) => (!sight || sight.explored(race, sx, sy)) && ai.siteValid(race, sx, sy) && (!lands || lands.has(w.landMass(sx, sy))));
     if (site) return site;
   }
   return null;
 }
+
+/** the founding site the nation would choose now (`townSite`, for tests) */
+export function foundingSite(plus: AiPlus, race: number): [number, number] | null { return townSite(plus, race); }
 
 /**
  * R5 (enhanced-edition.md): in a world without ships a founder can found only on his own

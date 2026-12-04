@@ -12,8 +12,12 @@
 //   diplomacy.ts  opinions and offers (2.10)
 //   needs.ts      food, need buildings, own luxury, crop pickers, police under the human
 //                 happiness switch (2.13 step 2); the porters under the hauling switch: planner.ts
+//   sight.ts      the computer nations' knowledge of the map under the vision switch (2.13 step 2
+//                 round 4); its users: military.ts (targets, army, raids, threat, scouts),
+//                 expansion.ts (founding sites), diplomacy.ts (opinions), sites.ts (watchtowers)
 // All state is integer / JSON and lives in `PlusState` (the AI snapshot's `plus`, hashed through
-// `digest`). Randomness only through `ai.rand()`.
+// `digest`), except the knowledge (`sight`), which the World saves and hashes itself, only while the
+// vision switch is set. Randomness only through `ai.rand()`.
 
 import type { Job } from '../scheduler.ts';
 import type { Entity } from '../world.ts';
@@ -24,6 +28,7 @@ import * as plan from './planner.ts';
 import * as exp from './expansion.ts';
 import * as mil from './military.ts';
 import * as dip from './diplomacy.ts';
+import type { Sight } from './sight.ts';
 
 /** per computer nation */
 export interface PlusNation {
@@ -50,6 +55,8 @@ export interface PlusState {
 export class AiPlus {
   readonly ai: Ai;
   state: PlusState = { v: 1, nations: [null, null, null], towns: [] };
+  /** the computer nations' knowledge (sight.ts): only under the vision switch (made, saved and hashed by the World), else null */
+  sight: Sight | null = null;
 
   constructor(ai: Ai) { this.ai = ai; }
 
@@ -92,6 +99,8 @@ export class AiPlus {
 
   /** the patrol of a computer warship (explore job 0x28): its delay, or undefined for the Classic random cell (2.11) */
   shipPatrol(u: Entity): number | undefined { return mil.shipPatrol(this, u); }
+  /** an explorer's next leg under the vision switch (explore job 0x28): its delay, or undefined for the Classic random cell (2.13 round 4) */
+  scoutLeg(u: Entity, job: Job): number | undefined { return mil.scoutLeg(this, u, job); }
 
   /** a Classic hook point the enhanced research order replaces (laboratory activation, 1.11 / 2.8) */
   labActive(ps: AiPlayer, townId: number): boolean { return exp.labActive(this, ps, townId); }

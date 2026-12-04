@@ -10,7 +10,7 @@ import type { ObjectRule } from '../formats/odb.ts';
 import type { Goal } from '../formats/mission.ts';
 import { MsRand } from '../world/rand.ts';
 import { Scheduler, type SchedulerSnapshot } from './scheduler.ts';
-import { Economy, T, MAX_TOWNS, HUMAN_RULE_MASK, HUMAN_RULE_NAMES, type EconomySnapshot, type RaceSetupLite, type Town } from './economy.ts';
+import { Economy, T, MAX_TOWNS, HUMAN_RULE_MASK, HUMAN_RULE_NAMES, HumanRule, type EconomySnapshot, type RaceSetupLite, type Town } from './economy.ts';
 import { Logistics, isLogisticsJob, HV, HG } from './logistics.ts';
 import { Combat, isCombatJob, type CombatEffect } from './combat.ts';
 import { Trade, isTradeJob, type TradeCommand, type TradeSnapshot } from './trade.ts';
@@ -25,6 +25,7 @@ import { components } from '../world/map-types.ts';
 import { Motion, isMotionJob, WS, WalkResult, type FidgetCommand } from './motion.ts';
 import { ring } from './ai-defs.ts';
 import { Territory, type TerritorySnapshot } from './territory.ts';
+import { Sight, SIGHT_EVERY, type SightSnapshot } from './ai-plus/sight.ts';
 export type { GoldOptions } from './naval.ts';
 
 export const SUB = 256;          // fixed-point sub-units per cell
@@ -327,8 +328,10 @@ export interface ScheduledCommand { tick: number; seq: number; cmd: Command; }
  *  not Normal, older saves are Normal); 30: every nation's "started" research marks (`Player.started`,
  *  economy.md 4.4.1; older saves take the projects their living towns have selected); 31: the
  *  Enhanced Edition's measuring switches (`World.humanRules`, enhanced-edition.md 2.13; stored only
- *  when set, older saves have none) */
-export const SNAPSHOT_VERSION = 31;
+ *  when set, older saves have none); 32: the computer nations' knowledge under the vision switch
+ *  (`sight`, ai-plus/sight.ts, enhanced-edition.md 2.13 round 4; stored only while the switch is set,
+ *  older saves have none) */
+export const SNAPSHOT_VERSION = 32;
 /** `convert` command value for UMWANDELN (the original's byte 0xFF) */
 export const CONVERT_NOW = 255;
 export interface WorldSnapshot {
@@ -370,6 +373,8 @@ export interface WorldSnapshot {
   difficulty?: number;
   /** the measuring switches (version 31, enhanced only, `HumanRule` bits); absent = none */
   humanRules?: number;
+  /** the computer nations' knowledge under the vision switch (version 32, ai-plus/sight.ts); absent = none */
+  sight?: SightSnapshot;
 }
 
 export class World {
@@ -516,6 +521,12 @@ export class World {
     if (setup) this.diplomacy.initRelations(setup.races);
     // computer players start after the map and the relations exist (ai-diplomacy-trade.md 1.1)
     if (setup && setup.ai !== false) this.ai.start(aiConfig(setup.races, setup.prerequisites));
+    // the vision switch (enhanced-edition.md 2.13 round 4): the computer nations' knowledge, first
+    // updated now, when the computer players start
+    if (this.economy.humanRule(HumanRule.Vision)) {
+      this.ai.plus.sight = new Sight(this, this.ai.players.filter(p => !!p).map(p => p!.race));
+      this.ai.plus.sight.update();
+    }
   }
 
   /** label the island ids from the current heights; keep the cells that differ from `bare` (addon.md 2.4) */
@@ -1304,6 +1315,8 @@ export class World {
     this.motion.flushPlans();
     // destroyed towns whose last reference went this tick leave their nation's list (combat.md 10.4)
     this.economy.releaseTowns();
+    // the vision switch: the computer nations' knowledge at the end of every 50th tick (only while it is set)
+    if (this.tick % SIGHT_EVERY === 0) this.ai.plus.sight?.update();
   }
 
   /** the town a command may change: it must belong to the commanding player */
@@ -1578,12 +1591,13 @@ export class World {
       ...(this.peaceEnd ? { peaceEnd: this.peaceEnd } : {}),
       ...(this.difficulty !== DIFFICULTY_NORMAL ? { difficulty: this.difficulty } : {}),
       ...(this.humanRules ? { humanRules: this.humanRules } : {}),
+      ...(this.ai.plus.sight ? { sight: this.ai.plus.sight.snapshot() } : {}),
     };
   }
 
   /** rebuild a world from a snapshot taken on the same mission */
   static restore(terrain: Terrain, snap: WorldSnapshot, rules: Map<number, ObjectRule> = new Map(), weapons: Weapon[] = []): World {
-    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28 && snap.v !== 29 && snap.v !== 30) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
+    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28 && snap.v !== 29 && snap.v !== 30 && snap.v !== 31) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
     // before version 27 there was only the classic edition (an unknown value is classic too)
     const w = new World(terrain, [], rules, undefined, snap.edition === 'enhanced' ? 'enhanced' : 'classic');
     // the peace time's end (version 28; older saves and Classic worlds have none)
@@ -1651,6 +1665,11 @@ export class World {
     w.respawns = snap.respawns.map(r => ({ ...r })); w.respawnJob = snap.respawnJob;
     w.logistics.ensureRespawnManager();   // saves from before October 2026 ran it only while it had entries
     w.trade.restore(snap.trade); w.diplomacy.restore(snap.diplomacy); w.ai.restore(snap.ai, snap.v); w.naval.restore(snap.naval);
+    // the computer nations' knowledge (version 32, only under the vision switch; a save without it
+    // starts with none: the computer nations know nothing until the next update)
+    if (w.economy.humanRule(HumanRule.Vision)) {
+      w.ai.plus.sight = snap.sight ? Sight.restore(w, snap.sight) : new Sight(w, w.ai.players.filter(p => !!p).map(p => p!.race));
+    }
     // before version 14 the planner's ship counter limited nothing: every ship starts at 100 (addon.md 8.4)
     if (snap.v < 14) w.naval.migrateCounters();
     // before version 15 destroyed towns stayed in their nation's town list for good (combat.md 10.4
@@ -1713,6 +1732,8 @@ export class World {
     if (this.difficulty !== DIFFICULTY_NORMAL) { mix(0xd1ff1c); mix(this.difficulty); }
     // the measuring switches: mixed only when set (version 31), so other worlds hash as before
     if (this.humanRules) { mix(0x4a3e1e5); mix(this.humanRules); }
+    // the computer nations' knowledge: only under the vision switch (version 32)
+    if (this.ai.plus.sight) { mix(0x5167); this.ai.plus.sight.digest(mix); }
     for (const e of this.entities) {
       mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
       mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);

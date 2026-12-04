@@ -721,6 +721,8 @@ export class Ai {
       return u.moveAt > tick ? Math.min(599, u.moveAt - tick) : 1;
     }
     if (this.w.isShip(u)) return this.exploreShip(u);
+    // Enhanced Edition, vision switch: explorers go to unexplored land (enhanced-edition.md 2.13 round 4)
+    if (this.enhanced()) { const r = this.plus.scoutLeg(u, job); if (r !== undefined) return r; }
     const x = this.rand() % this.w.size, y = this.rand() % this.w.size;
     const c = this.w.naval.spiral(x, y, this.w.size, (px, py) => this.w.blocked[(this.mask(py) << this.w.bits) | this.mask(px)] === 0);
     const delay = 1 + (this.rand() % 5);

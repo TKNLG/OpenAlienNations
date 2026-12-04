@@ -167,13 +167,21 @@ export function diplomacyThink(plus: AiPlus, ps: AiPlayer): boolean {
       if (d.rel[i] !== -9) d.chg[i] = tick;
       d.rel[i] = cur; d.since[i] = tick;
     }
-    const theirTowns = other.towns.map(id => eco.towns[id]).filter((t): t is Town => !!t && t.alive);
+    let theirTowns = other.towns.map(id => eco.towns[id]).filter((t): t is Town => !!t && t.alive);
     let border = Infinity;
-    for (const a of myTowns) for (const b of theirTowns) border = Math.min(border, ai.dist(a.x, a.y, b.x, b.y));
+    const sight = plus.sight;
+    if (sight) {
+      // the vision switch (2.13 round 4): the border and the crowding only from the towns the nation
+      // knows (their recorded positions); a nation not met yet counts as equally strong
+      const known = sight.records(me).filter(r => r.race === i);
+      theirTowns = theirTowns.filter(t => known.some(r => r.id === t.id));
+      for (const a of myTowns) for (const r of known) border = Math.min(border, ai.dist(a.x, a.y, r.x, r.y));
+    } else for (const a of myTowns) for (const b of theirTowns) border = Math.min(border, ai.dist(a.x, a.y, b.x, b.y));
+    const met = !sight || sight.met(me, i) || cur !== 0;
     const k = 3 - me - i;
     const common = k >= 0 && k < 3 && !!eco.players[k] && !eco.players[k]!.defeated && ai.relation(me, k) === 1 && ai.relation(i, k) === 1;
     const target = opinionTarget({
-      profile: ps.profile, mine: S, theirs: power[i], border, grudge: m.grudge[i] >> 4, rel: cur, lasted: tick - d.since[i],
+      profile: ps.profile, mine: S, theirs: met ? power[i] : S, border, grudge: m.grudge[i] >> 4, rel: cur, lasted: tick - d.since[i],
       common, crowded: border < 80 && myCrowd > crowd(theirTowns),
       victory: m.won[i] >= 0 && tick - m.won[i] < MIN_PEACE,
       defeat: (plus.state.nations[i]?.mil?.won?.[me] ?? -1) >= 0 && tick - (plus.state.nations[i]?.mil?.won?.[me] ?? 0) < MIN_PEACE,

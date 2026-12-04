@@ -240,15 +240,16 @@ export function findSite(ai: Ai, t: Town, type: number, goal: [number, number] |
  */
 type Sight = [number, number, number, number, number, number];
 
-/** every town hall, outpost and watchtower (construction sites included), with its record's radius, for a tower of `race` with sight radius R */
+/** every town hall, outpost and watchtower (construction sites included), with its record's radius, for a tower of `race` with sight radius R; under the vision switch another nation's only once seen (2.13 round 4) */
 function towerSources(ai: Ai, race: number, R: number): Sight[] {
-  const w = ai.w, out: Sight[] = [];
+  const w = ai.w, out: Sight[] = [], known = ai.plus.sight;
   for (const e of w.entities) {
     if (e.kind !== KIND_BUILDING || !e.alive) continue;
     const ty = e.oid & 0xffff;
     if (!SIGHT_TYPES.includes(ty)) continue;
     const [x, y] = ai.cell(e);
     const radius = w.rules.get(e.oid)?.radius ?? 0, own = (e.oid >>> 16) === race;
+    if (!own && known && !known.seenBuilding(race, e) && !known.sees(race, e)) continue;
     const keep = own ? (ty === B.Watchtower ? R : Math.trunc(R / 2)) : ty === B.SmallOutpost || ty === B.LargeOutpost ? radius + FOE_MARGIN : 0;
     out.push([x, y, radius, ty, own ? 1 : 0, keep]);
   }
@@ -269,12 +270,15 @@ function towerSources(ai: Ai, race: number, R: number): Sight[] {
  * alone. null: the planner's check whether a site exists (the player's rule alone, nothing drawn
  * here); it stops at the first site it meets, in table order, which may not be the one a placement
  * takes, but there is one exactly when a placement finds one (a padded site also passes alone).
+ * Under the vision switch (2.13 round 4) a point counts 2 when it is unexplored or the land of a
+ * known foreign town, and another nation's outposts count only once seen.
  */
 export function towerSite(ai: Ai, t: Town, pad: [number, number] | null): [number, number] | null {
   const w = ai.w, ter = w.territory, r = ruleOf(ai, t, B.Watchtower);
   if (!r) return null;
   const m = w.size - 1;
   const R = r.radius || 30;
+  const known = ai.plus.sight;
   const all = towerSources(ai, t.race, R);
   const ownTown = (o: number) => o >= 0 && w.economy.towns[o]?.race === t.race;
   // the walk around a border point: the first cell of the town, spaced from the nation's towers,
@@ -310,7 +314,9 @@ export function towerSite(ai: Ai, t: Town, pad: [number, number] | null): [numbe
         if (ai.dist(x, y, bx, by) >= R || w.terrain.cls[(y << w.bits) | x] === CLASS_WATER) continue;
         if (near.some(s => s[4] && ai.dist(x, y, s[0], s[1]) < s[2])) continue;
         const o = ter.ownerAt(x, y);
-        v += o >= 0 && !ownTown(o) ? 2 : 1;
+        // the vision switch (2.13 round 4): 2 for unexplored land and the land of a known foreign town
+        if (known) v += (o >= 0 && !ownTown(o) && known.knows(t.race, o)) || !known.explored(t.race, x, y) ? 2 : 1;
+        else v += o >= 0 && !ownTown(o) ? 2 : 1;
       }
     }
     if (v <= 0) continue;

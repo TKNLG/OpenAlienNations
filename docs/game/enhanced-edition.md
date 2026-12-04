@@ -1594,8 +1594,8 @@ for the computer player:
 | 7 | only the porter gang (group 50) hauls; the other porters are the trainees | ADT 1.10; `Logistics.haulGroup` | structural: it caps hauling and keeps trainees free; the AI's own mechanism, a player has no such group | today's planner is built on it | **hauling** |
 | 8 | no leisure job: idle porters never walk off to full houses, taverns and circuses | `units-and-jobs.md` 5.7, 11.2; `Economy.foundTown` | advantage (small: porters stay at hand) | small | **hauling** (with 7) |
 | 9 | the free-play start: an active town hall with the builder, two porters and the start goods at once; a player starts with a lone founder | ADT 1.14; `world/populate.ts` | advantage (the founder's walk and the hall's completion, a few hundred ticks); the player chooses his site | small | listed: map setup, and the benchmark has no acting player to compare |
-| 10 | no fog of war: every AI scan reads the simulation. The Enhanced gatherers search the whole map for wood and stone (2.5), the site finder and the mine search take unexplored cells, founding sites are searched anywhere (2.7), and the military knows every enemy town and the power of its defenders (`rankTargets`, `powerNear`, 2.9) | `fog-of-war.md` 6 ("AI: no vision"), 9; `ai-plus/*` | information advantage | not measured; likely large for the whole-map gatherers and the target choice | listed: fog is display state of each machine, the simulation keeps no vision per nation; a switch needs a vision model in the simulation (a step 3 question) |
-| 11 | placement: a player's click needs the footprint plus one cell currently visible; the simulation does not test it, so the computer player places in unseen cells | `fog-of-war.md` 6; `units-and-jobs.md` 6.1.1 | information advantage | part of 10 | listed (with 10) |
+| 10 | no fog of war: every AI scan reads the simulation. The Enhanced gatherers search the whole map for wood and stone (2.5), the site finder and the mine search take unexplored cells, founding sites are searched anywhere (2.7), and the military knows every enemy town and the power of its defenders (`rankTargets`, `powerNear`, 2.9) | `fog-of-war.md` 6 ("AI: no vision"), 9; `ai-plus/*` | information advantage | not measured; likely large for the whole-map gatherers and the target choice | **vision** (step 2 round 4, below) for the targets, the army, the raids, the threat, founding, the opinion's borders and the watchtowers; the gatherers' whole-map search, the mine search and the military's knowledge of power in diplomacy stay (listed) |
+| 11 | placement: a player's click needs the footprint plus one cell currently visible; the simulation does not test it, so the computer player places in unseen cells | `fog-of-war.md` 6; `units-and-jobs.md` 6.1.1 | information advantage | part of 10 | listed (vision: founding sites on explored land only) |
 | 12 | intruders: every step of a foreign unit in a computer town's territory and every strike on its units are recorded for its defence; a player hears "town attacked" only for buildings | ADT 2.2; `Ai.stepped`, `Ai.alert` | information advantage | small | listed |
 | 13 | the outpost garrison: a completed outpost of a computer town files one archer worker request per garrison place; a player orders archers in by hand | `combat.md` 9.2; `Logistics.complete` | neutral (an automation of a player's order) | - | listed |
 | 14 | AI groups 50..54 (porter gang, gatherer gangs, defence, founder): units in them are not free, so worker requests and the dispatcher leave them alone; a player's selection groups do nothing of that kind | ADT 0, 1.8, 1.10; `Logistics.free` | neutral (structural, as 7) | - | listed |
@@ -1608,9 +1608,9 @@ for the computer player:
 | 21 | Classic only: the computer planner's site is placed without the simulation's placement test, with the mask + 0x100 (no mountains); the Enhanced planner uses the player's test | ADT 1.5; `Logistics.placeSite` | Classic | - | - |
 | 22 | network games have no computer players | ADT 1.1 | - | - | - |
 | 23 | the computer's army and defence walks are plain follow-path walks, not player orders, so the walkers answer strikes and the help rule on the way; a player's move order suppresses retaliation and fleeing while it lasts (his way around it is the patrol button); the Classic army's shared-cell group move exists only for computer armies | `combat.md` 7.2 ("What is a player order"); `units-and-jobs.md` 4.7 "Moves of a computer army"; `ai-plus/military.ts` `moveGroup` | small advantage (or just different) | not measured | listed |
-| 24 | attack assignment: the army and the defence give each fighter an attack on a target chosen anywhere (with the retarget flag, like a player's attack); a player's attack order is a click on a drawn target | `fog-of-war.md` 6; `ai-plus/military.ts` `assignTargets`, `respond` | information advantage | part of 10 | listed (with 10) |
+| 24 | attack assignment: the army and the defence give each fighter an attack on a target chosen anywhere (with the retarget flag, like a player's attack); a player's attack order is a click on a drawn target | `fog-of-war.md` 6; `ai-plus/military.ts` `assignTargets`, `respond` | information advantage | part of 10 | **vision** for the army and the raids (targets in sight or seen); the defence answers its intruder records (row 12) |
 | 25 | add-on navy: units of a computer nation file transport requests and wait at the shore, the naval planner sends ships and ferries them; a player loads and steers his ships himself | `addon.md` 8; `Naval` requests | neutral (an automation of ship orders) | add-on only | listed |
-| 26 | the computer's scouts use the explore job (0x28), which no player command creates; it keeps no exploration memory | `fog-of-war.md` 6; ADT 2.3 | neutral (cosmetic) | - | - |
+| 26 | the computer's scouts use the explore job (0x28), which no player command creates; it keeps no exploration memory | `fog-of-war.md` 6; ADT 2.3 | neutral (cosmetic) | - | under **vision** the explorers go to unexplored land and look at known towns (a player's move orders) |
 
 Searched and not found (as ADT 1.15 for the original): no extra money, goods (beyond 4 and 5),
 units, training price or speed, research speed, combat values or vision for computer players.
@@ -1632,12 +1632,14 @@ each off by default, each giving every Enhanced computer town one rule of a huma
 | hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7); and (step 2 round 2, below) the computer player keeps no porter gang and two haulers back from the training | `Logistics.haulGroup`, `Economy.foundTown`; `ai-plus/planner.ts` `porterGang`, `ai-town.ts` `trainOne`, `haulers` |
 | foreignluxone | 16 | not a human rule: variant A of the foreign-luxury rule (step 2 round 3, below), for every town (human and computer): the open luxuries of the other races count as one open need in needs% | `Economy.openNeedsCounted` |
 | foreignluxnone | 32 | variant B: they do not count in needs% at all (wins when both are set) | `Economy.openNeedsCounted` |
+| vision | 64 | the computer nations keep a knowledge of the map (in sight, explored, known towns, seen buildings, first contact), and the Enhanced computer player acts only on it: targets, army, raids, threat, founding sites, opinions, watchtowers, explorers (step 2 round 4, below) | `ai-plus/sight.ts`; `ai-plus/military.ts`, `expansion.ts` `townSite`, `diplomacy.ts`, `sites.ts` `towerSite` |
 
 Stored in the snapshot from version 31 only when set (older saves load with none; the two variant
-bits of round 3 are new values of the same field, so no new version: an older build drops them),
-mixed into the hash only when set, so every other world hashes as before; no menu, no multiplayer
-setup, no text: only `tools/ai-bench.ts --rules happiness,food,imports,hauling` (or `all`, the four
-human rules; the variant bits only by name) sets them. **Off
+bits of round 3 are new values of the same field, so no new version: an older build drops them; the
+vision bit's knowledge is stored from version 32, below), mixed into the hash only when set, so every
+other world hashes as before; no menu, no multiplayer setup, no text: only `tools/ai-bench.ts --rules
+happiness,food,imports,hauling` (or `all`, the four human rules; the variant bits and `vision` only by
+name) sets them. **Off
 is unchanged**: the off paths draw no new rand() and reorder nothing. Checked: the world hashes at
 10,000 / 20,000 / 30,000 ticks of free-play worlds (Classic and Enhanced, idle human and three
 computer players, seeds 473942186, 1, 2, the Enhanced three-computer worlds also with
@@ -2002,6 +2004,144 @@ from 75; variant B 100 at every size. So with everything else in order the own l
 certain either way, `economy.md` 3.2: every birth succeeds from 80), 77 against 83 under A and, for
 45..74 people, under C (a third of the births against all of them), and 75 against 77 under C from 75.
 Measured in section 4.
+
+**Step 2, round 4: the computer player's fog of war (December 2026, our build).** The maintainer's
+point 9 ("Fog of war" above): the computer player has to find the other nations first, with its
+scouts, and gets what a player gets when foreign embassies and markets lift the fog. Inventory rows
+10, 11 and 24 in part (row 10's gatherers and mine search, row 11's placement and row 12's intruder
+records are not part of this round, see "Not in this round" below).
+
+*What the docs say (no reverse engineering was needed).*
+
+- **The original's computer player has no vision** (`fog-of-war.md` 0, 6 "AI", 9): fog is a display
+  of the local player's race on each machine; every AI scan reads the simulation. Its only memory of
+  other nations is profile 2's known-town set (ADT 2.2 "Intruders", 2.4): a town is known once any
+  unit of the nation steps onto a cell of its area, and forgotten when the town is destroyed
+  (`00459400`). Its diplomacy reads every nation's strength (ADT 2.1, 3.5). Its scouts walk to one
+  random map cell after another (job 0x28, `combat.md` 15) and remember nothing.
+- **Contact** (ADT 3.1..3.4, 4.3): relation 0 is "no contact". It leaves 0 only when both nations own an
+  active embassy (first contact gives war, 3.3), and every other nation hears "Die X haben eine
+  Botschaft errichtet". An offer needs contact and an active embassy of the target; trade with another
+  race needs peace (4.3), so contact too. Seeing a nation gives no contact.
+- **Vision** (`fog-of-war.md` 2, 3, 3.1): a disc of the cells with dx² + dy² < r² around the source's cell,
+  wrapped on the torus; units on the map with their record radius (scout 15; founder, hunter, soldiers
+  10; other civilians 5; criminals 0; add-on ships 8..12), units inside buildings or ships none; active
+  buildings with their radius (town hall 25, outposts 15 / 25, watchtower 30 with its scout inside, mine
+  8 with its miner inside, embassy 6 with its diplomat, market 6, add-on harbour 6; everything else 0);
+  a building's completion explores its radius once; a **foreign embassy** adds its disc while the
+  relation is not 0, a **foreign market** (Gold: every building with flag 0x20) while at peace.
+  Buildings and nature once covered by a disc stay drawn in the explored fog (the live object, so a
+  destroyed building disappears from the fog too, 5.2); units only where a disc covers them now.
+- **Scouts** (`odb.md` A.1, `units-and-jobs.md` 3.1, `combat.md` 15): type 24, 50 hit points, sight 15,
+  trained at the school for 50 gold (invention 0); also the watchtower's operator.
+
+*The switch.* `HumanRule.Vision` (bit 64, `--rules ...,vision`), Enhanced worlds only, benchmark
+only like the others; not part of `all` (which stays the four human rules, 15). With it the
+computer nations keep a knowledge of the map in the simulation, and the Enhanced computer player
+acts only on what it knows.
+
+*The knowledge* (`ai-plus/sight.ts`), one per computer nation, updated at the end of every tick that
+is a multiple of 50 and once when the computer players start:
+
+- **In sight**: the cells covered at that update by the nation's discs, by the rules above (the same
+  sources and discs as the client's display of a player of that race, `client/vision.ts`). Kept until
+  the next update. A unit counts as in sight when its cell is; a building when one of its footprint
+  cells is.
+- **Explored**: every cell ever in sight, and the radius of every completed own building with a radius
+  (the completion's explore).
+- **Known towns**: a foreign town is known once one of its buildings (construction sites included) is
+  in sight at an update. The record keeps the town's race, its position (the town hall's cell, which
+  never moves), the last tick it was in sight, the last tick its town hall's cell was in sight (the
+  last **look**, "never" at first) and the **defence seen** at that look: the fight power (ADT 2.1 army
+  power) of its race's armed units outside buildings in sight within 40 cells of the town hall, plus
+  twice the power of the garrisons of its race's outposts seen within 40 cells (a garrison is drawn on
+  its tower). A record stays when the town drops out of sight (the last known position). It is dropped
+  when the town hall's cell is in sight and the town no longer exists (the nation sees the ruins), and
+  only then. (The original's profile-2 set forgets a destroyed town at once.)
+- **Seen buildings**: the foreign buildings in sight at some update, kept while they exist (a player
+  sees a building in the fog once he has seen it).
+- **First contact** with each other nation ("met"): the first update at which the nation had a unit or
+  a building of that nation in sight, or a relation other than 0 with it.
+- **The last sighting** of a unit of each other nation (cell and tick): a hint for the scouts.
+- **Scouting**: the explorers' given-up goals (the last 32).
+
+Stored in the snapshot from version 32, only while the switch is set (bit sets run-length encoded, the
+records as integer lists); mixed into the hash only while the switch is set, so every other world hashes
+and saves as before. A save of version 31 has none (the switch did not exist).
+
+*What the computer player does with it* (each part only under the switch; with it off every routine
+below runs as before and draws nothing new):
+
+1. **Targets** (2.9 "Field army", "Reach"): only known towns are targets, at their recorded position,
+   scored with the last defence seen (0 before the first look). A **main attack** starts only against a
+   town looked at in the last 6,000 ticks, measured by the defence seen then (a player checks before he
+   attacks; a first draft that took an unseen defence as 0 launched the first armies a few thousand
+   ticks earlier than without the switch in a probe of two seeds). A town the nation does not know counts
+   neither as a target nor as out of reach, so the offence wants are zeroed only when known enemy towns
+   exist and none is in reach. The rally faces the chosen known town, looked at or not.
+2. **The army** on its march and in its attack counts the enemy's power only from units in sight and
+   outposts seen, attacks only foes in sight and buildings seen (the original's assault list, the
+   outposts, any building of the town in the circle); with nothing in sight at the target its idle
+   members walk to the town hall's cell. An army whose target town fell out of sight goes on until the
+   nation sees the empty site (the record is dropped), and then ends as after a fall.
+3. **Raids**: a target is chosen only in sight (a civilian or construction site on a cell in sight), the
+   next target after a kill too; the safety test (towers, defenders) counts only armed units in sight
+   and outposts seen.
+4. **The defence's threat** counts only hostile armed units in sight (the intruder records stay, row
+   12).
+5. **Founding** (2.7): candidates and the site only on explored cells; the distance to foreign towns
+   (at least 40) only from known towns. The site test itself (territory, ground) and the free-land gate
+   stay.
+6. **Diplomacy** (2.10): a nation not met moves the opinion only by the personality, the time and the
+   grudge: no border (none known), no crowding, and the power factor neutral (as if equal). For a met
+   nation the border is the nearest **known** town and the crowding reads the known towns; the power is
+   still every armed unit's (open, see below). Offers need contact as before.
+7. **Watchtowers** (2.6): a grid point counts 2 when it is unexplored or in the territory of a known
+   foreign town, else 1 (before: 2 for any foreign territory); another nation's outpost keeps a tower
+   away only when it has been seen.
+8. **Scouts.** Explorers wanted per nation: none until its largest town has 16 people; then one, and
+   two while its largest town has more than 40 people and another living nation has no known town;
+   every personality (the builder too); none any more once no unexplored goal (below) is left on the
+   landmass of any of its towns and the town the rally faces needs no look (the living explorers go
+   on, the dead are not replaced: scouts cost 50 gold and a porter each). The largest town trains them (its scout want C[24] = the
+   explorers wanted less those of other towns); free scouts of any town of the nation are sent first,
+   watchtower scouts are inside and never taken. Each leg of an explorer (the explore job, 0x28) goes,
+   instead of to a random cell: first to **look** at the town the rally faces (1.), when the nation is
+   hostile to it, it stands on the explorer's landmass (add-on: its island) and its town hall was not in
+   sight in the last 6,000 ticks: to the cell 12 cells short of its town hall toward the scout (a scout
+   sees 15); else to
+   unexplored land: of a grid of cells every 8 cells, the unexplored ones on its landmass that are not
+   given up and lie outside the range + 4 of every outpost of another nation it has seen (garrisons
+   shoot scouts), the one with the smallest cost = distance from the scout + half the distance from the
+   nation's nearest town, less 60 near (30 cells) the last sighting of a unit of a nation with no known
+   town, plus 40 within 24 cells of another explorer's goal; then the walk as in the original (to the
+   first free cell of the spiral within 8 cells, the first plan 1 + rand() % 5 ticks later). A goal still
+   unexplored when the next leg starts, with the scout more than 12 cells from it (the walk did not get
+   there), is given up. With no unexplored cell
+   left on its landmass the explorer looks at the known foreign town looked at longest ago (when that
+   point lies out of the outposts' range), else a random map cell as the original.
+
+*Measured with the benchmark's new read-only columns* (an observer with the same rules for every
+nation, also without the switch): first contact per pair of nations (the earlier of the two nations'
+first contact with the other; with an idle human, the computer nation's), the explored share of the
+map, the explorers and scouts alive, the known foreign towns, and the nations that **never found a
+reachable foreign town**: a computer nation that at no update of the run knew a living town of another
+nation standing on the landmass of one of its own living towns (the reach of 2.9 for an army that walks;
+in add-on worlds the tool counts any town, without 2.9's transport-ship test). The definition leaves hostility out on purpose: with `--peace 120000`
+no nation is hostile to any other, and the new stall class is about finding, not fighting. Results in
+section 4, "Human rules, step 2, round 4: measured".
+
+*Not in this round* (the maintainer's decisions, section 4): the gatherers' whole-map search for wood
+and stone and the mine search (row 10: a player harvests and places only what he has seen); the
+placement in sight (row 11: a player's click needs the footprint plus one cell in sight, also for
+founding); the intruder records (row 12); the opinion's power factor for met nations (a player sees only
+the units in sight). Smaller leaks left in the parts above: a raid party walks on to its target's live
+position after the target has left the sight (it was in sight when chosen); the army's staging point is
+moved out of the target race's territory by reading the territory map; the explorers' want and the
+targets read whether another nation is still alive or defeated, also for a nation not met.
+
+The knowledge is made for the computer nations present when the computer players start (the World
+starts them once, after the map); a computer nation added later would get none.
 
 ## 3. Phases
 
@@ -3597,7 +3737,188 @@ failed births of the run per nation):
 4. **Repairs**: with free builders in 34..58 % of the town samples, the cap of one repair per town
    could rise while no site waits, if the maintainer wants the towns whole; today it keeps the
    damaged buildings just under 75 %.
-5. **Fog of war** (2.13 rows 10, 11, 24), in its own round.
+5. **Fog of war** (2.13 rows 10, 11, 24), in its own round (round 4, below).
+
+**Human rules, step 2, round 4: measured (December 2026, 2.13 "Step 2, round 4").** As in round 3:
+`tools/ai-bench.ts --edition enhanced --rules ... --json --every 10000`, Normal, ten seeds (473942186
+and 1..9), 120,000 ticks, free-play menu defaults; means per computer nation (20 with an idle human,
+30 with three computer players). vision = `--rules vision`, h+f+hauling+vision = `--rules
+happiness,food,hauling,vision`; the comparisons are like for like: vision against every switch off,
+h+f+hauling+vision against h+f+hauling. The rows without the vision bit are round 3's runs of the
+same tree (34a0cb8), re-run with this tree's tool: identical (below), now with the new columns, which an
+observer with the same rules computes for every nation also without the switch (what the nations would
+know). The noise: the A/A run of round 3 (people up to 12 %, the mean h 0.9, the first raid with an idle
+human up to 11,000 ticks, 1 against 3 dead nations).
+
+*Off is unchanged.* The 80 benchmark runs without the vision bit (every switch off and h+f+hauling, four
+modes, ten seeds) print the same JSON lines as round 3's tree, the world hash at every report included,
+80 of 80 (the new vision fields left out; run on a build before the explorers' look and cost rules, which
+act only under the switch; seeds 1 and 2 of the same eight configurations again on the later builds, the
+final one included: 16 of 16). The world hashes at 10,000, 20,000 and 30,000 ticks of
+free-play worlds without the benchmark (Classic and Enhanced, an idle human and three computer
+players, seeds 473942186, 1, 2, the Enhanced three-computer worlds also with `--peace 120000`; with no
+switch, food + imports and h+f+hauling) of the final build are identical to 34a0cb8's, 51 of 51, and a Classic world given
+every bit (127) hashes as one given none, 6 of 6. Saves of version 31 made by 34a0cb8 at 5,000 ticks
+(Enhanced with no switch and with h+f+hauling, three computer players and an idle human; Classic)
+restore with the same hashes as in 34a0cb8, at once and 2,000 ticks later. (A restored Classic world's
+hash differs from the saved world's at once in both trees, since the research cursor is not saved, ADT
+1.11, and agrees again 2,000 ticks later.)
+
+*What the nations know* (first contact per pair: the earlier of the two nations, with the idle human
+the computer nation's first sighting of his lone founder; explored share of the map; known living foreign
+towns at the end, of all living foreign towns; the first update at which a nation knew a living foreign
+town on the landmass of one of its towns; explorers = scouts with the explore job, scouts = every living
+scout, the watchtowers' ones included):
+
+| run | first contact per pair (median tick; earliest; never) | a nation's first contact (median) | explored at 20k / 30k / end | known foreign towns at the end | first reachable foreign town (median; never) | explorers / scouts at 30k; at the end |
+|---|---|---|---|---|---|---|
+| idle human: every switch off | 15,600 (7,300; 2 of 30) | 11,650 | 38 / 53 / 86 % | 4.3 of 4.5 | 13,250 (0 of 20) | 0.5 / 4.6; 0.3 / 15.1 |
+| idle human: **vision** | 16,450 (9,400; 0 of 30) | 12,100 | 55 / 88 / 100 % | 4.7 of 4.8 | 13,300 (0 of 20) | 1.0 / 4.7; 0.3 / 14.9 |
+| idle human: h+f+hauling | 21,150 (11,150; 1 of 30) | 13,650 | 31 / 48 / 87 % | 4.5 of 4.8 | 15,000 (0 of 20) | 0.5 / 3.4; 0.3 / 12.3 |
+| idle human: **h+f+hauling+vision** | 18,900 (12,700; 0 of 30) | 13,550 | 45 / 83 / 100 % | 3.9 of 4.4 | 14,450 (0 of 20) | 1.0 / 3.6; 0.3 / 11.1 |
+| idle human, peace: every switch off | 18,150 (7,300; 1 of 30) | 11,200 | 37 / 52 / 86 % | 5.3 of 5.5 | 13,250 (0 of 20) | 0.6 / 4.7; 0.6 / 16.4 |
+| idle human, peace: **vision** | 16,300 (9,400; 0 of 30) | 12,100 | 55 / 90 / 100 % | 5.0 of 5.2 | 13,300 (0 of 20) | 1.1 / 4.8; 1.1 / 15.5 |
+| idle human, peace: h+f+hauling | 15,950 (11,800; 1 of 30) | 13,750 | 30 / 49 / 87 % | 5.0 of 5.3 | 13,850 (0 of 20) | 0.6 / 3.6; 0.6 / 12.6 |
+| idle human, peace: **h+f+hauling+vision** | 19,800 (12,700; 0 of 30) | 13,550 | 46 / 83 / 100 % | 4.8 of 5.0 | 14,450 (0 of 20) | 1.1 / 3.9; 1.1 / 11.8 |
+| three computer players: every switch off | 11,400 (8,200; 0 of 30) | 11,000 | 35 / 48 / 87 % | 7.6 of 8.0 | 11,200 (0 of 30) | 0.4 / 4.5; 0.4 / 13.8 |
+| three computer players: **vision** | 12,100 (10,300; 0 of 30) | 11,450 | 53 / 85 / 100 % | 6.3 of 7.1 | 11,750 (0 of 30) | 0.9 / 4.6; 0.3 / 10.9 |
+| three computer players: h+f+hauling | 12,850 (9,950; 0 of 30) | 12,250 | 31 / 47 / 82 % | 6.7 of 7.5 | 13,200 (0 of 30) | 0.5 / 3.3; 0.1 / 9.1 |
+| three computer players: **h+f+hauling+vision** | 13,350 (10,850; 0 of 30) | 13,050 | 44 / 80 / 100 % | 5.9 of 6.9 | 13,300 (0 of 30) | 1.0 / 3.5; 0.3 / 8.6 |
+| three computer players, peace: every switch off | 11,400 (8,200; 0 of 30) | 10,550 | 34 / 49 / 81 % | 8.6 of 9.3 | 11,250 (0 of 30) | 0.5 / 4.5; 0.5 / 13.7 |
+| three computer players, peace: **vision** | 12,100 (10,300; 0 of 30) | 11,450 | 53 / 88 / 100 % | 8.7 of 9.1 | 11,750 (0 of 30) | 1.0 / 4.7; 1.0 / 12.3 |
+| three computer players, peace: h+f+hauling | 13,700 (9,950; 0 of 30) | 13,050 | 29 / 45 / 78 % | 8.1 of 9.1 | 13,150 (0 of 30) | 0.5 / 3.2; 0.5 / 10.8 |
+| three computer players, peace: **h+f+hauling+vision** | 13,350 (10,850; 0 of 30) | 13,050 | 44 / 81 / 100 % | 7.6 of 8.3 | 13,300 (0 of 30) | 1.0 / 3.6; 1.0 / 9.9 |
+
+*What they do with it* (people: mean, median nation, the two halves of the seeds; the mean h of the
+50-tick town samples from 20,000 ticks on, with every switch off and with vision alone the human formula
+hf, since the stored h is 100; first army / first raid: the median nation's tick and the nations that
+never had one; raids before 25,000 / 30,000 ticks and armies before 30,000; armies launched per nation,
+those that took their town / retreated; towns lost and towns at the end per nation):
+
+| run | people (median; halves) | mean h from 20k, <80, <50 | dead / stalled | first army / raid (median; never) | raids <25k / <30k (armies <30k) | armies (won / back) | raids | towns lost | towns | gold |
+|---|---|---|---|---|---|---|---|---|---|---|
+| idle human: every switch off | 471 (med 487; 443 / 499) | hf 53.1 | 0 / 1 of 20 | 33,650 / 36,350 (7 / 6) | 6 / 6 (5) | 6.5 (0.6 / 4.5) | 4.0 | 0.6 | 4.5 | 296,982 |
+| idle human: **vision** | 495 (med 496; 506 / 485) | hf 53.6 | 0 / 3 of 20 | 36,050 / 41,600 (6 / 4) | 3 / 3 (4) | 5.0 (0.8 / 2.7) | 3.0 | 0.8 | 4.8 | 334,610 |
+| idle human: h+f+hauling | 397 (med 375; 394 / 400) | 70.0, <80 85 %, <50 12 % | 0 / 1 of 20 | 50,000 / 52,100 (6 / 7) | 1 / 1 (1) | 4.1 (0.5 / 2.2) | 2.6 | 0.6 | 4.8 | 83,808 |
+| idle human: **h+f+hauling+vision** | 383 (med 366; 380 / 385) | 70.6, <80 85 %, <50 11 % | 0 / 1 of 20 | 39,350 / 42,350 (9 / 8) | 1 / 1 (1) | 2.9 (0.3 / 1.8) | 2.3 | 0.3 | 4.4 | 49,896 |
+| idle human, peace: every switch off | 529 (med 531; 547 / 512) | hf 54.6 | 0 / 0 of 20 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 5.5 | 400,481 |
+| idle human, peace: **vision** | 495 (med 481; 509 / 482) | hf 53.8 | 0 / 0 of 20 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 5.2 | 321,070 |
+| idle human, peace: h+f+hauling | 422 (med 408; 435 / 410) | 69.6, <80 85 %, <50 13 % | 0 / 0 of 20 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 5.3 | 56,820 |
+| idle human, peace: **h+f+hauling+vision** | 391 (med 409; 375 / 406) | 70.7, <80 84 %, <50 10 % | 0 / 0 of 20 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 5.0 | 59,822 |
+| three computer players: every switch off | 421 (med 410; 420 / 422) | hf 53.5 | 1 / 2 of 30 | 33,500 / 34,400 (7 / 6) | 9 / 9 (10) | 6.2 (0.7 / 3.9) | 4.6 | 0.7 | 4.0 | 297,526 |
+| three computer players: **vision** | 382 (med 357; 389 / 374) | hf 53.6 | 4 / 0 of 30 | 33,350 / 35,000 (7 / 7) | 8 / 11 (11) | 5.6 (1.5 / 3.2) | 4.2 | 1.3 | 3.5 | 289,585 |
+| three computer players: h+f+hauling | 346 (med 333; 359 / 334) | 66.4, <80 91 %, <50 16 % | 2 / 3 of 30 | 43,100 / 36,500 (11 / 9) | 0 / 2 (1) | 6.0 (1.0 / 3.7) | 4.3 | 0.9 | 3.7 | 69,890 |
+| three computer players: **h+f+hauling+vision** | 293 (med 306; 308 / 278) | 67.2, <80 86 %, <50 18 % | 4 / 1 of 30 | 35,750 / 41,000 (13 / 16) | 1 / 1 (2) | 3.5 (1.4 / 1.4) | 2.3 | 1.1 | 3.5 | 48,964 |
+| three computer players, peace: every switch off | 451 (med 425; 462 / 439) | hf 53.8 | 0 / 0 of 30 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 4.7 | 318,131 |
+| three computer players, peace: **vision** | 453 (med 425; 451 / 454) | hf 53.8 | 0 / 0 of 30 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 4.5 | 323,820 |
+| three computer players, peace: h+f+hauling | 368 (med 359; 370 / 366) | 66.6, <80 88 %, <50 19 % | 0 / 0 of 30 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 4.5 | 72,898 |
+| three computer players, peace: **h+f+hauling+vision** | 354 (med 369; 373 / 335) | 65.9, <80 88 %, <50 20 % | 0 / 0 of 30 | - / - | 0 / 0 (0) | 0 | 0 | 0 | 4.2 | 64,006 |
+
+*The own luxury and food* (the own luxury open in the samples of the towns of 45..74 / 75+ people from
+20,000 ticks on; food short in all samples): idle human 61 / 75 % and 73 % (vision 61 / 70 %, 72 %),
+h+f+hauling 61 / 58 %, 31 % (+vision 53 / 47 %, 29 %); idle human, peace 56 / 64 %, 70 % (58 / 64 %, 71
+%), 61 / 55 %, 31 % (51 / 47 %, 29 %); three computer players 78 / 80 %, 72 % (89 / 80 %, 72 %), 69 / 59
+%, 42 % (66 / 60 %, 40 %); with peace 64 / 74 %, 73 % (64 / 74 %, 72 %), 66 / 53 %, 40 % (63 / 59 %, 41
+%): within -10..+11 points (A/A 19), food within 2.
+
+- **First contact comes as early as before.** With the switch the nations meet at a median 12,100
+  ticks (three computer players) and 13,350 (with h+f+hauling); the observer finds nearly the same
+  moments without it (11,400 / 12,850). Two things bring it that early on these 256 x 256 maps with
+  three nations: the second towns, founded at 10,000..13,000 ticks 35..70 cells out, whose founders,
+  builders and buildings see the neighbours; and the **embassies**, which the computer player wants from
+  16 people: a probe (ten seeds, three computer players, vision alone, 60,000 ticks) found the relation
+  already out of 0 (both nations with an active embassy, ADT 3.3) at 36 of the 60 first contacts, the
+  embassy contacts at 11,000..15,000 ticks, and each one reveals the other's embassy town at once (its
+  disc). The explorers add little to the first contact; what they change is the map: 53..55 % explored at
+  20,000 ticks instead of 34..38 %, 85..90 % at 30,000 instead of 48..53 %, all of it at the end instead of
+  81..87 %. (With an idle human the pairs with him are the computer nations' first sight of his lone
+  founder: he has no town to find.)
+- **Nobody fails to find a reachable enemy.** The new stall class did not occur: 0 of 20 / 30 nations in
+  every row, with and without the switch; the first reachable foreign town was known at a median
+  11,750..14,450 ticks. Maps with more room (512 x 512, size 2 of the menu) or with water between the
+  nations, where it could occur, were not measured.
+- **Explorers**: about one per nation at 30,000 ticks (0.4..0.6 random explorers of profiles 0 and 1
+  without the switch); at the end 0.3 in the modes with wars and 1.0..1.1 at peace. Where they die (a
+  probe of eight seeds, three computer players and the idle human, h+f+hauling+vision): 3..19 cells, most
+  6..14, from another nation's outpost or town hall, almost never near the town the rally faces: the
+  garrisons shoot them on their exploring legs. With the watchtowers' scouts 3.5..4.8 scouts per nation at
+  30,000 ticks and 8.6..15.5 at the end, within 1..2 of the switches-off game.
+- **The early game is not later, and with h+f+hauling the first army comes earlier.** Three computer
+  players, vision: first army / raid at 33,350 / 35,000 against 33,500 / 34,400, armies before 30,000 ticks
+  11 against 10, raids before 25,000 / 30,000 8 / 11 against 9 / 9. Idle human, vision: 36,050 / 41,600
+  against 33,650 / 36,350 (later). With h+f+hauling: three computer players 35,750 / 41,000 against
+  43,100 / 36,500, idle human 39,350 / 42,350 against 50,000 / 52,100: the median first army 7,350 and
+  10,650 ticks earlier (the A/A spread: 4,350 and 6,600), while more nations never attack at all (13 / 16
+  of 30 against 11 / 9, 9 / 8 of 20 against 6 / 7) and the counts before 30,000 ticks hardly move (armies
+  2 against 1 and 1 against 1, raids 1 / 1 against 0 / 2 and 1 / 1 against 1 / 1; the earliest raid
+  21,050 against 25,400, the earliest army 25,100 against 29,900, one nation each). A likely cause, not
+  measured: the look sees the town hall's surroundings from 12 cells out with a scout's 15, about a third
+  of the 40-cell circle the defence is counted in, so the defence seen is short of the real one and the
+  superiority test passes sooner. The rule that holds the armies back at all is the look: with a first
+  draft that took an unseen defence as 0, all five nations that launched an army within 40,000 ticks in a
+  probe of two seeds (vision and h+f+hauling+vision) did so earlier than their counterparts without the
+  switch, by 900..5,550 ticks.
+- **People**: vision alone -9..+5 % (495 / 495 / 382 / 453 against 471 / 529 / 421 / 451); with
+  h+f+hauling lower in every mode, -4..-15 % (383 / 391 / 293 / 354 against 397 / 422 / 346 / 368). The two
+  rows of three computer players at war have 4 dead nations of 30 each (against 1 and 2; the A/A run had 1
+  against 3): over the living nations 441 against 436 and 338 against 371 (-9 %). So -15 % is beyond the
+  A/A spread by the dead nations, the rest inside it; no cause was found for the lower people with
+  h+f+hauling, which hold in the peace modes too (-4 and -7 %, 0.3 fewer towns at the end). Happiness: the
+  mean h within -0.8..+1.1 (A/A 0.9). Stalled nations 3 against 1 with vision alone and an idle human, the
+  other rows within 2 of the switches-off or h+f+hauling game.
+- **Tried and changed** (each measured on all 80 runs of the vision rows; the peace modes are identical
+  where no nation is hostile):
+  - *Looks at every hostile known town*: the first build sent its explorers to every known town of a
+    hostile nation not looked at in 6,000 ticks; in the modes with wars every nation is hostile from the
+    start, so they spent most of their legs looking. Idle human: vision 495 people, first army / raid
+    38,600 / 40,850, h+f+hauling+vision 363, 46,700 / 48,950; three computer players: 391, 34,400 / 42,800
+    and 322, 39,650 / 41,600. Within the noise of the kept rule (a look only at the town the rally faces,
+    the one the next attack needs).
+  - *Explorers without the cost rules* (no goal kept out of the outposts' range, the dead replaced
+    for good): vision 490 / 515 / 413 / 456 people, h+f+hauling+vision 388 / 399 / 305 / 353; first army /
+    raid with h+f+hauling+vision 39,050 / 52,550 (idle human) and 39,200 / 42,950 (three computer players).
+    Its explorers: 5.5 trained per nation over a run, 5.1 of them killed, up to 24 in one nation (the probe
+    of eight seeds above); with the cost rules 2.4 trained and 2.1 killed, at most 9 (about 150 gold and
+    three porters less per nation). The other columns within the noise; kept for the cost.
+  - The give-up rule first gave up a goal the scout stood at before the next update had explored it;
+    with the 12-cell condition the runs are bit-identical (an update always comes while a scout walks
+    the last 15 cells to its goal).
+
+*The cost.* The updates take 0.6..0.7 ms each for three nations (seed 3, three computer players,
+120,000 ticks, one process at a time): 1.4..1.7 s of a 36..40-second run (4..5 %). The explorers' goals
+take 0.05 s; the filters run inside the military and army jobs, which took 0.3 and 0.5 s more in a world
+with h+f+hauling+vision (its AI jobs 10.3 s against 7.5 s without the switch, most of the difference in the
+economy job, which the switch does not touch: a different game). With vision alone the run took 33.7 s
+against 32.3..33.0 s (a build before the explorers' cost rules; the final one 35.9 s, a different game
+again). The knowledge adds about 14 KB of text to a snapshot at 120,000 ticks (three nations, 256 x 256).
+
+*Decisions for the maintainer.*
+
+1. **Keep vision as one of the human rules for step 3?** Recommended: yes. The computer player then
+   knows what a player knows, finds the others on its own and gets the embassy and market reveals.
+   What it costs: with h+f+hauling the people are 4..15 % lower (beyond the A/A spread only through the
+   dead nations of one mode) and the first armies of the nations that attack come earlier (item 2).
+2. **The earlier first army with h+f+hauling+vision** (the median 7,350 and 10,650 ticks earlier, beyond
+   the A/A spread; the counts before 30,000 ticks unchanged). The early-game requirement of step 2 was
+   set aside for this round on the expectation that the armies would come later. Recommended: count the
+   defence seen over the whole 40-cell circle only when most of it was in sight (or scale it by the share
+   in sight), and look from closer than 12 cells; re-measure before step 3.
+3. **The gatherers' whole-map search and the mine search** (row 10, not in this round): recommended to
+   restrict them to explored land in a next round; the map is explored by 30,000..40,000 ticks, so it would
+   matter only in the early game.
+4. **Placement in sight** (row 11: a player's click needs the footprint plus one cell in sight, also the
+   founder's): recommended to leave it (sites on explored land are the information rule; sight at the
+   click is a walk and a look more for every placement, a mechanical handicap).
+5. **The opinion's power factor for a met nation** (it still reads every armed unit): recommended to keep
+   it until the diplomacy is reworked; replacing it with the power seen would make every unseen army
+   count as 0 and push the opinions toward war.
+6. **The intruder records** (row 12): recommended to keep; a player hears his towns being attacked too.
+7. **The numbers** (a look counts 6,000 ticks; one explorer from 16 people, two from 41 while a nation
+   is unknown; the look 12 cells short of the town hall; outposts kept at their range + 4): the
+   maintainer's choice; none was tuned.
+8. **Measure the stall class where it can occur**: larger maps (menu size 2, 512 x 512) and maps with
+   water between the nations; on the benchmark's 256 x 256 land maps every nation finds a reachable town
+   by 15,000 ticks, with or without the switch.
 
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
 wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the
@@ -3620,4 +3941,11 @@ porter gang in the picker branch, idle members beyond the gang's size released t
 food gift's reading of the bush porters); `test/ai-plus-human3.test.ts` (2.13 step 2 round 3:
 crops and wood carried straight to a luxury works, food first; repairs: the switch, the cap,
 expansion first, the defence first under attack); `test/human-rules.test.ts` also covers the
-foreign-luxury variant bits (round 3: the count, the ceilings, the snapshot and the hash).
+foreign-luxury variant bits (round 3: the count, the ceilings, the snapshot and the hash) and the vision
+bit (round 4: its number, name and mask); `test/ai-plus-vision.test.ts` (2.13 step 2 round 4: the knowledge
+only under the switch and only in Enhanced worlds, its sight equal to the client's fog of a player of the
+race, the embassy and market reveals by relation, a known town kept at its last known position and
+dropped at its ruins, the snapshot round trip also between two updates and a version-31 save without
+knowledge, targets only among the known towns and a defence not seen lately not ready, the explorers'
+look at the rally's aim and unexplored goals, founding sites only on explored land, and the benchmark's
+observer leaving the world unchanged).

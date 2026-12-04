@@ -508,6 +508,13 @@ saves and replays keep them.
 - Gameplay results (combat scans, AI targets, harvesting, pathing) do not depend on fog. A
   lockstep rebuild can keep fog out of the deterministic state and the state hash.
 
+*Our build (December 2026):* the display's fog stays in the client (`client/vision.ts`), out of the
+state and the hash, in both editions. The Enhanced Edition's benchmark-only vision switch
+(`enhanced-edition.md` 2.13 "Step 2, round 4") adds a separate knowledge per computer nation to the
+simulation (`ai-plus/sight.ts`): the sources and discs of sections 2, 3 and 3.1, recomputed every 50
+ticks, with an explored layer, known towns and seen buildings, saved and hashed only while the switch is
+set. It is not this section's display state and changes nothing in Classic or for a player's fog.
+
 ---
 
 ## 10. Quirks worth knowing (C unless marked)

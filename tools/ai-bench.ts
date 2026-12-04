@@ -69,6 +69,13 @@
 // more people; the foreign luxuries open from 45 and 75): the 50-tick town samples from tick
 // 20,000 on, their mean h and hf, the shares below 80 / 50 and below one round's food, and the
 // share with each need open (summary line; `bands` in the JSON needs counters).
+// Vision (2.13 "Step 2, round 4"; `--rules ...,vision` gives the computer players the knowledge):
+// read-only columns from an observer with the same rules (ai-plus/sight.ts) for every nation, also
+// without the switch: the explored share of the map, first contact with each nation (tick), the known
+// living foreign towns of all living foreign towns, the tick a computer nation first knew a living
+// foreign town on the landmass of one of its own living towns (a reachable one; never: -1), its scouts
+// exploring (explore job) and alive; per run the first contact per pair of nations (the earlier of
+// the two; with the idle human the computer nation's).
 import { readFileSync } from 'node:fs';
 import { parseMdb, type Mission } from '../src/formats/mission.ts';
 import { parseOs } from '../src/formats/os.ts';
@@ -80,6 +87,7 @@ import { buildGeneratedWorld } from '../src/world/free-play.ts';
 import { applyFreePlay, spDefaults } from '../src/client/frontend/freeplay.ts';
 import { rulesOf, DATA } from '../test/helpers/mission.ts';
 import { findSite } from '../src/engine/ai-plus/sites.ts';
+import { Sight, SIGHT_EVERY } from '../src/engine/ai-plus/sight.ts';
 
 const arg = (name: string, def: string): string => {
   const i = process.argv.indexOf(`--${name}`);
@@ -523,6 +531,58 @@ const fmtNeeds = (n: NeedSample, race: number) => {
     `imports ${c.imports} (lux ${c.luxImports}, paid ${c.paid}, unpaid ${c.unpaid}); motivation to 80 ${n.motCost}/round of income ${n.income}; porters gang ${n.gang} outside ${n.loose}`;
 };
 
+// ---------------------------------------------------------------- vision (2.13 round 4, read-only)
+
+/** the observer's knowledge (every nation) and, per nation, the tick it first knew a reachable living foreign town (-1 never) */
+let observer: Sight | null = null;
+const reachFirst = [-1, -1, -1];
+const SCOUT = 24, EXPLORE_JOB = 0x28;
+/** every SIGHT_EVERY ticks (after the world's own update of that tick): the reach column */
+function trackSight(w: World): void {
+  if (!observer) return;
+  observer.update();
+  for (let race = 0; race < 3; race++) {
+    if (reachFirst[race] >= 0 || !observer.nation(race) || !w.economy.players[race]?.computer) continue;
+    const mine = w.economy.towns.filter(t => t && t.alive && t.race === race);
+    const ok = observer.records(race).some(k => {
+      const t = w.economy.towns[k.id];
+      return !!t && t.alive && (w.addon || mine.some(o => w.sameLand(o.x, o.y, t.x, t.y)));
+    });
+    if (ok) reachFirst[race] = w.tick;
+  }
+}
+interface VisSample { exp: number; met: number[]; known: number; foreign: number; reach: number; scouts: number; explorers: number }
+function visSample(w: World, race: number): VisSample {
+  const n = observer?.nation(race);
+  const v: VisSample = { exp: 0, met: [-1, -1, -1], known: 0, foreign: 0, reach: reachFirst[race], scouts: 0, explorers: 0 };
+  if (n) {
+    let c = 0;
+    for (let i = 0; i < n.explored.length; i++) c += n.explored[i];
+    v.exp = Math.round((c * 1000) / n.explored.length);
+    v.met = [...n.met];
+    for (const k of observer!.records(race)) if (w.economy.towns[k.id]?.alive) v.known++;
+  }
+  for (const t of w.economy.towns) if (t && t.alive && t.race !== race) v.foreign++;
+  for (const e of w.entities) {
+    if (e.kind !== KIND_UNIT || !e.alive || (e.oid >>> 16) !== race || (e.oid & 0xffff) !== SCOUT) continue;
+    v.scouts++;
+    const j = e.job ? w.sched.get(e.job) : undefined;
+    if (j && !j.cancelled && j.kind === EXPLORE_JOB) v.explorers++;
+  }
+  return v;
+}
+/** first contact per pair 0-1, 0-2, 1-2: the earlier of the two computer nations' (a human's knowledge does not count) */
+function pairContact(w: World): number[] {
+  return [[0, 1], [0, 2], [1, 2]].map(([a, b]) => {
+    const t: number[] = [];
+    if (w.economy.players[a]?.computer) t.push(observer?.nation(a)?.met[b] ?? -1);
+    if (w.economy.players[b]?.computer) t.push(observer?.nation(b)?.met[a] ?? -1);
+    const ok = t.filter(x => x >= 0);
+    return ok.length ? Math.min(...ok) : -1;
+  });
+}
+const fmtVis = (v: VisSample) => `sight: explored ${(v.exp / 10).toFixed(1)} % met ${v.met.map(x => (x < 0 ? '-' : x)).join('/')} known towns ${v.known}/${v.foreign} reachable from ${v.reach < 0 ? '-' : v.reach} scouts ${v.explorers}/${v.scouts}`;
+
 const fmtMil = (s: Sample) => `def ${String(s.def).padStart(3)} armies ${s.mil.armies} ${s.mil.enh ? `(won ${s.mil.wins}, back ${s.mil.retreats}) raids ${s.mil.raids} (lost ${s.mil.raidLost})` : '(Classic: won/back n/a)'} lost ${s.mil.fLost}f/${s.mil.cLost}c towns lost ${s.mil.townsLost}${s.mil.dead >= 0 ? ` DEAD@${s.mil.dead}` : ''}${s.mil.razes ? ` razed ${s.mil.razes}` : ''}${s.mil.fullTowns ? ` full towns ${s.mil.fullTowns} (${s.mil.fullChecks} checks)` : ''}${s.mil.firstArmy >= 0 ? ` first army ${s.mil.firstArmy}` : ''}${s.mil.firstRaid >= 0 ? ` first raid ${s.mil.firstRaid}` : ''}`;
 
 const fmt = (s: Sample) => `towns ${s.towns} bld ${String(s.bld).padStart(3)}${s.sites ? '+' + s.sites : ''} pop ${String(s.pop).padStart(3)} area ${String(s.area).padStart(5)} outp ${s.outposts} units ${String(s.units).padStart(3)} fight ${String(s.fighters).padStart(3)} res ${String(s.research).padStart(2)} money ${String(s.money).padStart(6)} wh ${s.wh} iron ${s.iron} mines ${s.mines}${s.stalls ? ` STALLED ${s.stalls} (W${s.wstall} B${s.bstall})` : ''}${s.xstall ? ` X${s.xstall}` : ''}`;
@@ -531,6 +591,8 @@ const finals = new Map<string, Sample[]>();   // edition -> final samples of eve
 const needFinals = new Map<string, { race: number; n: NeedSample }[]>();   // edition -> final needs columns of every computer nation
 const relChanges = new Map<string, number>();  // edition -> relation changes summed over the runs
 const dipWatch = new Map<string, { offers: number; hits: number; contact: number; gap: number; windows: number[] }>();
+const visFinals = new Map<string, VisSample[]>();   // edition -> final vision columns of every computer nation
+const visPairs = new Map<string, number[]>();   // edition -> first contact of every pair of every run
 for (const edition of editions) {
   for (const seed of seeds) {
     const w = world(seed, edition);
@@ -539,18 +601,22 @@ for (const edition of editions) {
     const mw = newMilWatch(w);
     instrument(w);
     fullSeen.clear();
+    observer = new Sight(w, w.economy.players.filter(p => !!p).map(p => p!.race));
+    observer.update();
+    reachFirst.fill(-1);
     if (!quiet) console.log(`\n== ${edition}, seed ${seed}, ${mode}${mode === 'idle' ? ` (human ${NAMES[humanRace]})` : ''}, profiles ${JSON.stringify(w.ai.players.map(p => p ? p.profile : null))}`);
     const t0 = Date.now();
     for (let i = 1; i <= TICKS; i++) {
       w.step();
       if (i % 50 === 0) { track(w, watch, seen); trackMil(w, mw); trackNeeds(w); }
+      if (i % SIGHT_EVERY === 0) trackSight(w);
       if (i % 3000 === 0) roomCheck(w);
       if (json && i % EVERY === 0) {
         const hash = w.hash();
-        for (const race of comp) console.log(`JSON ${JSON.stringify({ k: 's', ed: edition, seed, mode, rules: ruleText, diff: Number(arg('difficulty', '1')), peace: Number(arg('peace', '0')), t: w.tick, race, hash, ...sample(w, race, watch), n: needSample(w, race) })}`);
+        for (const race of comp) console.log(`JSON ${JSON.stringify({ k: 's', ed: edition, seed, mode, rules: ruleText, diff: Number(arg('difficulty', '1')), peace: Number(arg('peace', '0')), t: w.tick, race, hash, ...sample(w, race, watch), n: needSample(w, race), v: visSample(w, race) })}`);
       }
       if (!quiet && i % EVERY === 0) {
-        for (const race of comp) { const sm = sample(w, race, watch); console.log(`t${String(w.tick).padStart(6)} ${NAMES[race].padEnd(8)} ${fmt(sm)}\n        ${''.padEnd(8)} ${fmtMil(sm)}\n        ${''.padEnd(8)} ${fmtNeeds(needSample(w, race), race)}`); }
+        for (const race of comp) { const sm = sample(w, race, watch); console.log(`t${String(w.tick).padStart(6)} ${NAMES[race].padEnd(8)} ${fmt(sm)}\n        ${''.padEnd(8)} ${fmtMil(sm)}\n        ${''.padEnd(8)} ${fmtNeeds(needSample(w, race), race)}\n        ${''.padEnd(8)} ${fmtVis(visSample(w, race))}`); }
         const rel = [[0, 1], [0, 2], [1, 2]].map(([a, b]) => `${a}-${b}:${w.diplomacy.relation(a, b)}`).join(' ');
         const nl = natureLeft(w);
         console.log(`        relations ${rel} (changes so far ${mw.relChanges}: offers ${mw.offers}, contact/closure ${mw.contact}, impacts ${mw.hits}, shortest gap ${mw.gap}); trees ${nl.trees} stones ${nl.stones} left`);
@@ -559,12 +625,18 @@ for (const edition of editions) {
     const list = finals.get(edition) ?? [];
     for (const race of comp) list.push(sample(w, race, watch));
     finals.set(edition, list);
+    const vl = visFinals.get(edition) ?? [];
+    for (const race of comp) vl.push(visSample(w, race));
+    visFinals.set(edition, vl);
+    const pc = visPairs.get(edition) ?? [];
+    pc.push(...pairContact(w));
+    visPairs.set(edition, pc);
     const nl = needFinals.get(edition) ?? [];
     for (const race of comp) nl.push({ race, n: needSample(w, race) });
     needFinals.set(edition, nl);
     if (json) {
       for (const tw of townWatch.values()) console.log(`JSON ${JSON.stringify({ k: 'town', ed: edition, seed, mode, rules: ruleText, ...tw })}`);
-      console.log(`JSON ${JSON.stringify({ k: 'run', ed: edition, seed, mode, rules: ruleText, diff: Number(arg('difficulty', '1')), peace: Number(arg('peace', '0')), ticks: TICKS, peaceShare: peaceSamples.map(v => relSamples ? v / relSamples : 0), hash: w.hash() })}`);
+      console.log(`JSON ${JSON.stringify({ k: 'run', ed: edition, seed, mode, rules: ruleText, diff: Number(arg('difficulty', '1')), peace: Number(arg('peace', '0')), ticks: TICKS, peaceShare: peaceSamples.map(v => relSamples ? v / relSamples : 0), hash: w.hash(), contact: pairContact(w) })}`);
     }
     relChanges.set(edition, (relChanges.get(edition) ?? 0) + mw.relChanges);
     const dw = dipWatch.get(edition) ?? { offers: 0, hits: 0, contact: 0, gap: Infinity, windows: [] as number[] };
@@ -608,6 +680,11 @@ for (const [edition, list] of finals) {
       return `${['under 45', '45..74', '75+'][k]}: ${b[0]} samples h ${b[0] ? (b[1] / b[0]).toFixed(0) : '-'} hf ${b[0] ? (b[2] / b[0]).toFixed(0) : '-'} <80 ${pc(b[3])}% <50 ${pc(b[4])}% food short ${pc(b[5])}%; open ${NEED_NAMES.map((nm, i) => `${nm} ${pc(b[6 + i])}%`).join(' ')} ${lux}`;
     };
     console.log(`  ${''.padEnd(9)} by town size (town samples from tick ${BAND_FROM}):\n${[0, 1, 2].map(k => `  ${''.padEnd(11)}${band(k)}`).join('\n')}`);
+  }
+  const vf = visFinals.get(edition) ?? [], vp = (visPairs.get(edition) ?? []).filter(x => x >= -1);
+  if (vf.length) {
+    const vm = (f: (v: VisSample) => number) => (vf.reduce((a, v) => a + f(v), 0) / vf.length).toFixed(1);
+    console.log(`  ${''.padEnd(9)} vision: explored ${vm(v => v.exp / 10)} % of the map; known foreign towns ${vm(v => v.known)} of ${vm(v => v.foreign)}; first contact per pair at ${med(vp)} (median; never ${vp.filter(x => x < 0).length} of ${vp.length}); first reachable foreign town at ${med(vf.map(v => v.reach))} (median), never found one ${vf.filter(v => v.reach < 0).length} of ${vf.length} nations; scouts exploring ${vm(v => v.explorers)}, alive ${vm(v => v.scouts)}`);
   }
   if (dw) console.log(`  ${''.padEnd(9)} diplomacy per run: accepted offers ${(dw.offers / seeds.length).toFixed(1)}, contact or closure ${(dw.contact / seeds.length).toFixed(1)}, war again by impacts ${(dw.hits / seeds.length).toFixed(1)}, shortest gap between two changes of a pair ${dw.gap}, relation changes per 30,000-tick window ${dw.windows.map(c => (c / seeds.length).toFixed(1)).join(' / ')}`);
 }

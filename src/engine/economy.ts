@@ -36,14 +36,17 @@ export const cropFood = (edition: string | undefined): number => (edition === 'e
  * and computer), a rule the maintainer is to decide on, not a human rule:
  * - ForeignLuxOne (variant A): the open foreign luxuries count as one open need in needs% (5.5);
  * - ForeignLuxNone (variant B): they do not count in needs% at all (it wins if both are set).
+ * One more human rule, measured on its own (2.13 "Step 2, round 4"), not part of `all`:
+ * - Vision: the computer nations keep a knowledge of the map (what they see, have explored and
+ *   know of the other nations, ai-plus/sight.ts) and the Enhanced computer player acts only on it.
  */
-export const HumanRule = { Happiness: 1, Food: 2, Imports: 4, Hauling: 8, ForeignLuxOne: 16, ForeignLuxNone: 32 } as const;
+export const HumanRule = { Happiness: 1, Food: 2, Imports: 4, Hauling: 8, ForeignLuxOne: 16, ForeignLuxNone: 32, Vision: 64 } as const;
 /** the four human rules of 2.13 (the benchmark's `--rules all`) */
 export const HUMAN_RULES_ALL = 15;
-/** every known bit of `HumanRule` (the human rules and the foreign-luxury variants) */
-export const HUMAN_RULE_MASK = 63;
+/** every known bit of `HumanRule` (the human rules, the foreign-luxury variants and the vision rule) */
+export const HUMAN_RULE_MASK = 127;
 /** the switch names in bit order (the benchmark's `--rules` list) */
-export const HUMAN_RULE_NAMES = ['happiness', 'food', 'imports', 'hauling', 'foreignluxone', 'foreignluxnone'] as const;
+export const HUMAN_RULE_NAMES = ['happiness', 'food', 'imports', 'hauling', 'foreignluxone', 'foreignluxnone', 'vision'] as const;
 
 /**
  * The happiness formula (5.5, `0045a7c0`) as a pure function: crime%, food%, needs% and the
