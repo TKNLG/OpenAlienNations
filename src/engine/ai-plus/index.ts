@@ -97,8 +97,8 @@ export class AiPlus {
   militaryThink(ps: AiPlayer): boolean { return mil.militaryThink(this, ps); }
   expansionThink(ps: AiPlayer): boolean { return exp.expansionThink(this, ps); }
 
-  /** the patrol of a computer warship (explore job 0x28): its delay, or undefined for the Classic random cell (2.11) */
-  shipPatrol(u: Entity): number | undefined { return mil.shipPatrol(this, u); }
+  /** the patrol of a computer warship, or a ship's look trip under the vision switch (explore job 0x28): its delay, or undefined for the Classic random cell (2.11, 2.13 round 6) */
+  shipPatrol(u: Entity, job: Job): number | undefined { return mil.shipPatrol(this, u, job); }
   /** an explorer's next leg under the vision switch (explore job 0x28): its delay, or undefined for the Classic random cell (2.13 round 4) */
   scoutLeg(u: Entity, job: Job): number | undefined { return mil.scoutLeg(this, u, job); }
 

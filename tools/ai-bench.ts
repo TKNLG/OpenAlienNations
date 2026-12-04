@@ -101,6 +101,18 @@
 // ticks (the launch's freshness), the nation's ships and transports, and the armies launched at a town
 // on no landmass / island of the rally's home town (count, first tick, and those that set a member down
 // on the target's landmass / island).
+// Round 6 (2.13 "Step 2, round 6", read-only, also without the switch; `r6` in the JSON lines): how the
+// nation's armies ended (town taken, retreat, the march limit, the attack limit, other), all and those
+// across the water; the observer's fresh looks across the water (a look at the town hall of a known town
+// on no island of the nation's towns whose previous look was more than 6,000 ticks before or never),
+// all, those with a ship of the nation that had the town hall in its sight disc at that update and those
+// with a scout of the nation doing so; the scouts of the nation that stood on an island without a living
+// town of the nation (carried over); the 50-tick samples with a fresh look at any known town across the
+// water (in ticks); the ship trips toward such a look (a ship of the nation whose path ends within its sight of the town hall of a known town
+// across the water, counted once per ship and town); the nation's warships and transports lost; the
+// ceiling of a look by ship: samples with a known hostile town across the water whose town hall lies
+// within a transport's sight (12) of a cell a ship may use, and the rally facing such a town (with a
+// fresh look); its fighters outside on an island without a living town of the nation at each report.
 import { readFileSync } from 'node:fs';
 import { parseMdb, type Mission } from '../src/formats/mission.ts';
 import { parseOs } from '../src/formats/os.ts';
@@ -175,8 +187,15 @@ function world(seed: number, edition: string): World {
 
 interface Sample { towns: number; bld: number; sites: number; pop: number; area: number; outposts: number; units: number; fighters: number; research: number; money: number; stalls: number; def: number; mil: Mil; wh: number; wstall: number; bstall: number; xstall: number; iron: number; mines: number }
 /** military metrics per nation (enhanced-edition.md 2.9): armies and raids launched, units lost, towns lost, tick the nation died (-1 alive) */
-interface Mil { armies: number; raids: number; wins: number; retreats: number; raidLost: number; fLost: number; cLost: number; townsLost: number; dead: number; enh: number; razes: number; firstArmy: number; firstRaid: number; fullTowns: number; fullChecks: number; armiesX: number; firstArmyX: number; armiesX2: number; xArmy: number }
-const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost: 0, fLost: 0, cLost: 0, townsLost: 0, dead: -1, enh: 0, razes: 0, firstArmy: -1, firstRaid: -1, fullTowns: 0, fullChecks: 0, armiesX: 0, firstArmyX: -1, armiesX2: 0, xArmy: -1 });
+interface Mil { armies: number; raids: number; wins: number; retreats: number; raidLost: number; fLost: number; cLost: number; townsLost: number; dead: number; enh: number; razes: number; firstArmy: number; firstRaid: number; fullTowns: number; fullChecks: number; armiesX: number; firstArmyX: number; armiesX2: number; xArmy: number;
+  /** round 6: army ends by cause (ARMY_ENDS), all and across the water; warships and transports lost */
+  ends: number[]; endsX: number[]; shipsLost: number[] }
+const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost: 0, fLost: 0, cLost: 0, townsLost: 0, dead: -1, enh: 0, razes: 0, firstArmy: -1, firstRaid: -1, fullTowns: 0, fullChecks: 0, armiesX: 0, firstArmyX: -1, armiesX2: 0, xArmy: -1, ends: [0, 0, 0, 0, 0], endsX: [0, 0, 0, 0, 0], shipsLost: [0, 0] });
+/** round 6: the causes of an army's end: town taken, retreat, the march limit, the attack limit (9,000 ticks each, ai-plus/military.ts), other */
+const ARMY_ENDS = ['taken', 'retreat', 'march limit', 'attack limit', 'other'];
+const MARCH_MAX = 9000, ATTACK_MAX = 9000;
+/** round 6: per nation the army as the last 50-tick sample saw it (counters, phase, its start ticks, target, across the water) */
+const lastArmy = new Map<number, { st: number[]; ph: number; t0: number; leg: number; across: boolean }>();
 /** the two cells lie on one landmass (add-on worlds: one island), the reach of an army that walks (2.9) */
 const sameArea = (w: World, ax: number, ay: number, bx: number, by: number) => (w.addon ? w.islandAt(ax, ay) === w.islandAt(bx, by) : w.sameLand(ax, ay, bx, by));
 /** towns that had no house site left at a check (every 3,000 ticks) */
@@ -279,11 +298,14 @@ const mils = new Map<number, Mil>();
  * (`World.onRelation`) by cause: accepted offers, embassy contact or closure, impacts on a ceasefire or
  * peace partner (war again); the shortest time between two changes of one pair
  */
-interface MilWatch { units: Map<number, [number, boolean]>; towns: Set<number>; armyIds: Set<number>; rel: number[]; relChanges: number; windows: number[]; offers: number; hits: number; contact: number; last: number[]; gap: number }
+interface MilWatch { units: Map<number, [number, boolean]>; towns: Set<number>; armyIds: Set<number>; rel: number[]; relChanges: number; windows: number[]; offers: number; hits: number; contact: number; last: number[]; gap: number;
+  /** round 6: ships of the computer nations seen at the last sample: id -> [owner, 0 warship / 1 transport] */
+  ships: Map<number, [number, number]> }
 function newMilWatch(w: World): MilWatch {
   mils.clear();
+  lastArmy.clear();
   for (const p of w.economy.players) if (p) mils.set(p.race, newMil());
-  const mw: MilWatch = { units: new Map(), towns: new Set(), armyIds: new Set(), rel: [w.diplomacy.relation(0, 1), w.diplomacy.relation(0, 2), w.diplomacy.relation(1, 2)], relChanges: 0, windows: [], offers: 0, hits: 0, contact: 0, last: [-1, -1, -1], gap: Infinity };
+  const mw: MilWatch = { units: new Map(), towns: new Set(), armyIds: new Set(), rel: [w.diplomacy.relation(0, 1), w.diplomacy.relation(0, 2), w.diplomacy.relation(1, 2)], relChanges: 0, windows: [], offers: 0, hits: 0, contact: 0, last: [-1, -1, -1], gap: Infinity, ships: new Map() };
   // count what changes the relations (a measuring tool: the world's own methods wrapped)
   const dip = w.diplomacy;
   let cause = '';
@@ -316,6 +338,17 @@ function trackMil(w: World, mw: MilWatch): void {
     const m = mils.get(race);
     if (m) { if (fighter) m.fLost++; else m.cLost++; }
   }
+  // round 6: warships (light, heavy: 65, 66) and transports (67) of the nations lost since the last sample
+  for (const e of w.entities) {
+    const ty = e.oid & 0xffff;
+    if (e.kind === KIND_UNIT && e.alive && e.owner >= 0 && e.owner <= 2 && ty >= 65 && ty <= TRANSPORT) mw.ships.set(e.id, [e.owner, ty === TRANSPORT ? 1 : 0]);
+  }
+  for (const [id, [race, k]] of mw.ships) {
+    if (seen.has(id)) continue;
+    mw.ships.delete(id);
+    const m = mils.get(race);
+    if (m) m.shipsLost[k]++;
+  }
   for (const t of w.economy.towns) {
     if (!t) continue;
     if (t.alive) mw.towns.add(t.id);
@@ -326,8 +359,22 @@ function trackMil(w: World, mw: MilWatch): void {
     const m = mils.get(p.race)!;
     if (m.dead < 0 && w.tick > 1000 && !p.towns.some(id => w.economy.towns[id]?.alive)) m.dead = w.tick;
     // armies and raids: the Enhanced military's counters (ai-plus/military.ts `st`), else the Classic army job ids
-    const ms = w.ai.plus.state.nations[p.race]?.mil as { st?: number[]; job?: number; ph?: number; tgt?: number; home?: number; mem?: number[] } | undefined;
+    const ms = w.ai.plus.state.nations[p.race]?.mil as { st?: number[]; job?: number; ph?: number; tgt?: number; home?: number; mem?: number[]; t0?: number; leg?: number } | undefined;
     const st = ms?.job ? ms.st : undefined;
+    // round 6: an army ended (or another started) since the last sample: its cause, from the counters and the
+    // time limits as the last sample saw the army (at most 50 ticks before the end)
+    const la = lastArmy.get(p.race);
+    if (la && ms?.st && (ms.st[0] !== la.st[0] || !ms.ph)) {
+      const k = ms.st[2] > la.st[2] ? 0 : ms.st[3] > la.st[3] ? 1 : la.ph === 1 && w.tick - la.t0 > MARCH_MAX ? 2 : la.ph === 2 && w.tick - la.leg > ATTACK_MAX ? 3 : 4;
+      m.ends[k]++;
+      if (la.across) m.endsX[k]++;
+      lastArmy.delete(p.race);
+    }
+    if (ms?.st && ms.ph) {
+      const tt = w.economy.towns[ms.tgt ?? -1], home = w.economy.towns[ms.home ?? -1];
+      const prev = lastArmy.get(p.race);
+      lastArmy.set(p.race, { st: [...ms.st], ph: ms.ph, t0: ms.t0 ?? 0, leg: ms.leg ?? 0, across: prev ? prev.across : !!tt && !!home && !sameArea(w, home.x, home.y, tt.x, tt.y) });
+    }
     if (st) {
       // a launch since the last sample at a town on no landmass / island of the rally's home town (an army that sails)
       if ((st[0] ?? 0) > m.armies && ms?.ph) {
@@ -684,6 +731,83 @@ const reach2First = [-1, -1, -1], lookXFirst = [-1, -1, -1];
 /** per nation: 50-tick samples with the rally facing a town across the water, and of them with a look at it in the last 6,000 ticks (the launch's freshness, DEF_FRESH) */
 const aimX = [0, 0, 0], aimXFresh = [0, 0, 0];
 const SCOUT = 24, EXPLORE_JOB = 0x28, TRANSPORT = 67;
+/**
+ * round 6, per nation: fresh looks across the water (all, with a ship of the nation seeing the town hall), 50-tick samples
+ * with a fresh look at any known town across the water, ship trips toward a look; the previous look per known town, the
+ * ship trips already counted (ship id x 4096 + town id)
+ */
+interface R6 { looksX: number; shipLooksX: number; scoutLooksX: number; freshX: number; trips: number; lookableX: number; aimXShip: number; aimXShipFresh: number; prevLook: Map<number, number>; tripSeen: Set<number>; overSeen: Set<number> }
+const r6: R6[] = [0, 1, 2].map(() => ({ looksX: 0, shipLooksX: 0, scoutLooksX: 0, freshX: 0, trips: 0, lookableX: 0, aimXShip: 0, aimXShipFresh: 0, prevLook: new Map(), tripSeen: new Set(), overSeen: new Set() }));
+/** the cell lies within the sight disc of radius r around (x, y) (dx^2 + dy^2 < r^2 on the torus, fog-of-war.md 2) */
+const inDisc = (w: World, x: number, y: number, cx: number, cy: number, r: number) => { const n = w.size, wr = (d: number) => ((d % n) + n + n / 2) % n - n / 2; const dx = wr(x - cx), dy = wr(y - cy); return dx * dx + dy * dy < r * r; };
+/** a transport's sight (the largest of the add-on ships', `odb.md`): a town hall within it of a cell a ship may use can be looked at from the sea */
+const SHIP_SIGHT = 12;
+/** per town: its town hall can be seen from a cell a ship may use, with a transport's sight (terrain and objects when first asked) */
+const lookable = new Map<number, boolean>();
+function shipLookable(w: World, t: Town): boolean {
+  let v = lookable.get(t.id);
+  if (v === undefined) {
+    v = false;
+    const m = w.size - 1;
+    for (let dy = -SHIP_SIGHT + 1; dy < SHIP_SIGHT && !v; dy++) for (let dx = -SHIP_SIGHT + 1; dx < SHIP_SIGHT; dx++) {
+      if (dx * dx + dy * dy >= SHIP_SIGHT * SHIP_SIGHT) continue;
+      if (w.shipBlocked[(((t.y + dy) & m) << w.bits) | ((t.x + dx) & m)] === 0) { v = true; break; }
+    }
+    lookable.set(t.id, v);
+  }
+  return v;
+}
+/** round 6 (read-only): the looks across the water and the ship trips toward them, at every observer update */
+function trackR6(w: World, race: number, mine: Town[], aim: Town | undefined, aimFresh: boolean): void {
+  const R = r6[race];
+  const ships = w.entities.filter(e => e.alive && e.kind === KIND_UNIT && e.owner === race && (e.oid >>> 16) === race && w.isShip(e));
+  const scouts = w.entities.filter(e => e.alive && e.kind === KIND_UNIT && e.owner === race && (e.oid >>> 16) === race && (e.oid & 0xffff) === SCOUT && e.inside < 0);
+  // scouts that stood on an island without a living town of the nation (carried over)
+  if (w.addon && mine.length) {
+    const own = new Set(mine.map(t => w.islandAt(t.x, t.y)));
+    for (const e of scouts) if (!own.has(w.islandAt(Math.floor(e.x / SUB), Math.floor(e.y / SUB)))) R.overSeen.add(e.id);
+  }
+  if (aim && shipLookable(w, aim)) { R.aimXShip++; if (aimFresh) R.aimXShipFresh++; }
+  let fresh = false, canShip = false;
+  for (const k of observer!.records(race)) {
+    const t = w.economy.towns[k.id];
+    if (!t?.alive || !mine.length || local(w, mine, t)) continue;
+    if (k.look >= 0 && w.tick - k.look <= DEF_FRESH) fresh = true;
+    if (w.diplomacy.hostile(race, t.race) && shipLookable(w, t)) canShip = true;
+    const prev = R.prevLook.get(k.id) ?? -1;
+    if (k.look === w.tick && (prev < 0 || w.tick - prev > DEF_FRESH)) {
+      R.looksX++;
+      if (ships.some(s => inDisc(w, k.x, k.y, Math.floor(s.x / SUB), Math.floor(s.y / SUB), w.rules.get(s.oid)?.radius ?? 0))) R.shipLooksX++;
+      if (scouts.some(s => inDisc(w, k.x, k.y, Math.floor(s.x / SUB), Math.floor(s.y / SUB), w.rules.get(s.oid)?.radius ?? 0))) R.scoutLooksX++;
+    }
+    if (k.look >= 0) R.prevLook.set(k.id, k.look);
+    for (const s of ships) {
+      const r = w.rules.get(s.oid)?.radius ?? 0;
+      if (!s.path || !inDisc(w, k.x, k.y, s.goalX, s.goalY, r)) continue;
+      const key = s.id * 4096 + k.id;
+      if (!R.tripSeen.has(key)) { R.tripSeen.add(key); R.trips++; }
+    }
+  }
+  if (fresh) R.freshX++;
+  if (canShip) R.lookableX++;
+}
+/**
+ * round 6 columns of a nation now (the army ends and ships lost are in its military columns), in ticks for the samples;
+ * stranded: its fighters outside on an island without a living town of the nation (add-on worlds)
+ */
+function r6Sample(w: World, race: number) {
+  const R = r6[race];
+  let stranded = 0;
+  if (w.addon) {
+    const isl = new Set(w.economy.towns.filter(t => t && t.alive && t.race === race).map(t => w.islandAt(t!.x, t!.y)));
+    for (const e of w.entities) {
+      const ty = e.oid & 0xffff;
+      if (e.kind === KIND_UNIT && e.alive && e.owner === race && e.inside < 0 && (SOLDIER(ty) || ty === HUNTER) && !isl.has(w.islandAt(Math.floor(e.x / SUB), Math.floor(e.y / SUB)))) stranded++;
+    }
+  }
+  return { looksX: R.looksX, shipLooksX: R.shipLooksX, scoutLooksX: R.scoutLooksX, scoutsOver: R.overSeen.size, freshX: R.freshX * SIGHT_EVERY, trips: R.trips, lookableX: R.lookableX * SIGHT_EVERY, aimXShip: R.aimXShip * SIGHT_EVERY, aimXShipFresh: R.aimXShipFresh * SIGHT_EVERY, stranded };
+}
+function resetR6(): void { lookable.clear(); for (const R of r6) { R.looksX = 0; R.shipLooksX = 0; R.scoutLooksX = 0; R.overSeen.clear(); R.freshX = 0; R.trips = 0; R.lookableX = 0; R.aimXShip = 0; R.aimXShipFresh = 0; R.prevLook.clear(); R.tripSeen.clear(); } }
 /** the nation has a transport ship (2.9 "Reach" in add-on worlds) */
 const sails = (w: World, race: number) => w.entities.some(e => e.alive && e.kind === KIND_UNIT && e.owner === race && (e.oid >>> 16) === race && (e.oid & 0xffff) === TRANSPORT);
 /** the town lies on the landmass (add-on: island) of one of the towns */
@@ -697,11 +821,14 @@ function trackSight(w: World): void {
     if (water) {
       const ms = w.ai.plus.state.nations[race]?.mil as { aim?: number; home?: number } | undefined;
       const aim = w.economy.towns[ms?.aim ?? -1], home = w.economy.towns[ms?.home ?? -1];
+      let aimAcross: Town | undefined, aimFresh = false;
       if (aim && aim.alive && home && !sameArea(w, home.x, home.y, aim.x, aim.y)) {
         aimX[race]++;
         const k = observer.record(race, aim.id);
-        if (k && k.look >= 0 && w.tick - k.look <= DEF_FRESH) aimXFresh[race]++;
+        if (k && k.look >= 0 && w.tick - k.look <= DEF_FRESH) { aimXFresh[race]++; aimFresh = true; }
+        aimAcross = aim;
       }
+      trackR6(w, race, w.economy.towns.filter((t): t is Town => !!t && t.alive && t.race === race), aimAcross, aimFresh);
     }
     if (reachFirst[race] >= 0 && reach2First[race] >= 0 && lookXFirst[race] >= 0) continue;
     const mine = w.economy.towns.filter(t => t && t.alive && t.race === race);
@@ -763,6 +890,7 @@ const relChanges = new Map<string, number>();  // edition -> relation changes su
 const dipWatch = new Map<string, { offers: number; hits: number; contact: number; gap: number; windows: number[] }>();
 const visFinals = new Map<string, VisSample[]>();   // edition -> final vision columns of every computer nation
 const visPairs = new Map<string, number[]>();   // edition -> first contact of every pair of every run
+const r6Finals = new Map<string, ReturnType<typeof r6Sample>[]>();   // edition -> final round-6 columns of every computer nation
 for (const edition of editions) {
   for (const seed of seeds) {
     const w = world(seed, edition);
@@ -773,7 +901,7 @@ for (const edition of editions) {
     fullSeen.clear();
     observer = new Sight(w, w.economy.players.filter(p => !!p).map(p => p!.race));
     observer.update();
-    reachFirst.fill(-1); reach2First.fill(-1); lookXFirst.fill(-1); aimX.fill(0); aimXFresh.fill(0);
+    reachFirst.fill(-1); reach2First.fill(-1); lookXFirst.fill(-1); aimX.fill(0); aimXFresh.fill(0); resetR6();
     if (!quiet) console.log(`\n== ${edition}, seed ${seed}, ${mode}${mode === 'idle' ? ` (human ${NAMES[humanRace]})` : ''}, profiles ${JSON.stringify(w.ai.players.map(p => p ? p.profile : null))}`);
     const t0 = Date.now();
     for (let i = 1; i <= TICKS; i++) {
@@ -783,7 +911,7 @@ for (const edition of editions) {
       if (i % 3000 === 0) roomCheck(w);
       if (json && i % EVERY === 0) {
         const hash = w.hash();
-        for (const race of comp) console.log(`JSON ${JSON.stringify({ k: 's', ed: edition, seed, mode, rules: ruleText, diff: Number(arg('difficulty', '1')), peace: Number(arg('peace', '0')), t: w.tick, race, hash, ...sample(w, race, watch), n: needSample(w, race), v: visSample(w, race) })}`);
+        for (const race of comp) console.log(`JSON ${JSON.stringify({ k: 's', ed: edition, seed, mode, rules: ruleText, diff: Number(arg('difficulty', '1')), peace: Number(arg('peace', '0')), t: w.tick, race, hash, ...sample(w, race, watch), n: needSample(w, race), v: visSample(w, race), r6: r6Sample(w, race) })}`);
       }
       if (!quiet && i % EVERY === 0) {
         for (const race of comp) { const sm = sample(w, race, watch); console.log(`t${String(w.tick).padStart(6)} ${NAMES[race].padEnd(8)} ${fmt(sm)}\n        ${''.padEnd(8)} ${fmtMil(sm)}\n        ${''.padEnd(8)} ${fmtNeeds(needSample(w, race), race)}\n        ${''.padEnd(8)} ${fmtVis(visSample(w, race))}`); }
@@ -798,6 +926,9 @@ for (const edition of editions) {
     const vl = visFinals.get(edition) ?? [];
     for (const race of comp) vl.push(visSample(w, race));
     visFinals.set(edition, vl);
+    const rl = r6Finals.get(edition) ?? [];
+    for (const race of comp) rl.push(r6Sample(w, race));
+    r6Finals.set(edition, rl);
     const pc = visPairs.get(edition) ?? [];
     pc.push(...pairContact(w));
     visPairs.set(edition, pc);
@@ -818,6 +949,8 @@ for (const edition of editions) {
   }
 }
 
+/** the mean of a number over the samples, one decimal */
+const mm2 = <T>(l: T[], f: (s: T) => number) => (l.reduce((a, s) => a + f(s), 0) / (l.length || 1)).toFixed(1);
 /** the median of the values >= 0 ('-' for none) */
 function med(l: number[]): string {
   const v = l.filter(x => x >= 0).sort((a, b) => a - b);
@@ -852,11 +985,17 @@ for (const [edition, list] of finals) {
     };
     console.log(`  ${''.padEnd(9)} by town size (town samples from tick ${BAND_FROM}):\n${[0, 1, 2].map(k => `  ${''.padEnd(11)}${band(k)}`).join('\n')}`);
   }
+  if (enh) {
+    const ends = (f: (s: Sample) => number[]) => ARMY_ENDS.map((nm, k) => `${nm} ${(list.reduce((a, s) => a + f(s)[k], 0) / n).toFixed(1)}`).join(', ');
+    console.log(`  ${''.padEnd(9)} army ends per nation: ${ends(s => s.mil.ends)}${water ? `; across the water: ${ends(s => s.mil.endsX)}; warships / transports lost ${mm2(list, s => s.mil.shipsLost[0])} / ${mm2(list, s => s.mil.shipsLost[1])}` : ''}`);
+  }
   const vf = visFinals.get(edition) ?? [], vp = (visPairs.get(edition) ?? []).filter(x => x >= -1);
   if (vf.length) {
     const vm = (f: (v: VisSample) => number) => (vf.reduce((a, v) => a + f(v), 0) / vf.length).toFixed(1);
     console.log(`  ${''.padEnd(9)} vision: explored ${vm(v => v.exp / 10)} % of the map; known foreign towns ${vm(v => v.known)} of ${vm(v => v.foreign)}; first contact per pair at ${med(vp)} (median; never ${vp.filter(x => x < 0).length} of ${vp.length}); first reachable foreign town at ${med(vf.map(v => v.reach))} (median), never found one ${vf.filter(v => v.reach < 0).length} of ${vf.length} nations; scouts exploring ${vm(v => v.explorers)}, alive ${vm(v => v.scouts)}`);
     if (water) console.log(`  ${''.padEnd(9)} water: reachable by 2.9 at ${med(vf.map(v => v.reach2))} (median), never ${vf.filter(v => v.reach2 < 0).length} of ${vf.length} nations; known foreign towns across the water at the end ${vm(v => v.across)}; a look across the water at ${med(vf.map(v => v.lookX))} (median), never ${vf.filter(v => v.lookX < 0).length}; ships at the end ${vm(v => v.ships)} (transports ${vm(v => v.transports)}); armies across the water ${(list.reduce((a, s) => a + s.mil.armiesX, 0) / n).toFixed(1)} per nation, first at ${med(list.map(s => s.mil.firstArmyX))} (median; nations with one ${list.filter(s => s.mil.armiesX > 0).length}), with a member landed at the target ${(list.reduce((a, s) => a + s.mil.armiesX2, 0) / n).toFixed(1)}; rally facing a town across the water ${vm(v => v.aimX)} ticks per nation, of them with a look in the last 6,000 ticks ${vm(v => v.aimXFresh)}`);
+    const rf = r6Finals.get(edition) ?? [];
+    if (water) console.log(`  ${''.padEnd(9)} looks across the water (round 6): fresh looks ${mm2(rf, r => r.looksX)} per nation, with a ship seeing the town hall ${mm2(rf, r => r.shipLooksX)}, with a scout ${mm2(rf, r => r.scoutLooksX)}; scouts that stood on an island without an own town ${mm2(rf, r => r.scoutsOver)}; ticks with a fresh look at a town across the water ${mm2(rf, r => r.freshX)}; ship trips toward a look ${mm2(rf, r => r.trips)}; ticks with a hostile known town across the water whose town hall a ship can see ${mm2(rf, r => r.lookableX)}; rally facing such a town ${mm2(rf, r => r.aimXShip)} ticks, of them with a fresh look ${mm2(rf, r => r.aimXShipFresh)}; fighters on islands without an own town at the end ${mm2(rf, r => r.stranded)}`);
   }
   if (dw) console.log(`  ${''.padEnd(9)} diplomacy per run: accepted offers ${(dw.offers / seeds.length).toFixed(1)}, contact or closure ${(dw.contact / seeds.length).toFixed(1)}, war again by impacts ${(dw.hits / seeds.length).toFixed(1)}, shortest gap between two changes of a pair ${dw.gap}, relation changes per 30,000-tick window ${dw.windows.map(c => (c / seeds.length).toFixed(1)).join(' / ')}`);
 }

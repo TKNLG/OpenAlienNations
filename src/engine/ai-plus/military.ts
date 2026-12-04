@@ -20,8 +20,9 @@
 //
 // Under the vision switch (2.13 "Step 2, round 4", `ai.plus.sight`) the nation acts only on its own
 // knowledge: targets are the known towns with the defence seen there, the army, the raids and the
-// threat count only what is in sight (and outposts seen), explorers go to unexplored land. With the
-// switch off (`sight` null) every routine runs exactly as before.
+// threat count only what is in sight (and outposts seen), explorers go to unexplored land, and (round
+// 6) a ship of the nation sails to look at a town across the water, or a transport carries an explorer
+// over. With the switch off (`sight` null) every routine runs exactly as before.
 
 import type { Job } from '../scheduler.ts';
 import type { Entity } from '../world.ts';
@@ -34,7 +35,7 @@ import { NJ, ShipType } from '../naval.ts';
 import type { AiPlus } from './index.ts';
 import { mixValue } from './mix.ts';
 import { humanNeedBuildings } from './needs.ts';
-import { DEF_FRESH, type TownRecord } from './sight.ts';
+import { DEF_FRESH, SIGHT_EVERY, type TownRecord } from './sight.ts';
 import { CLASS_WATER } from '../../world/terrain.ts';
 
 // ---------------------------------------------------------------- state
@@ -205,6 +206,8 @@ const raceOf = (e: Entity) => e.oid >>> 16;
 function job(ai: Ai, u: Entity): Job | undefined { const j = u.job ? ai.w.sched.get(u.job) : undefined; return j && !j.cancelled ? j : undefined; }
 const idle = (ai: Ai, u: Entity) => !job(ai, u) && !u.path && u.inside < 0;
 const attacking = (ai: Ai, u: Entity) => job(ai, u)?.kind === ATTACK;
+/** the two cells lie on one landmass (add-on worlds: one island): a walk's reach (2.9 "Reach") */
+const sameArea = (ai: Ai, ax: number, ay: number, bx: number, by: number) => (ai.w.addon ? ai.w.islandAt(ax, ay) === ai.w.islandAt(bx, by) : ai.w.sameLand(ax, ay, bx, by));
 
 /** the nation's living towns that have AI state */
 function townsOf(ai: Ai, race: number): Town[] {
@@ -396,6 +399,9 @@ export function militaryThink(plus: AiPlus, ps: AiPlayer): boolean {
   const best = ranked[0];
   const kept = ranked.find(c => c.t.id === m.aim);
   setRally(ai, m, towns, kept && best && kept.score <= best.score + Math.abs(best.score >> 2) ? kept.t : best ? best.t : undefined);
+  // the vision switch, add-on: a ship looks at a target across the water, or a transport carries an
+  // explorer over to look at a town hall no ship can see (2.13 round 6)
+  if (sight && w.addon) { shipLook(plus, ps, towns, ranked); if (SCOUT_FERRY) ferryScout(plus, ps, m, towns); }
   // Leicht: no main attack before its first tick (2.12)
   if (m.ph === 0 && best && tick >= L.firstArmy) {
     const gathered = pool.filter(u => typeOf(u) !== U.Priest && ai.distTo(u, m.rx, m.ry) <= 15 && !u.path);
@@ -499,7 +505,8 @@ function scouts(ai: Ai, ps: AiPlayer, m: MilNation, t: Town, s: AiTown): void {
  * 16 people, then one, two while the largest town has more than 40 people and another living nation
  * has no known town; every personality; none any more (the living ones go on, the dead are not
  * replaced) once no explorer goal is left on the landmass of a town of the nation and the town the
- * rally faces needs no look. The largest town trains them (C[24] = the explorers wanted less those of
+ * rally faces needs no look an explorer can walk to (`scoutLook`, round 6: a look across the water is a
+ * ship's). The largest town trains them (C[24] = the explorers wanted less those of
  * the other towns); free scouts of any town are sent first (the largest town's first), watchtower
  * scouts are inside and never taken.
  */
@@ -513,13 +520,16 @@ function explorers(plus: AiPlus, ps: AiPlayer, m: MilNation, towns: Town[]): voi
     const recs = sight.records(race);
     if (large.population > 40 && [0, 1, 2].some(r => r !== race && ai.living(r) && !recs.some(k => k.race === r))) want = 2;
     const posts = foreignPosts(ai, race);
-    if (!lookWanted(plus, race, m) && !towns.some(t => exploreCell(plus, race, t.x, t.y, posts, () => 0))) want = 0;
+    if (!scoutLook(plus, race, towns) && !towns.some(t => exploreCell(plus, race, t.x, t.y, posts, () => 0))) want = 0;
   }
   m.exp = m.exp.filter(id => { const e = w.get(id); return !!e && e.alive && job(ai, e)?.kind === AiJob.Explore; });
+  // (round 6: an explorer on his way across the water still counts)
+  const fer = SCOUT_FERRY && w.addon ? ferried(ai, race) : [];
   let others = 0;
   for (const id of m.exp) if (w.get(id)!.town !== large.id) others++;
+  for (const e of fer) if (e.town !== large.id) others++;
   for (const t of towns) ai.town(t.id)!.C[U.Scout] = t === large ? Math.max(0, want - others) : 0;
-  if (m.exp.length >= want) return;
+  if (m.exp.length + fer.length >= want) return;
   for (const t of [large, ...towns.filter(o => o !== large)]) {
     for (const e of w.entities) {
       if (m.exp.length >= want) return;
@@ -608,6 +618,107 @@ export function scoutGoal(plus: AiPlus, race: number, u: Entity): [number, numbe
 function lookWanted(plus: AiPlus, race: number, m: MilNation): TownRecord | undefined {
   const ai = plus.ai, k = m.aim >= 0 ? plus.sight?.record(race, m.aim) : undefined;
   return k && ai.hostile(race, k.race) && !(k.look >= 0 && ai.w.tick - k.look <= DEF_FRESH) ? k : undefined;
+}
+
+/**
+ * The look an explorer can make (2.13 round 6): the town the rally faces needs a look (`lookWanted`)
+ * and stands on the landmass (add-on worlds: the island) of one of the nation's towns (`towns`; all
+ * living ones when not given), or it is a look an explorer carried over makes (`ferryLook`). Any other
+ * look across the water is a ship's (`shipLook`), so it keeps no explorer wanted. On maps without
+ * water between the towns every target is on such a landmass.
+ */
+export function scoutLook(plus: AiPlus, race: number, towns?: Town[]): TownRecord | undefined {
+  const ai = plus.ai, look = lookWanted(plus, race, milNation(plus, race)), mine = towns ?? townsOf(ai, race);
+  return look && mine.some(t => sameArea(ai, t.x, t.y, look.x, look.y)) ? look : ferryLook(plus, race, mine);
+}
+
+/**
+ * Round 6, second part (measured on its own, section 4): a transport carries an explorer across the
+ * water to look at a town hall no ship of the nation can see from the sea. Off: only the ship's look.
+ */
+export const SCOUT_FERRY = true;
+
+/**
+ * The look an explorer carried over makes (2.13 round 6, add-on worlds, `SCOUT_FERRY`): the town the
+ * rally faces needs a look, stands on an island without a town of the nation, the nation has a transport
+ * and none of its transports (whose sight is the largest of the ships') can see the town hall from the
+ * sea (`lookPoint`)
+ */
+function ferryLook(plus: AiPlus, race: number, towns: Town[]): TownRecord | undefined {
+  const ai = plus.ai, w = ai.w;
+  if (!SCOUT_FERRY || !w.addon || !plus.sight) return undefined;
+  const look = lookWanted(plus, race, milNation(plus, race));
+  if (!look || towns.some(t => sameArea(ai, t.x, t.y, look.x, look.y))) return undefined;
+  let any = false;
+  for (const e of w.entities) {
+    if (e.kind !== KIND_UNIT || !e.alive || e.owner !== race || raceOf(e) !== race || typeOf(e) !== ShipType.Transport) continue;
+    if (lookPoint(ai, e, look.x, look.y, [])) return undefined;
+    any = true;
+  }
+  return any ? look : undefined;
+}
+
+/**
+ * the nation's scouts on their way across the water: waiting for a ship, going aboard one, aboard, or
+ * leaving one (the go-to and leave jobs count only with a ship as their object: the same job kinds take
+ * units into and out of buildings)
+ */
+function ferried(ai: Ai, race: number): Entity[] {
+  const w = ai.w, out: Entity[] = [];
+  for (const e of w.entities) {
+    if (e.kind !== KIND_UNIT || !e.alive || e.owner !== race || raceOf(e) !== race || typeOf(e) !== U.Scout) continue;
+    const j = job(ai, e), c = e.inside >= 0 ? w.get(e.inside) : undefined;
+    const o = j && (j.kind === NJ.Board || j.kind === NJ.LeaveShip) ? w.get(j.data[0]) : undefined;
+    if (j?.kind === NJ.Wait || (o && w.isShip(o)) || (c && w.isShip(c))) out.push(e);
+  }
+  return out;
+}
+
+/**
+ * The carried explorer (2.13 round 6, `SCOUT_FERRY`): for the look of `ferryLook`, one scout of the
+ * nation at a time asks the naval planner for a ship to the town's island (a transport request from his
+ * cell to the town hall, the computer player's way to carry units, 2.13 row 25), the explorer nearest
+ * the town first, else a free scout; a scout put ashore there gets the explore job, whose next leg looks
+ * at the town hall (`scoutGoal`: the town the rally faces now stands on his island). A scout still
+ * waiting for a ship to an island the look no longer needs goes back to exploring. None while a scout
+ * of the nation is on the island or on his way.
+ */
+function ferryScout(plus: AiPlus, ps: AiPlayer, m: MilNation, towns: Town[]): void {
+  const ai = plus.ai, w = ai.w, race = ps.race;
+  const look = ferryLook(plus, race, towns);
+  const isl = look ? w.islandAt(look.x, look.y) : -1;
+  const pl = w.naval.planner(race);
+  const fer = ferried(ai, race);
+  for (const e of fer) {
+    if (job(ai, e)?.kind !== NJ.Wait) continue;
+    const r = pl?.requests.find(q => q.state < 3 && q.waiting.includes(e.id));
+    if (r && look && w.islandAt(r.dx, r.dy) === isl) continue;
+    w.naval.dropWaiting(race, e);
+    w.logistics.cancelJob(e);
+  }
+  if (!look) return;
+  const scouts: Entity[] = [];
+  for (const e of w.entities) if (e.kind === KIND_UNIT && e.alive && e.owner === race && raceOf(e) === race && typeOf(e) === U.Scout && e.inside < 0) scouts.push(e);
+  const there = scouts.filter(e => w.islandAt(...ai.cell(e)) === isl);
+  for (const e of there) {
+    if (!ai.free(e)) continue;
+    w.logistics.assign(e, AiJob.Explore, 1 + (ai.rand() % 5), [0, 0, 0, 0]);
+    if (!m.exp.includes(e.id)) m.exp.push(e.id);
+  }
+  if (there.length || ferried(ai, race).length) return;
+  let pick: Entity | undefined, bd = Infinity;
+  for (const pass of [0, 1]) {
+    for (const e of scouts) {
+      if (pass === 0 ? job(ai, e)?.kind !== AiJob.Explore : !ai.free(e)) continue;
+      const d = ai.distTo(e, look.x, look.y);
+      if (d < bd) { bd = d; pick = e; }
+    }
+    if (pick) break;
+  }
+  if (!pick) return;
+  const [px, py] = ai.cell(pick);
+  const req = w.naval.request(race, 1, 0, px, py, look.x, look.y, 1);
+  if (req) w.naval.addWaiting(race, req, pick);
 }
 
 /** the other nations' outposts the nation has seen: cell and range (their garrisons shoot within it) */
@@ -1431,16 +1542,144 @@ function respond(ai: Ai, m: MilNation, mt: MilTown, t: Town, intr: Entity[]): vo
  * world: instead of a random map cell, a random point within 20 cells of the coast nearest its
  * town (the first ship cell of a spiral around the town hall), then the nearest ship cell to that
  * point; the next round after rand() % 5 + 1 ticks once the walk is over. Undefined: Classic.
+ * Under the vision switch the explore job of a ship on a look trip runs the trip first (`lookTrip`).
  */
-export function shipPatrol(plus: AiPlus, u: Entity): number | undefined {
+export function shipPatrol(plus: AiPlus, u: Entity, j: Job): number | undefined {
   const ai = plus.ai, w = ai.w;
+  // the vision switch: a look trip (2.13 round 6)
+  if (plus.sight && (j.data[LT_TOWN] ?? 0) > 0) { const r = lookTrip(plus, u, j); if (r !== undefined) return r; }
   const t = w.economy.town(u.town);
   if (!t || !t.alive) return undefined;
-  const sea = (x: number, y: number) => w.shipBlocked[(ai.mask(y) << w.bits) | ai.mask(x)] === 0;
-  const coast = w.naval.spiral(t.x, t.y, 60, sea);
+  const coast = homeCoast(ai, t);
   if (!coast) return undefined;
   const x = coast[0] + (ai.rand() % 41) - 20, y = coast[1] + (ai.rand() % 41) - 20;
-  const c = w.naval.spiral(ai.mask(x), ai.mask(y), 30, sea);
+  const c = w.naval.spiral(ai.mask(x), ai.mask(y), 30, (px, py) => shipCell(ai, px, py));
   if (c) ai.walk(u, c[0], c[1]);
   return 1 + (ai.rand() % 5);
+}
+
+/** a cell a ship may use (open sea without objects, addon.md 2.3) */
+const shipCell = (ai: Ai, x: number, y: number) => ai.w.shipBlocked[(ai.mask(y) << ai.w.bits) | ai.mask(x)] === 0;
+/** the coast nearest a town: the first ship cell of a spiral around its town hall (within 60) */
+function homeCoast(ai: Ai, t: Town): [number, number] | null {
+  return ai.w.naval.spiral(t.x, t.y, 60, (x, y) => shipCell(ai, x, y));
+}
+
+// ---------------------------------------------------------------- the look by ship (2.13 round 6)
+
+/** a ship's explore job on a look trip: data [goal x, goal y, (unused), (unused), target town id + 1, tick the trip started] */
+const LT_TOWN = 4, LT_START = 5;
+/** a look trip that has not seen the town hall after this many ticks gives up */
+const LOOK_TRIP_MAX = 6000;
+
+/** the town a ship's look trip is for (the explore job's data), -1 none */
+function lookTripOf(ai: Ai, u: Entity): number {
+  const j = job(ai, u);
+  return j && j.kind === AiJob.Explore && (j.data[LT_TOWN] ?? 0) > 0 ? j.data[LT_TOWN] - 1 : -1;
+}
+
+/** the cell (x, y) lies in the sight disc of radius r around (cx, cy) (dx^2 + dy^2 < r^2 on the torus, fog-of-war.md 2) */
+function inSightDisc(ai: Ai, x: number, y: number, cx: number, cy: number, r: number): boolean {
+  const dx = ai.wrap(x - cx), dy = ai.wrap(y - cy);
+  return dx * dx + dy * dy < r * r;
+}
+
+/**
+ * The ship's look point for a town hall at (hx, hy) (2.13 round 6): of the cells a ship may use in the
+ * ship's own sea within its sight of the town hall, the one out of the range + 4 of every outpost the
+ * nation has seen, with a cell's margin inside the sight disc, nearest to the ship (each test first);
+ * with the distance from the ship, or null when the ship cannot see the town hall from the sea.
+ */
+function lookPoint(ai: Ai, u: Entity, hx: number, hy: number, posts: [number, number, number][]): [number, number, number] | null {
+  const w = ai.w, r = w.rules.get(u.oid)?.radius ?? 0;
+  if (r <= 0) return null;
+  const [ux, uy] = ai.cell(u);
+  const comp = w.naval.seaComp[(uy << w.bits) | ux];
+  let best: [number, number, number] | null = null, bk = Infinity;
+  for (let dy = 1 - r; dy < r; dy++) for (let dx = 1 - r; dx < r; dx++) {
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) continue;
+    const x = ai.mask(hx + dx), y = ai.mask(hy + dy);
+    if (!shipCell(ai, x, y) || (comp > 0 && w.naval.seaComp[(y << w.bits) | x] !== comp)) continue;
+    const d = ai.dist(ux, uy, x, y);
+    const k = (inRange(ai, posts, x, y) ? 2 : 0) + (d2 < (r - 1) * (r - 1) ? 0 : 1);
+    const key = k * 100000 + d;
+    if (key < bk) { bk = key; best = [x, y, d]; }
+  }
+  return best;
+}
+
+/**
+ * The look by ship (2.13 round 6, the vision switch, add-on worlds): a main attack needs a look at the
+ * target's town hall in the last DEF_FRESH ticks, and the explorers look only on their own island. So,
+ * every think, while no ship of the nation is on a look trip: of the attack targets in their order
+ * (`rankTargets`), the first that was not looked at lately and stands on an island without a town of
+ * the nation, and that a free ship can see from the sea, gets a look trip: the ship sails to its look
+ * point (`lookPoint`), waits there for the knowledge's next update and goes back. A warship of the
+ * economy gang on its patrol first (the nearest that can see the town hall), else a transport the naval
+ * planner holds idle, without passengers and without a job (the planner takes it back at once for a
+ * request, which ends the trip). The look itself is the knowledge's (`Sight.update`: the town hall's
+ * cell in the ship's sight disc).
+ */
+function shipLook(plus: AiPlus, ps: AiPlayer, towns: Town[], ranked: Candidate[]): void {
+  const ai = plus.ai, w = ai.w, race = ps.race, sight = plus.sight!;
+  const ships: Entity[] = [];
+  for (const e of w.entities) if (e.kind === KIND_UNIT && e.alive && e.owner === race && raceOf(e) === race && w.isShip(e)) ships.push(e);
+  if (!ships.length || ships.some(u => lookTripOf(ai, u) >= 0)) return;
+  const pl = w.naval.planner(race);
+  const war = ships.filter(u => (typeOf(u) === ShipType.Light || typeOf(u) === ShipType.Heavy) && job(ai, u)?.kind === AiJob.Explore);
+  const trans = ships.filter(u => typeOf(u) === ShipType.Transport && !u.job && !u.passengers.length && pl?.ships.find(s => s.id === u.id)?.state === 1);
+  if (!war.length && !trans.length) return;
+  const isl = new Set(towns.map(t => w.islandAt(t.x, t.y)));
+  const posts = foreignPosts(ai, race);
+  for (const c of ranked) {
+    if (c.def >= 0 || isl.has(w.islandAt(c.t.x, c.t.y))) continue;
+    const k = sight.record(race, c.t.id);
+    if (!k) continue;
+    for (const group of [war, trans]) {
+      let pick: Entity | undefined, at: [number, number, number] | null = null;
+      for (const u of group) { const p = lookPoint(ai, u, k.x, k.y, posts); if (p && (!at || p[2] < at[2])) { pick = u; at = p; } }
+      if (!pick || !at) continue;
+      if (typeOf(pick) === ShipType.Transport) w.logistics.assign(pick, AiJob.Explore, 1, [at[0], at[1], 0, 0, 0, 0]);
+      const d = job(ai, pick)!.data;
+      d[0] = at[0]; d[1] = at[1]; d[LT_TOWN] = k.id + 1; d[LT_START] = w.tick;
+      ai.walk(pick, at[0], at[1]);
+      return;
+    }
+  }
+}
+
+/** the look by ship of the nation's think now (for tests): the id of the ship that started a look trip, -1 none */
+export function shipLookNow(plus: AiPlus, race: number): number {
+  const ai = plus.ai, ps = ai.players[race];
+  if (!ps || !plus.sight || !ai.w.addon) return -1;
+  const towns = townsOf(ai, race);
+  shipLook(plus, ps, towns, rankTargets(plus, ps, milNation(plus, race), viewFor(ai, race), towns));
+  for (const e of ai.w.entities) if (e.kind === KIND_UNIT && e.alive && e.owner === race && ai.w.isShip(e) && lookTripOf(ai, e) >= 0) return e.id;
+  return -1;
+}
+
+/**
+ * A ship's look trip (the explore job, from `shipPatrol`): the trip is over once the knowledge has a
+ * look at the town hall since the trip started, or the town is gone, no longer hostile, or the trip has
+ * run LOOK_TRIP_MAX ticks; then a warship patrols again (undefined: the patrol's next leg) and a
+ * transport sails back to the coast of its town and ends the job. Otherwise a ship within its sight of
+ * the town hall waits for the knowledge's next update, one elsewhere sails to the look point again.
+ */
+function lookTrip(plus: AiPlus, u: Entity, j: Job): number | undefined {
+  const ai = plus.ai, w = ai.w, d = j.data, race = raceOf(u);
+  const k = plus.sight!.record(race, d[LT_TOWN] - 1);
+  const t = k ? w.economy.towns[k.id] : undefined;
+  const over = !k || !t || !t.alive || k.look >= d[LT_START] || !ai.hostile(race, k.race) || w.tick - d[LT_START] > LOOK_TRIP_MAX;
+  if (!over) {
+    const [x, y] = ai.cell(u);
+    if (inSightDisc(ai, x, y, k!.x, k!.y, w.rules.get(u.oid)?.radius ?? 0)) return SIGHT_EVERY;
+    if (ai.walk(u, d[0], d[1])) return 10;
+  }
+  d[LT_TOWN] = 0; d[LT_START] = 0;
+  if (typeOf(u) !== ShipType.Transport) return undefined;
+  const home = w.economy.town(u.town);
+  const coast = home && home.alive ? homeCoast(ai, home) : null;
+  if (coast) ai.walk(u, coast[0], coast[1]);
+  return w.combat.endUnitJob(u);
 }

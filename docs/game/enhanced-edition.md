@@ -1647,7 +1647,7 @@ for the computer player:
 | 23 | the computer's army and defence walks are plain follow-path walks, not player orders, so the walkers answer strikes and the help rule on the way; a player's move order suppresses retaliation and fleeing while it lasts (his way around it is the patrol button); the Classic army's shared-cell group move exists only for computer armies | `combat.md` 7.2 ("What is a player order"); `units-and-jobs.md` 4.7 "Moves of a computer army"; `ai-plus/military.ts` `moveGroup` | small advantage (or just different) | not measured | listed |
 | 24 | attack assignment: the army and the defence give each fighter an attack on a target chosen anywhere (with the retarget flag, like a player's attack); a player's attack order is a click on a drawn target | `fog-of-war.md` 6; `ai-plus/military.ts` `assignTargets`, `respond` | information advantage | part of 10 | **vision** for the army and the raids (targets in sight or seen); the defence answers its intruder records (row 12) |
 | 25 | add-on navy: units of a computer nation file transport requests and wait at the shore, the naval planner sends ships and ferries them; a player loads and steers his ships himself | `addon.md` 8; `Naval` requests | neutral (an automation of ship orders) | add-on only | listed |
-| 26 | the computer's scouts use the explore job (0x28), which no player command creates; it keeps no exploration memory | `fog-of-war.md` 6; ADT 2.3 | neutral (cosmetic) | - | under **vision** the explorers go to unexplored land and look at known towns (a player's move orders) |
+| 26 | the computer's scouts use the explore job (0x28), which no player command creates; it keeps no exploration memory | `fog-of-war.md` 6; ADT 2.3 | neutral (cosmetic) | - | under **vision** the explorers go to unexplored land and look at known towns (a player's move orders); from round 6 in the add-on also a ship's look trip across the water (a warship or an idle transport sails to where its sight covers a town hall) and an explorer carried across by transport (row 25's requests) |
 
 Searched and not found (as ADT 1.15 for the original): no extra money, goods (beyond 4 and 5),
 units, training price or speed, research speed, combat values or vision for computer players.
@@ -1669,7 +1669,7 @@ each off by default, each giving every Enhanced computer town one rule of a huma
 | hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7); and (step 2 round 2, below) the computer player keeps no porter gang and two haulers back from the training | `Logistics.haulGroup`, `Economy.foundTown`; `ai-plus/planner.ts` `porterGang`, `ai-town.ts` `trainOne`, `haulers` |
 | foreignluxone | 16 | not a human rule: variant A of the foreign-luxury rule (step 2 round 3, below), for every town (human and computer): the open luxuries of the other races count as one open need in needs%. Since December 2026 the Enhanced rule R7, so the bit changes nothing | `Economy.openNeedsCounted` |
 | foreignluxnone | 32 | variant B: they do not count in needs% at all (wins over R7) | `Economy.openNeedsCounted` |
-| vision | 64 | the computer nations keep a knowledge of the map (in sight, explored, known towns, seen buildings, first contact), and the Enhanced computer player acts only on it: targets, army, raids, threat, founding sites, opinions, watchtowers, explorers (step 2 round 4, below) | `ai-plus/sight.ts`; `ai-plus/military.ts`, `expansion.ts` `townSite`, `diplomacy.ts`, `sites.ts` `towerSite` |
+| vision | 64 | the computer nations keep a knowledge of the map (in sight, explored, known towns, seen buildings, first contact), and the Enhanced computer player acts only on it: targets, army, raids, threat, founding sites, opinions, watchtowers, explorers (step 2 round 4, below); in the add-on (round 6) a ship sails to look at a target across the water and a transport carries an explorer over to look at a town hall no ship can see | `ai-plus/sight.ts`; `ai-plus/military.ts` (round 6: `shipLook`, `lookTrip`, `ferryScout`), `expansion.ts` `townSite`, `diplomacy.ts`, `sites.ts` `towerSite` |
 
 Stored in the snapshot from version 31 only when set (older saves load with none; the two variant
 bits of round 3 are new values of the same field, so no new version: an older build drops them; the
@@ -2343,6 +2343,132 @@ that asks for it, without a guard for the wood reserve; round 3 saw one wood fla
 of twelve worlds against a copy without the wood deliveries (section 4): 1.3..4.8 % of the wood goes
 straight to the works, the store is at 0 wood in about 1 % of the samples of the towns with a works
 either way, and no town stood at 0 wood for 5,000 ticks in either. No guard was added.
+
+**Step 2, round 6: the look across the water (December 2026, our build).** The follow-up of round 4
+found that under the vision switch the computer player almost never attacks across the water: a main
+attack needs a look at the target's town hall in the last DEF_FRESH (6,000) ticks (round 4, part 1), and
+the explorers look only on their own island. The maintainer's decision 1 of that follow-up: a look by
+ship, a look a human player could make, counted because the ship really saw the town hall (through the
+knowledge's own update, `Sight.update`: the town hall's cell in a disc of one of the nation's sight
+sources), with no launch on old or remembered defence and no change to the defence estimate (a later
+round; it moves the same launch decision).
+
+*What the docs give (no reverse engineering was needed):* the ships' sight radii (`odb.md`: fishing
+boat 8, light warship 8 / 10 / 8 for the three races, heavy warship 12 / 12 / 10, transport 12; a ship's
+disc is its unit disc of `fog-of-war.md` 2, units inside a ship see nothing), the ships' grid (open sea
+without objects, `addon.md` 2.3), the naval planner's requests, which carry the computer player's units
+across the water (`addon.md` 8.4, inventory row 25), the Enhanced warship patrol (2.11) and round 4's
+explorers.
+
+*How far a ship sees, measured first.* Of the 220 towns of the island free plays of 27 different worlds
+(seeds 1..30, of which 1, 5 and 8 re-roll to the worlds of 29, 7 and 11, section 4; every town that existed
+at a 5,000-tick sample, every switch off), the town hall's cell lies within 8 cells of a cell a ship may use
+for 20 %, within 10 for 32 %, within 12 (a transport's sight) for 44 %, within 15 for 59 %. So a look from
+the sea reaches at most about two towns in five; most town halls stand inland. A probe of the build with
+the ship's look alone (six seeds, vision, every 150 ticks) found the stale targets across the water inland
+(no ship cell within 12 of any of them) in 74 % of the samples that had one.
+
+*1. The look by ship* (`shipLook`, `lookTrip`, `lookPoint` in `ai-plus/military.ts`; vision switch,
+add-on worlds; every think of the nation, while none of its ships is on a look trip):
+
+- **Which town.** Of the attack targets in their order (`rankTargets`), the first that was not looked at
+  in the last DEF_FRESH ticks and stands on an island without a town of the nation, and whose town hall a
+  free ship of the nation can see from the sea (the launch takes any target with a fresh look, so not only
+  the town the rally faces).
+- **Which ship.** A warship of the economy gang on its patrol (2.11) first, the one nearest its look
+  point; else a transport the naval planner holds idle (state 1, no passengers, no job). The planner takes
+  such a transport back at once when it needs it (its request service and a new request give it the
+  sail-to-coast job, which ends the trip), so an army never waits for a look; a transport working for the
+  planner is never taken.
+- **Where.** The look point (`lookPoint`): of the cells a ship may use in the ship's own sea within its
+  sight of the town hall (dx² + dy² < r², the knowledge's disc), the one outside the range + 4 of every
+  outpost the nation has seen, then one with a cell's margin inside the disc (the walk may end next to its
+  goal), then the nearest to the ship.
+- **The trip** (the ship's explore job 0x28 with the target and the start tick in its data; for a
+  transport the job is given for the trip): the ship sails to the look point; there it waits for the
+  knowledge's next update (every 50 ticks); the trip is over once the knowledge has a look at the town
+  hall since the trip started, or the town is gone or no longer hostile, or after LOOK_TRIP_MAX (6,000)
+  ticks. Then a warship patrols again and a transport sails back to the coast of its town (the first ship
+  cell of a spiral around its town hall) and its job ends.
+- **The look is the knowledge's**: nothing in the computer player writes a look; the defence seen is what
+  the ship's disc covers then, as for any look (round 4).
+
+*2. The explorer want* (`scoutLook`): a look keeps an explorer wanted only when an explorer can make it:
+the town the rally faces stands on the landmass (add-on worlds: the island) of one of the nation's towns,
+or it is the carried explorer's look below. On maps without water between the towns every target is on
+such a landmass, so nothing changes there.
+
+*3. The carried explorer* (`ferryScout`, `ferryLook`; the gate `SCOUT_FERRY`; measured on its own,
+section 4): for a town the rally faces on an island without a town of the nation, whose town hall none of
+the nation's transports (the largest sight of the ships) can see from the sea, while the nation has a
+transport: one scout of the nation at a time, the explorer nearest the town first, else a free scout, asks
+the naval planner for a ship from his cell to the town hall (a transport request of one unit, the computer
+player's way to carry units, inventory row 25) and waits; put ashore on the town's island he gets the
+explore job, whose next leg is the look (`scoutGoal`: the town the rally faces now stands on his island),
+and he stays there as an explorer. A scout still waiting for a ship to an island the look no longer needs
+goes back to exploring; none is sent while a scout of the nation stands on that island or is on his way.
+The explorer want counts the scout on his way (waiting, boarding, aboard, leaving the ship).
+
+*State.* None of its own: the look trip is in the ship's explore job (the target and the start tick in two
+more data slots, saved and hashed with the job like any job's data), the carried explorer is a scout with a
+transport request; everything else is read from the world and the knowledge each think. No new snapshot
+version.
+
+*Not built:* exploring other coasts by ship for a nation that knows no reachable foreign town: in the new
+baselines (section 4) first contact on the island maps comes about as early with the switch as without it,
+and one to five nations of 90 never know a town they can reach, with and without the switch alike, so it was
+not the bottleneck.
+
+*Smaller leaks* (as round 4 listed its own): the look point and the carried explorer's test read the
+ships' grid and the seas (`shipBlocked`, `Naval.seaComp`) around a known town hall whose coast the nation
+may never have explored; a player sees the coast on the map only once explored. The look trip's way is the
+engine's ship path over the whole sea, as for any ship order.
+
+*Neutrality.* Everything above acts only under the vision switch in add-on worlds (the explorer want also
+under the switch on other maps, where it reads as before), and draws rand() only for the carried
+explorer's explore job. On a map with ships whose towns all stand on one landmass (Binnenmeer with ships,
+whose towns stand on the mainland) nothing acts either, but only as long as no town stands on another
+island: the island test is the world's, not the map type's, so a town founded across the water there gets
+the look as on the island maps. Checked by hash, section 4 "Human rules, step 2, round 6: measured".
+
+*The island armies that end by a time limit, without the switch (diagnosis, our build without any
+change).* The follow-up of round 4 left open whether the 2.7 armies per nation on the island maps that end
+neither with a town taken nor in a retreat, but by the army's 9,000-tick time limits, are the computer
+armies "stuck at the coast" of the play-testers' reports. A read-only probe of every army (it plays the
+benchmark's island worlds, every switch off and h+f+hauling, 30 seeds; the world hash at the end equal to
+the benchmark's in 60 of 60 runs) classified the members at the last 50-tick sample before the army's end:
+they are. Of the 366 armies across the water with every switch off, 101 ended by a time limit (99 the
+attack limit, 2 the march limit), and at their last sample 86 % of their living fighters stood on their
+home island with an attack order on a building across the water (85 % had been sent to a ship before and
+not taken in); 9 % still waited for a ship, 3 % fought at the target, 1 % were aboard. Such an army had
+at most 3.0 members on the target's island at once (34 of the 99 never one), of 31.8 at the launch; over
+all 366 armies across the water at most 3.1 at once (116 never one) of 26.3. With h+f+hauling the same
+picture (114 attack limits, 77 % at home with an attack order). The retreats (100) and the other ends look
+alike at their end (69 % of the retreating armies' fighters at home with an attack order). Two causes, one
+after the other:
+
+- **The naval planner drops all but one ship-load.** A ship of the request service sends every waiting unit
+  of the request to its door, five or six get in, and the others are dropped from the request for good (the
+  original's quirk, `addon.md` 8.4, "The ship counter c"); the Enhanced army never asks again for them. So
+  one ship-load crosses per request and island group.
+- **The attack phase orders the rest across the water.** The army leaves its march for the attack phase 600
+  ticks after reaching its staging point once none of its members has the wait job any more (a median
+  1,200 ticks after the launch for these armies), and the assault (`assignTargets`) then gives every member
+  outside a ship and not waiting an attack order on the target's buildings, on the target's island: in
+  add-on worlds without the landmass filter of 2.9. A unit with an attack order on a target it cannot reach
+  walks to its own coast and stands there until the attack limit ends the army: the "stuck at the coast".
+
+*A fix, proposed as its own change* (the live Enhanced game; not in this build, delivered separately): in
+the Enhanced Edition the boarding step sends only as many waiting units as the ship has free places, and an
+entry that cannot board (dead, aboard, inside) leaves the list without using a place, so the rest stay on
+the open request with their wait job for the next ship or the next trip (the request service sends the next
+idle ship at once); members of an army standing idle on another island than its staging point (a ship
+left without them) ask for a ship again, as at the launch; and in add-on worlds the army's attack orders
+and its priests' healing go only to the members on the target's island. Classic keeps the original's
+planner. Measured in section 4: no army stands at the coast any more, and the island wars get bloodier
+(more towns taken, more nations dead, more fighters left across the water after an army ends); a variant
+that also ships the field army's idle units home across the water was measured and is not proposed (it
+loses the transports that fetch them).
 
 ## 3. Phases
 
@@ -4695,6 +4821,240 @@ nations of three computer players are the X case (2..7 stones left on the map).
    with the benchmark fix alone: future rounds should judge that mode by the raids before 25,000 / 30,000
    ticks as much as by the median.
 
+**Human rules, step 2, round 6: measured (December 2026, 2.13 "Step 2, round 6").** Three computer players
+at war (no peace time), Normal, 120,000 ticks, free-play menu defaults, seeds 1..30, on the two maps with
+water of the follow-up of round 4: the island free play (`--addon`) and Binnenmeer with ships (`--maptype 2
+--seafaring`); every switch off, vision, h+f+hauling, h+f+hauling+vision; means per computer nation (90 per
+row). On the island free play the seeds 1, 5 and 8 re-roll (the world builder retries a seed whose
+populator fails) to the worlds of the seeds 29, 7 and 11, so a row of 30 seeds holds 27 different worlds
+and three of them twice; the rows of every arm share that.
+
+*The benchmark's new columns* (2.13 round 6, read-only, also without the switch): how the armies ended (town
+taken, retreat, the march or attack limit, other: a truce, the relation, the nation's end), all and those
+across the water; the observer's fresh looks across the water (a look at the town hall of a known town on
+no island of the nation's towns whose previous look was more than 6,000 ticks before or never), with a ship
+and with a scout of the nation seeing the town hall at that update; the ticks with a fresh look at any
+known town across the water; ship trips toward a look (a ship whose path ends within its sight of such a
+town hall, once per ship and town: a transport that carries an army there counts too, so the rows without
+the switch show some); the scouts that stood on an island without a town of the nation; warships and
+transports lost; the fighters standing on an island without a town of the nation at the end (left behind
+by an army); the ceiling of a look from the sea (ticks with a hostile known town across the water whose town
+hall lies within a transport's sight of a cell a ship may use). The tool with these columns, minus the two
+scout columns added last, gives the same world hash at every report as the tool of 2b97462 in all 240
+baseline runs below (8,880 reports); the final tool is checked by the neutrality runs (below).
+
+*The new baselines* (the benchmark of round 5, which draws no random numbers; the two halves of the seeds
+as the noise):
+
+| run | people (median) | dead | first army / raid (median; never) | armies (won / back) | across the water: launched / landed | army ends across: taken / retreat / time limits / other | rally faced a town across: ticks / with a fresh look | ticks with a fresh look at a town across | explorers at the end | first contact per pair (median; never) | transports lost | fighters stranded at the end |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| island free play, every switch off | 253 (med 244) | 3 | 26,750 / 42,050 (never 31 / 79) | 4.50 (0.49 / 1.13) | 4.07 / 2.96 | 0.31 / 1.11 / 1.12 / 1.23 | 41,561 / 10,081 | 37,534 | 0.64 | 14,050 (0) | 0.96 | 2.8 |
+| island free play, every switch off, seeds 1..15 | 263 (med 264) | 1 | 25,850 / 20,300 (never 15 / 43) | 4.56 (0.49 / 0.93) | 4.29 / 3.27 | 0.38 / 0.93 / 1.31 / 1.33 | 45,892 / 10,759 | 28,991 | 0.69 | 13,650 (0) | 0.93 | 2.9 |
+| island free play, every switch off, seeds 16..30 | 243 (med 233) | 2 | 30,200 / 45,200 (never 16 / 36) | 4.44 (0.49 / 1.33) | 3.84 / 2.64 | 0.24 / 1.29 / 0.93 / 1.13 | 37,230 / 9,402 | 46,078 | 0.60 | 15,750 (0) | 0.98 | 2.6 |
+| island free play, vision | 232 (med 191) | 0 | 41,750 / 52,550 (never 83 / 88) | 0.43 (0.00 / 0.08) | 0.43 / 0.39 | 0.00 / 0.08 / 0.20 / 0.14 | 33,197 / 1,906 | 16,917 | 1.07 | 14,550 (1) | 0.19 | 0.1 |
+| island free play, vision, seeds 1..15 | 238 (med 201) | 0 | 48,200 / 52,550 (never 42 / 44) | 0.18 (0.00 / 0.04) | 0.18 / 0.11 | 0.00 / 0.04 / 0.02 / 0.11 | 36,720 / 80 | 14,268 | 1.04 | 13,850 (0) | 0.18 | 0.1 |
+| island free play, vision, seeds 16..30 | 226 (med 191) | 0 | 26,150 / 75,200 (never 41 / 44) | 0.69 (0.00 / 0.11) | 0.69 / 0.67 | 0.00 / 0.11 / 0.38 / 0.18 | 29,673 / 3,731 | 19,566 | 1.09 | 16,800 (1) | 0.20 | 0.2 |
+| island free play, h+f+hauling | 204 (med 187) | 7 | 39,350 / 57,650 (never 31 / 76) | 3.90 (0.52 / 0.98) | 3.71 / 2.86 | 0.40 / 0.96 / 1.27 / 0.88 | 44,765 / 10,317 | 27,068 | 0.60 | 18,800 (0) | 0.47 | 4.6 |
+| island free play, h+f+hauling, seeds 1..15 | 202 (med 187) | 2 | 39,350 / 67,700 (never 15 / 40) | 4.02 (0.49 / 0.98) | 3.82 / 3.24 | 0.31 / 0.98 / 1.33 / 0.98 | 42,184 / 10,651 | 28,907 | 0.69 | 16,650 (0) | 0.38 | 5.2 |
+| island free play, h+f+hauling, seeds 16..30 | 207 (med 189) | 5 | 37,550 / 54,950 (never 16 / 36) | 3.78 (0.56 / 0.98) | 3.60 / 2.47 | 0.49 / 0.93 / 1.20 / 0.78 | 47,346 / 9,982 | 25,229 | 0.51 | 20,050 (0) | 0.56 | 4.0 |
+| island free play, h+f+hauling+vision | 203 (med 185) | 0 | 29,300 / - (never 82 / 90) | 0.51 (0.02 / 0.16) | 0.49 / 0.40 | 0.02 / 0.16 / 0.17 / 0.11 | 29,804 / 1,847 | 9,948 | 1.00 | 18,850 (1) | 0.04 | 0.2 |
+| island free play, h+f+hauling+vision, seeds 1..15 | 205 (med 197) | 0 | 29,300 / - (never 42 / 45) | 0.33 (0.00 / 0.11) | 0.31 / 0.27 | 0.00 / 0.11 / 0.11 / 0.07 | 30,020 / 1,293 | 7,519 | 1.00 | 16,600 (1) | 0.02 | 0.0 |
+| island free play, h+f+hauling+vision, seeds 16..30 | 201 (med 182) | 0 | 35,150 / - (never 40 / 45) | 0.69 (0.04 / 0.20) | 0.67 / 0.53 | 0.04 / 0.20 / 0.22 / 0.16 | 29,588 / 2,400 | 12,378 | 1.00 | 19,600 (0) | 0.07 | 0.4 |
+
+| run | people (median) | dead | first army / raid (median; never) | armies (won / back) | across the water | explorers at the end | first contact per pair (median; never) | transports at the end |
+|---|---|---|---|---|---|---|---|---|
+| Binnenmeer with ships, every switch off | 287 (med 330) | 18 | 40,400 / 38,600 (never 16 / 14) | 5.66 (1.61 / 2.54) | 0.01 | 0.40 | 12,150 (0) | 5.6 |
+| Binnenmeer with ships, every switch off, seeds 1..15 | 285 (med 340) | 8 | 42,800 / 41,000 (never 8 / 6) | 5.44 (1.78 / 2.09) | 0.00 | 0.38 | 12,250 (0) | 6.4 |
+| Binnenmeer with ships, every switch off, seeds 16..30 | 290 (med 318) | 10 | 39,050 / 38,600 (never 8 / 8) | 5.87 (1.44 / 3.00) | 0.02 | 0.42 | 11,550 (0) | 4.8 |
+| Binnenmeer with ships, vision | 276 (med 315) | 22 | 36,350 / 36,200 (never 33 / 35) | 3.44 (1.26 / 1.29) | 0.00 | 0.29 | 13,350 (0) | 4.9 |
+| Binnenmeer with ships, vision, seeds 1..15 | 273 (med 315) | 11 | 36,650 / 35,600 (never 18 / 22) | 3.09 (1.20 / 1.11) | 0.00 | 0.27 | 13,100 (0) | 4.7 |
+| Binnenmeer with ships, vision, seeds 16..30 | 280 (med 321) | 11 | 33,500 / 36,800 (never 15 / 13) | 3.80 (1.31 / 1.47) | 0.00 | 0.31 | 13,600 (0) | 5.0 |
+| Binnenmeer with ships, h+f+hauling | 258 (med 283) | 17 | 41,300 / 36,050 (never 20 / 16) | 6.09 (1.33 / 3.02) | 0.06 | 0.33 | 12,600 (0) | 3.7 |
+| Binnenmeer with ships, h+f+hauling, seeds 1..15 | 260 (med 290) | 8 | 41,750 / 36,800 (never 10 / 8) | 6.09 (1.33 / 3.11) | 0.11 | 0.36 | 12,950 (0) | 3.9 |
+| Binnenmeer with ships, h+f+hauling, seeds 16..30 | 256 (med 240) | 9 | 41,300 / 36,050 (never 10 / 8) | 6.09 (1.33 / 2.93) | 0.00 | 0.31 | 12,350 (0) | 3.4 |
+| Binnenmeer with ships, h+f+hauling+vision | 245 (med 276) | 19 | 39,050 / 39,050 (never 30 / 28) | 4.20 (1.12 / 2.11) | 0.00 | 0.28 | 13,150 (0) | 3.7 |
+| Binnenmeer with ships, h+f+hauling+vision, seeds 1..15 | 225 (med 256) | 11 | 38,150 / 37,400 (never 15 / 17) | 3.98 (1.11 / 1.98) | 0.00 | 0.47 | 13,250 (0) | 4.2 |
+| Binnenmeer with ships, h+f+hauling+vision, seeds 16..30 | 266 (med 291) | 8 | 40,250 / 39,200 (never 15 / 11) | 4.42 (1.13 / 2.24) | 0.00 | 0.09 | 13,150 (0) | 3.1 |
+
+- **The noise** (the halves of 15 seeds): on the island free play the armies across the water launched per
+  nation 4.29 / 3.84 with every switch off, 0.18 / 0.69 with vision, 3.82 / 3.60 with h+f+hauling and 0.31 /
+  0.67 with h+f+hauling+vision; people 8 % apart at most (263 / 243); dead nations 1 / 2, 0 / 0, 2 / 5, 0 / 0;
+  the median first army up to 4,350 ticks apart with every switch off and 22,000 with vision (only 7 and 8
+  nations of 90 launched any army there, so that median says little). On Binnenmeer people up to 41 apart
+  (225 / 266, h+f+hauling+vision), dead 8..11 per half.
+- **Against the old island numbers** (1ed0785, the benchmark that drew random numbers, five seeds): armies
+  across the water 4.07 / 0.43 / 3.71 / 0.49 per nation instead of 4.3 / 0.1 / 3.1 / 0.0; the look on the
+  town the rally faces, while it faced one across the water, fresh during 1,906 of 33,197 ticks (vision) and
+  1,847 of 29,804 (h+f+hauling+vision) instead of 1,273 of 36,553 and 0. The picture of the follow-up holds:
+  under the switch the island nations attack across the water about a tenth as often.
+- **First contact is not the bottleneck**: the median first contact per pair with the switch (14,550 and
+  18,850 ticks) is within 500 ticks of the rows without it, one pair of 90 never met, and one to five nations
+  of 90 never knew a town they could reach by 2.9's rule, with and without the switch (the remote island of
+  the follow-up). So no exploring of other coasts by ship was built (2.13 round 6).
+- **The ceiling of a look from the sea**: while the rally faced a town across the water (33,197 and 29,804
+  ticks per nation), its town hall lay within a transport's sight of a cell a ship may use during 15,437 and
+  16,522 of them, about half.
+- **Binnenmeer with ships**: as in the follow-up no army crossed (all towns stand on the mainland or close
+  to it); many nations die on this map, 17..22 of 90 in every row (with and without the switch), against 0..7
+  on the island maps.
+
+*The island armies that end by a time limit (Phase A, every switch off and h+f+hauling; a read-only probe of
+every army, 30 seeds, the world hash at the end equal to the benchmark's in 60 of 60 runs; the members of an
+army at the last 50-tick sample before its end; "sent to a ship" = given the go-to job to a ship by the
+planner's boarding step at some time of the army):*
+
+| run | armies across the water (ended) | ended: taken / retreat / time limits / no longer hostile / other | the time-limit armies' fighters at the end: at home with an attack order (sent to a ship) / at home waiting / at home idle (sent to a ship) / aboard / at the target | members on the target's island at once (mean; never) |
+|---|---|---|---|---|
+| every switch off | 340 | 28 / 100 / 101 / 40 / 71 | 86 % (85 % sent) / 9 % / 2 % / 1 % / 3 % | 3.1 (116) |
+| every switch off, with the fix | 303 | 52 / 125 / 26 / 56 / 44 | 0 % (0 % sent) / 52 % / 0 % / 6 % / 41 % | 6.8 (81) |
+| h+f+hauling | 315 | 36 / 86 / 114 / 23 / 56 | 81 % (77 % sent) / 7 % / 2 % / 1 % / 8 % | 3.6 (97) |
+| h+f+hauling, with the fix | 302 | 62 / 133 / 43 / 41 / 23 | 0 % (0 % sent) / 49 % / 1 % / 9 % / 30 % | 6.4 (70) |
+
+The armies with every switch off had 26.3 members at the launch on average, 31.8 those that ended by the
+attack limit. With h+f+hauling the same picture: 114 armies across the water ended by the attack limit, and
+77 % of their fighters stood at home with an attack order on a target across the water.
+
+*The proposed fix of the island armies* (a scratch tree: 2b97462 with the fix, the patch delivered with
+this round, not in this build; the probe above on it, 60 of 60 runs with the benchmark's world hash; the
+benchmark on the same 30 seeds; "the pool shipped home" = a variant that also sends the field army's idle
+units standing on another island than their goal back by ship, measured and not proposed):
+
+| run | people (median) | dead | first army / raid (median; never) | armies (won / back) | across the water: launched / landed | army ends across: taken / retreat / time limits / other | rally faced a town across: ticks / with a fresh look | ticks with a fresh look at a town across | explorers at the end | first contact per pair (median; never) | transports lost | fighters stranded at the end |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| every switch off: baseline | 253 (med 244) | 3 | 26,750 / 42,050 (never 31 / 79) | 4.50 (0.49 / 1.13) | 4.07 / 2.96 | 0.31 / 1.11 / 1.12 / 1.23 | 41,561 / 10,081 | 37,534 | 0.64 | 14,050 (0) | 0.96 | 2.8 |
+| every switch off: **the fix** | 238 (med 200) | 6 | 27,350 / 53,000 (never 32 / 76) | 3.91 (0.76 / 1.39) | 3.48 / 2.64 | 0.58 / 1.39 / 0.29 / 1.11 | 35,312 / 8,363 | 34,826 | 0.61 | 14,050 (0) | 0.92 | 9.5 |
+| every switch off: the fix with the pool shipped home | 232 (med 224) | 9 | 29,450 / 39,650 (never 33 / 77) | 4.01 (0.69 / 1.74) | 3.56 / 2.74 | 0.48 / 1.64 / 0.36 / 1.00 | 35,668 / 7,777 | 33,243 | 0.61 | 14,150 (0) | 3.39 | 0.7 |
+| h+f+hauling: baseline | 204 (med 187) | 7 | 39,350 / 57,650 (never 31 / 76) | 3.90 (0.52 / 0.98) | 3.71 / 2.86 | 0.40 / 0.96 / 1.27 / 0.88 | 44,765 / 10,317 | 27,068 | 0.60 | 18,800 (0) | 0.47 | 4.6 |
+| h+f+hauling: **the fix** | 196 (med 171) | 11 | 39,200 / 54,200 (never 33 / 77) | 3.64 (0.81 / 1.48) | 3.49 / 2.77 | 0.69 / 1.48 / 0.48 / 0.71 | 45,394 / 8,966 | 24,304 | 0.56 | 18,800 (0) | 0.91 | 11.2 |
+| h+f+hauling: the fix with the pool shipped home | 194 (med 175) | 15 | 39,350 / 54,350 (never 31 / 73) | 4.12 (0.87 / 1.88) | 3.80 / 3.02 | 0.69 / 1.82 / 0.43 / 0.67 | 41,266 / 9,053 | 24,042 | 0.59 | 18,800 (0) | 2.18 | 1.5 |
+| vision: baseline | 232 (med 191) | 0 | 41,750 / 52,550 (never 83 / 88) | 0.43 (0.00 / 0.08) | 0.43 / 0.39 | 0.00 / 0.08 / 0.20 / 0.14 | 33,197 / 1,906 | 16,917 | 1.07 | 14,550 (1) | 0.19 | 0.1 |
+| vision: **the fix** | 231 (med 188) | 0 | 41,750 / 75,200 (never 82 / 87) | 0.22 (0.03 / 0.06) | 0.21 / 0.14 | 0.03 / 0.06 / 0.04 / 0.08 | 31,669 / 833 | 15,530 | 1.06 | 14,550 (1) | 0.18 | 0.5 |
+| h+f+hauling+vision: baseline | 203 (med 185) | 0 | 29,300 / - (never 82 / 90) | 0.51 (0.02 / 0.16) | 0.49 / 0.40 | 0.02 / 0.16 / 0.17 / 0.11 | 29,804 / 1,847 | 9,948 | 1.00 | 18,850 (1) | 0.04 | 0.2 |
+| h+f+hauling+vision: **the fix** | 201 (med 182) | 1 | 32,000 / - (never 82 / 90) | 0.40 (0.02 / 0.14) | 0.40 / 0.28 | 0.02 / 0.14 / 0.00 / 0.22 | 28,652 / 996 | 9,602 | 0.99 | 18,850 (1) | 0.08 | 0.7 |
+
+- **The cause is gone**: with the fix no fighter of an army stands at home with an attack order at its end
+  (86 % and 81 % before); the time-limit ends across the water fall from 101 to 26 and from 114 to 43 (the
+  probe), from 1.12 to 0.29 and from 1.27 to 0.48 per nation (the benchmark); the armies have 6.8 and 6.4
+  members on the target's island at once instead of 3.1 and 3.6; what still ends by the time limit is an
+  army waiting for its ferry (about half of its fighters still on the request at the end: one or two
+  transports per nation carry five at a time).
+- **The wars across the water get bloodier**: towns taken by armies across the water 0.58 and 0.69 per nation
+  instead of 0.31 and 0.40, retreats 1.39 and 1.48 instead of 1.11 and 0.96, fighters lost 44.7 and 32.3
+  instead of 27.8 and 17.0, towns lost 0.62 and 0.67 instead of 0.37 and 0.39, dead nations 6 and 11 of 90
+  instead of 3 and 7 (the halves of the fix: 3 / 3 and 4 / 7), people 6 % and 4 % fewer (within the noise of
+  the halves, 8 %). The first army is not earlier (27,350 and 39,200 ticks).
+- **Fighters left across the water**: an army that ends walks its members to the rally, which those on the
+  target's island cannot reach, so the fighters standing on an island without a town of their nation at the
+  end rise from 2.8 and 4.6 to 9.5 and 11.2 per nation. Shipping the pool home (the variant) brings them back
+  (0.7 and 1.5) but the transports that fetch them at the enemy's coast are lost: 3.39 and 2.18 per nation
+  instead of 0.92 and 0.91, and dead nations 9 and 15. So the variant is not proposed.
+- **Under the vision switch** the fix alone changes little (armies across the water are rare there without
+  round 6: 0.21 and 0.40 per nation against 0.43 and 0.49, within the noise of those rows); with round 6, below.
+
+*Round 6 against the baselines* (island free play, 30 seeds; "the ship's look alone" = the build with
+`SCOUT_FERRY` off; "with the fix of the island armies" = round 6 with the proposed fix above applied on top;
+the look columns of the rows without the switch are the observer's):
+
+| run | people (median) | dead | first army / raid (median; never) | armies (won / back) | across the water: launched / landed | rally faced a town across: ticks / with a fresh look | ticks with a fresh look at a town across | fresh looks across (with a ship / a scout seeing the town hall) | ship look trips | scouts carried over | army ends across: taken / retreat / time limits / other | explorers at the end | first contact per pair (median; never) | warships / transports lost | fighters stranded at the end |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| every switch off: baseline | 253 (med 244) | 3 | 26,750 / 42,050 (never 31 / 79) | 4.50 (0.49 / 1.13) | 4.07 / 2.96 | 41,561 / 10,081 | 37,534 | 2.4 (0.5 / -) | 1.0 | - | 0.31 / 1.11 / 1.12 / 1.23 | 0.64 | 14,050 (0) | 0.10 / 0.96 | 2.8 |
+| vision: baseline | 232 (med 191) | 0 | 41,750 / 52,550 (never 83 / 88) | 0.43 (0.00 / 0.08) | 0.43 / 0.39 | 33,197 / 1,906 | 16,917 | 0.5 (0.3 / -) | 0.8 | - | 0.00 / 0.08 / 0.20 / 0.14 | 1.07 | 14,550 (1) | 0.04 / 0.19 | 0.1 |
+| vision: the ship’s look alone | 231 (med 158) | 0 | 32,750 / - (never 60 / 90) | 1.44 (0.02 / 0.21) | 1.41 / 1.18 | 34,772 / 7,879 | 27,267 | 2.3 (2.1 / 0.0) | 2.1 | 0.0 | 0.02 / 0.21 / 0.81 / 0.34 | 0.96 | 14,550 (1) | 0.40 / 0.68 | 0.2 |
+| vision: **round 6** (the ship’s look and the carried explorer) | 232 (med 185) | 3 | 33,500 / 72,800 (never 40 / 89) | 2.66 (0.11 / 0.40) | 2.58 / 2.04 | 33,903 / 18,653 | 44,205 | 4.2 (2.6 / 1.4) | 2.4 | 1.3 | 0.09 / 0.39 / 1.24 / 0.67 | 0.56 | 14,550 (1) | 0.49 / 1.17 | 1.1 |
+| vision: round 6, seeds 1..15 | 233 (med 160) | 3 | 33,500 / - (never 18 / 45) | 2.51 (0.11 / 0.31) | 2.47 / 2.02 | 36,113 / 19,329 | 44,187 | 4.4 (2.5 / 1.7) | 2.3 | 1.6 | 0.11 / 0.31 / 1.24 / 0.67 | 0.58 | 13,850 (0) | 0.51 / 1.18 | 1.4 |
+| vision: round 6, seeds 16..30 | 232 (med 188) | 0 | 33,950 / 72,800 (never 22 / 44) | 2.80 (0.11 / 0.49) | 2.69 / 2.07 | 31,693 / 17,977 | 44,223 | 4.0 (2.6 / 1.1) | 2.6 | 1.0 | 0.07 / 0.47 / 1.24 / 0.67 | 0.53 | 16,800 (1) | 0.47 / 1.16 | 0.8 |
+| vision: round 6 with the fix of the island armies | 221 (med 203) | 9 | 33,500 / 111,350 (never 40 / 86) | 2.10 (0.30 / 0.78) | 2.07 / 1.58 | 27,003 / 12,642 | 39,056 | 3.3 (1.8 / 1.1) | 2.1 | 1.2 | 0.28 / 0.78 / 0.24 / 0.66 | 0.47 | 14,550 (1) | 0.57 / 1.50 | 4.6 |
+| h+f+hauling: baseline | 204 (med 187) | 7 | 39,350 / 57,650 (never 31 / 76) | 3.90 (0.52 / 0.98) | 3.71 / 2.86 | 44,765 / 10,317 | 27,068 | 2.3 (0.5 / -) | 0.9 | - | 0.40 / 0.96 / 1.27 / 0.88 | 0.60 | 18,800 (0) | 0.10 / 0.47 | 4.6 |
+| h+f+hauling+vision: baseline | 203 (med 185) | 0 | 29,300 / - (never 82 / 90) | 0.51 (0.02 / 0.16) | 0.49 / 0.40 | 29,804 / 1,847 | 9,948 | 0.3 (0.2 / -) | 0.4 | - | 0.02 / 0.16 / 0.17 / 0.11 | 1.00 | 18,850 (1) | 0.08 / 0.04 | 0.2 |
+| h+f+hauling+vision: the ship’s look alone | 197 (med 192) | 1 | 40,700 / 81,200 (never 54 / 83) | 1.79 (0.10 / 0.46) | 1.69 / 1.43 | 26,867 / 9,892 | 25,487 | 2.3 (2.1 / 0.0) | 1.6 | 0.0 | 0.10 / 0.46 / 0.67 / 0.36 | 0.89 | 18,700 (3) | 0.37 / 0.46 | 1.7 |
+| h+f+hauling+vision: **round 6** | 193 (med 174) | 3 | 43,250 / 81,050 (never 48 / 86) | 2.00 (0.16 / 0.54) | 1.92 / 1.62 | 26,312 / 13,596 | 33,534 | 2.9 (2.0 / 0.8) | 1.7 | 0.6 | 0.16 / 0.54 / 0.72 / 0.38 | 0.46 | 18,700 (2) | 0.38 / 0.77 | 1.8 |
+| h+f+hauling+vision: round 6, seeds 1..15 | 202 (med 177) | 1 | 40,850 / 81,050 (never 23 / 42) | 2.04 (0.16 / 0.71) | 1.93 / 1.58 | 27,600 / 13,294 | 34,214 | 2.6 (1.7 / 0.8) | 1.5 | 0.7 | 0.16 / 0.71 / 0.58 / 0.38 | 0.44 | 16,600 (1) | 0.40 / 0.71 | 1.8 |
+| h+f+hauling+vision: round 6, seeds 16..30 | 184 (med 174) | 2 | 44,900 / 81,050 (never 25 / 44) | 1.96 (0.16 / 0.38) | 1.91 / 1.67 | 25,023 / 13,897 | 32,854 | 3.2 (2.4 / 0.7) | 1.9 | 0.6 | 0.16 / 0.38 / 0.87 / 0.38 | 0.47 | 19,600 (1) | 0.36 / 0.82 | 1.7 |
+| h+f+hauling+vision: round 6 with the fix of the island armies | 193 (med 173) | 5 | 45,500 / 43,400 (never 42 / 89) | 1.94 (0.14 / 1.06) | 1.93 / 1.49 | 24,181 / 11,215 | 31,013 | 2.4 (1.6 / 0.6) | 1.5 | 0.7 | 0.14 / 1.06 / 0.16 / 0.56 | 0.49 | 18,700 (2) | 0.36 / 1.12 | 2.3 |
+
+- **Armies across the water** (launched / landed per nation): with vision 2.58 / 2.04 instead of 0.43 / 0.39,
+  63 % / 69 % of the row with every switch off (4.07 / 2.96); with h+f+hauling+vision 1.92 / 1.62 instead of
+  0.49 / 0.40, 52 % / 57 % of h+f+hauling (3.71 / 2.86). The halves of the seeds give 2.47 / 2.69 and 1.93 /
+  1.91 launched. The ship's look alone gave 1.41 / 1.18 and 1.69 / 1.43.
+- **The look**: the town the rally faced across the water had a fresh look during 18,653 of 33,903 ticks
+  (vision) and 13,596 of 26,312 (h+f+hauling+vision) per nation, against 1,906 and 1,847 in the baselines,
+  more than the observer counts without the switch (10,081 and 10,317, where nothing looks on purpose); any
+  town across the water 44,205 and 33,534 ticks against 16,917 and 9,948. Per nation 4.2 and 2.9 fresh looks
+  across the water, 2.6 and 2.0 of them with a ship seeing the town hall and 1.4 and 0.8 with a scout; 2.4 and
+  1.7 ship trips; 1.3 and 0.6 scouts that stood on an island without a town of the nation. The ship's look
+  alone reached 7,879 and 9,892 ticks on the town the rally faced: the town halls a ship can see.
+- **The explorer want** (a probe of ten seeds, read-only, the world hash at the end equal to the
+  benchmark's in 80 of 80 runs; every 150 ticks from 20,000: the scouts the nation's towns want, C[24]):
+  0.12 and 0.11 per nation and sample (12 % and 11 % of the samples want one) instead of 0.42 and 0.29 (42 %
+  and 27 %); on land maps 0.28 and 0.40 (land free play, the same probe). With the ship's look alone 0.07 and
+  0.02. The explorers alive with the explore job at the end fall from 1.07 and 1.00 to 0.56 and 0.46 (the
+  living explorers go on, round 4; with the ship's look alone 0.96 and 0.89: the want falls, the explorers
+  sent before go on).
+- **People and dead nations**: people 232 and 193 against 232 and 203 (the halves of round 6: 233 / 232 and
+  202 / 184), within the noise; dead nations 3 and 3 of 90 against 0 and 0 in the baselines (the rows
+  without the switch: 3 and 7): the wars across the water come back with their losses (towns lost 0.08 and
+  0.10 per nation against 0.00 and 0.02; without the switch 0.37 and 0.39).
+- **The early game**: the median first army 33,500 and 43,250 ticks against 26,750 and 39,350 with every
+  switch off and with h+f+hauling; nations with an army before 30,000 ticks 18 and 4 of 90 against 32 and 7;
+  no raid before 30,000 ticks in either row. Not earlier.
+- **The cost in ships**: warships lost 0.49 and 0.38 per nation (baselines 0.04 and 0.08), transports 1.17
+  and 0.77 (0.19 and 0.04; without the switch 0.96 and 0.47): the look trips and the crossings.
+- **The armies stuck at the coast come back with the armies**: the time-limit ends across the water rise to
+  1.24 and 0.72 per nation (every switch off 1.12, h+f+hauling 1.27), the cause of Phase A. With the fix on
+  top: 0.24 and 0.16, towns taken by armies across the water 0.28 and 0.14 per nation instead of 0.09 and
+  0.16, launched armies 2.07 and 1.93, dead nations 9 and 5 of 90 (the fix's own side effects, above).
+
+*Neutrality* (the world hash at every report, 37 per run, against the same run of 2b97462 with the same
+tool; the final tool):
+
+- **Every world without the vision bit is unchanged** (round 6 acts only under the switch, in add-on worlds,
+  apart from the explorer want, which reads as before where every target stands on a town's landmass): the
+  island free play with every switch off and with h+f+hauling (seeds 1..10 each), Binnenmeer with ships with
+  every switch off and with h+f+hauling (1..5 each), the land free play with every switch off (1..3), Classic
+  island and land free play given happiness, food, hauling and vision (which Classic ignores; 1..3 each):
+  39 of 39 runs identical.
+- **Vision on maps without water between the towns is unchanged**: the land free play with vision and with
+  h+f+hauling+vision (seeds 1..10 each), Seen, Binnenmeer and Küsten without ships with vision (1..3 each),
+  Binnenmeer with ships with vision and with h+f+hauling+vision (1..10 each): 49 of 49 runs identical. On
+  Binnenmeer with ships this holds for the runs checked, not by construction: a town founded on an island
+  there would get the look (2.13 round 6, "Neutrality"); the baselines show such towns in a few seeds
+  without the switch (armies across the water 0.01..0.06 per nation). (A first
+  version counted every scout with the leave job as carried over, also one leaving the school: Binnenmeer with
+  ships, vision, seed 10 changed at 60,000 ticks; the carried scout now needs a ship as the object of his
+  go-to or leave job. The runs above are of the corrected build.)
+- **The proposed fix** leaves Classic island and land worlds (given the four switches, 1..3 each), the land free play
+  (every switch off 1..5, vision 1..3) and Binnenmeer with ships (every switch off, 1..5) unchanged: 19 of 19.
+- **The tools are read-only**: the round-6 benchmark (without its two scout columns) gives the same hash at
+  every report as 2b97462's in all 240 baseline runs; the army probe the benchmark's final hash in 120 of 120
+  runs (head and fix, both rule sets); the explorer-want probe in 80 of 80.
+- 810 tests pass (803 and the 7 of `test/ai-plus-vision2.test.ts`).
+
+*Decisions for the maintainer (round 6).*
+
+1. **Keep the look across the water as built, with the carried explorer** (`SCOUT_FERRY`)? Recommended: yes.
+   The ship's look alone reaches only the town halls near a coast (about half of the towns the rally faces
+   across the water); with the carried explorer the island nations attack across the water four to six
+   times as often as in the baseline (63 % / 69 % of the armies launched / landed of the row without the switch with
+   vision, 52 % / 57 % with h+f+hauling+vision), look at the town they face more often than the observer
+   sees it without the switch, want fewer explorers than on land maps, grow as before, lose as many nations
+   as without the switch, and do not start earlier. The price: about half a warship and one transport more
+   lost per nation. Turning `SCOUT_FERRY` off leaves the ship's look.
+2. **The fix of the island armies** (the separate patch; the live Enhanced game, every switch off): the
+   reported "stuck at the coast" is the computer army's, and the fix removes it. Recommended: yes, as an
+   Enhanced rule, knowing that it makes the island wars bloodier (more towns taken, more nations dead: 6
+   against 3 of 90 with every switch off, 11 against 7 with h+f+hauling) and leaves more fighters across the
+   water after an army ends. The variant that ships the pool home is not recommended (it trades those
+   fighters for lost transports). A later step could make the attack phase wait for the ferry (half of
+   the remaining time-limit armies still wait for a ship) or size the fleet to the army (the planner builds
+   a transport only beyond three unserved requests, `addon.md` 8.4).
+3. **The defence estimate across the water** (round 4, decision 3): a ship sees the town hall from 8..12
+   cells and so less of the 40-cell circle than a scout from 12 with sight 15; the launches on those looks
+   are the next thing to judge, with the estimate's round, as planned.
+4. **Explorers that are no longer wanted** keep exploring (round 4: the living ones go on): 0.56 and 0.46
+   per nation at the end. Recommended: leave it (a scout is cheap and keeps the knowledge fresh).
+5. **Island benchmark seeds**: the seeds 1, 5 and 8 re-roll to the worlds of 29, 7 and 11. Future island
+   grids should skip them (or report them as one).
+
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
 wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the
 first mine as key building, gatherers beyond the original's search, the site finder on a plateau
@@ -4727,4 +5087,10 @@ observer leaving the world unchanged); `test/ai-plus-human5.test.ts` (2.13 step 
 training floor by the dearest trainable fighter, the budget's share rule and treasury rule against the
 old cliff, the slider a town wants with both truncations and without free places or beyond the cap, the
 nation's plan cheapest first within the treasury above the floor, the economy job setting the slider,
-lowering research and the settlement paying it, and no slider without the switch).
+lowering research and the settlement paying it, and no slider without the switch);
+`test/ai-plus-vision2.test.ts` (2.13 step 2 round 6: a warship's look trip to a cell from which its own sight
+covers a town hall across the water, the look made by the knowledge's update, the patrol again after it; an
+idle transport of the naval planner on the trip, taken back at once by a request, sailing home after the
+look; no trip to a town hall no ship can see and none without the switch; an explorer carried across by
+transport whose look is his own; a scout leaving a building not counted as carried; a trip that survives a
+save; the explorer want only for a look an explorer can make, on an island and on land).

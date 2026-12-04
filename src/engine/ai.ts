@@ -720,7 +720,7 @@ export class Ai {
       if (u.stepTicks > 0 && stepEnd > tick) return stepEnd - tick;
       return u.moveAt > tick ? Math.min(599, u.moveAt - tick) : 1;
     }
-    if (this.w.isShip(u)) return this.exploreShip(u);
+    if (this.w.isShip(u)) return this.exploreShip(u, job);
     // Enhanced Edition, vision switch: explorers go to unexplored land (enhanced-edition.md 2.13 round 4)
     if (this.enhanced()) { const r = this.plus.scoutLeg(u, job); if (r !== undefined) return r; }
     const x = this.rand() % this.w.size, y = this.rand() % this.w.size;
@@ -736,9 +736,10 @@ export class Ai {
    * nearest cell of a square spiral around it that the ship may use, one walk there; the next
    * round after rand() % 5 + 1 ticks once the walk is over (arrived, or no way to another sea).
    */
-  private exploreShip(u: Entity): number {
-    // Enhanced Edition: warships patrol their own coast (enhanced-edition.md 2.11)
-    if (this.enhanced()) { const r = this.plus.shipPatrol(u); if (r !== undefined) return r; }
+  private exploreShip(u: Entity, job: Job): number {
+    // Enhanced Edition: warships patrol their own coast (enhanced-edition.md 2.11); under the vision
+    // switch a ship's look trip across the water (2.13 round 6)
+    if (this.enhanced()) { const r = this.plus.shipPatrol(u, job); if (r !== undefined) return r; }
     const x = this.rand() % this.w.size, y = this.rand() % this.w.size;
     const c = this.w.naval.spiral(x, y, this.w.size >> 1, (px, py) => this.w.shipBlocked[(this.mask(py) << this.w.bits) | this.mask(px)] === 0);
     if (c) this.walk(u, c[0], c[1]);
