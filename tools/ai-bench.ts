@@ -77,6 +77,14 @@
 // more people; the foreign luxuries open from 45 and 75): the 50-tick town samples from tick
 // 20,000 on, their mean h and hf, the shares below 80 / 50 and below one round's food, and the
 // share with each need open (summary line; `bands` in the JSON needs counters).
+// Money (2.13 "Step 2, round 5", read-only, also with every switch off): per nation since the start, the settlements'
+// income, upkeep, research charged and motivation set and paid (economy.md 4.1..4.6), the training orders of the military
+// (fighters, priests, saboteurs) and the others with their gold (4.7), orders refused for want of gold and soldier types
+// left out of the wants for it, the 50-tick samples with the money at 0 (every building decays, 4.8) and below 100
+// (`g` in the JSON needs counters); the upkeep of the active buildings now by kind (need buildings, farms, luxury works,
+// outposts and watchtowers, houses, the rest), the towns' happiness without the motivation bonus (hb), the sliders; per
+// size band also hb, the slider and the samples the bonus lifts to 80. "Motivation to 80" is reckoned from hb. The
+// full-town check keeps the world's random state (round 5), so the benchmark's worlds are the plain games.
 // Vision (2.13 "Step 2, round 4"; `--rules ...,vision` gives the computer players the knowledge):
 // read-only columns from an observer with the same rules (ai-plus/sight.ts) for every nation, also
 // without the switch: the explored share of the map, first contact with each nation (tick), the known
@@ -173,10 +181,19 @@ const newMil = (): Mil => ({ armies: 0, raids: 0, wins: 0, retreats: 0, raidLost
 const sameArea = (w: World, ax: number, ay: number, bx: number, by: number) => (w.addon ? w.islandAt(ax, ay) === w.islandAt(bx, by) : w.sameLand(ax, ay, bx, by));
 /** towns that had no house site left at a check (every 3,000 ticks) */
 const fullSeen = new Set<number>();
+/**
+ * The site finder's question for a house, asked without leaving a trace: `findSite` draws its padding
+ * from the world's generator (enhanced-edition.md 2.6), so its state is kept around the call and the
+ * benchmark's worlds stay the plain games (enhanced-edition.md 4, 2.13 "Step 2, round 5").
+ */
+function houseSite(w: World, t: Town): boolean {
+  const state = w.rand.state;
+  try { return !!findSite(w.ai, t, 37, null); } finally { w.rand.state = state; }
+}
 function roomCheck(w: World): void {
   for (const t of w.economy.towns) {
     if (!t || !t.alive || !w.economy.players[t.race]?.computer) continue;
-    if (findSite(w.ai, t, 37, null)) continue;
+    if (houseSite(w, t)) continue;
     const m = mils.get(t.race);
     if (!m) continue;
     m.fullChecks++;
@@ -353,8 +370,13 @@ const openMask = (t: Town) => t.open.reduce((m, o) => m | (o >= 1000 ? 1 << (5 +
 const BANDS = [45, 75];
 /** the size-band samples start at this tick (the early game is left out, as in section 4) */
 const BAND_FROM = 20000;
-/** one size band: 50-tick town samples, sums of h and hf, samples with h below 80 / 50, with food below one round, then per open-set bit (openMask) the samples with it open */
-const BAND_FIELDS = 6 + 8;
+/**
+ * one size band: 50-tick town samples, sums of h and hf, samples with h below 80 / 50, with food below one round, then per
+ * open-set bit (openMask) the samples with it open; then (round 5) the sum of hb (the human formula without the motivation
+ * bonus), samples with hb below 80, samples with the motivation slider above 0, the sum of the slider, and samples lifted to
+ * 80 or more by the bonus (hb below 80, h at 80 or more)
+ */
+const BAND_FIELDS = 6 + 8 + 5;
 /** per nation: counters since the run started (wrapped world methods, a measuring tool) and 50-tick samples */
 interface NeedCount {
   tries: number; fails: number; births: number; crimBorn: number; decayHp: number; decayHits: number;
@@ -362,8 +384,19 @@ interface NeedCount {
   samples: number; foodShort: number; h80: number; h50: number; hf80: number; hf50: number;
   /** per size band (BANDS) from tick BAND_FROM on: BAND_FIELDS numbers */
   bands: number[][];
+  /**
+   * money (round 5, economy.md 4): at the settlements income, upkeep, research charged (4 x accumulator), motivation set
+   * (the stored slider amount M) and paid; training orders placed by the military (fighters, priests, saboteurs) and the
+   * others, count and gold; training orders refused for want of gold (`trainState` 6 outside `Ai.trainable`) and soldier
+   * types left out of the wants for it (`Ai.trainable` false with the price above the money); 50-tick samples with the
+   * money at 0 and below 100
+   */
+  g: { inc: number; upk: number; res: number; motSet: number; motPaid: number; trMil: number; nMil: number; trCiv: number; nCiv: number; noGold: number; wantNoGold: number; zero: number; low: number };
 }
-const newNeedCount = (): NeedCount => ({ tries: 0, fails: 0, births: 0, crimBorn: 0, decayHp: 0, decayHits: 0, imports: 0, luxImports: 0, paid: 0, unpaid: 0, samples: 0, foodShort: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, bands: [0, 1, 2].map(() => new Array<number>(BAND_FIELDS).fill(0)) });
+const newNeedCount = (): NeedCount => ({ tries: 0, fails: 0, births: 0, crimBorn: 0, decayHp: 0, decayHits: 0, imports: 0, luxImports: 0, paid: 0, unpaid: 0, samples: 0, foodShort: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, bands: [0, 1, 2].map(() => new Array<number>(BAND_FIELDS).fill(0)),
+  g: { inc: 0, upk: 0, res: 0, motSet: 0, motPaid: 0, trMil: 0, nMil: 0, trCiv: 0, nCiv: 0, noGold: 0, wantNoGold: 0, zero: 0, low: 0 } });
+/** the training orders of the military (enhanced-edition.md 2.9): fighters (hunters and soldiers), priests, saboteurs */
+const MILITARY_UNIT = (t: number) => t === HUNTER || t === 22 || t === 26 || SOLDIER(t);
 const needs = new Map<number, NeedCount>();
 /** repairs (round 3): per building its hit points and completion at the last 50-tick sample, the decay since then */
 const lastHp = new Map<number, number>();
@@ -381,10 +414,12 @@ let relSamples = 0;
 
 /** the human formula of economy.md 5.5 on a town as it stands (with the town's own motivation spending); 100
  *  like the rule for a town without people or whose town hall is not active (a town being founded) */
-function humanH(w: World, t: Town, criminals: number): number {
+function humanH(w: World, t: Town, criminals: number, motivation = t.motivationSpent): number {
   if (t.population <= 0 || !w.get(t.hall)?.active) return 100;
-  return happinessFormula(criminals, t.population, t.stock[FOOD], w.economy.openNeedsCounted(t), t.motivationSpent, t.income).h;
+  return happinessFormula(criminals, t.population, t.stock[FOOD], w.economy.openNeedsCounted(t), motivation, t.income).h;
 }
+/** the same without the motivation bonus (round 5: what the town's needs, food and crime give by themselves) */
+const baseH = (w: World, t: Town, criminals: number) => humanH(w, t, criminals, 0);
 const foodPctOf = (t: Town) => Math.min(100, Math.trunc((t.stock[FOOD] * 100) / Math.max(1, Math.trunc(t.population / 5))));
 
 /** wrap the economy's birth roll, birth and decay and the merchant's exchange to count (no state of their own, the world runs as before) */
@@ -433,6 +468,40 @@ function instrument(w: World): void {
       }
     }
   };
+  // money (round 5): the settlement of each town (economy.md 4.1..4.6) and the training orders (4.7)
+  const fin = w.economy as unknown as { townNet: (t: Town, money: number) => number };
+  const townNet = fin.townNet.bind(w.economy);
+  fin.townNet = (t: Town, money: number) => {
+    const research = 4 * t.researchAcc;
+    const net = townNet(t, money);
+    if (isComp(t.race)) {
+      const g = needOf(t.race).g;
+      g.inc += t.income; g.upk += t.overheads; g.res += research; g.motSet += t.motivationSpent;
+      // paid as the settlement decides it (4.3): income positive, the town not fully happy or the bonus used, M below the money
+      if (t.income > 0 && (t.happiness < 100 || t.bonus) && t.motivationSpent < money) g.motPaid += t.motivationSpent;
+    }
+    return net;
+  };
+  const lg = w.logistics as unknown as { train: (b: Entity, type: number) => boolean; trainState: (t: Town, b: Entity, type: number) => number };
+  const train = lg.train.bind(w.logistics), trainState = lg.trainState.bind(w.logistics);
+  lg.train = (b: Entity, type: number) => {
+    const t = w.economy.towns[b.town], p = t ? w.economy.players[t.race] : undefined, m0 = p?.money ?? 0;
+    const ok = train(b, type);
+    if (ok && t && p && isComp(t.race)) {
+      const g = needOf(t.race).g, paid = m0 - p.money;
+      if (MILITARY_UNIT(type)) { g.trMil += paid; g.nMil++; } else { g.trCiv += paid; g.nCiv++; }
+    }
+    return ok;
+  };
+  const ai = w.ai as unknown as { trainable: (t: Town, type: number) => boolean };
+  const trainable = ai.trainable.bind(w.ai);
+  let wants = false;
+  ai.trainable = (t: Town, type: number) => { wants = true; try { return trainable(t, type); } finally { wants = false; } };
+  lg.trainState = (t: Town, b: Entity, type: number) => {
+    const st = trainState(t, b, type);
+    if (st === 6 && isComp(t.race)) { const g = needOf(t.race).g; if (wants) g.wantNoGold++; else g.noGold++; }
+    return st;
+  };
 }
 
 /** every 50 ticks: per computer town its happiness and the human formula's value, food below one round, first ticks below 80 / 50 */
@@ -457,12 +526,24 @@ function trackNeeds(w: World): void {
       const b = n.bands[t.population < BANDS[0] ? 0 : t.population < BANDS[1] ? 1 : 2], m = openMask(t);
       b[0]++; b[1] += h; b[2] += hf; if (h < 80) b[3]++; if (h < 50) b[4]++; if (short) b[5]++;
       for (let k = 0; k < 8; k++) if (m & (1 << k)) b[6 + k]++;
+      // round 5: the happiness without the motivation bonus, the slider, and the samples the bonus lifts to 80
+      const hb = baseH(w, t, crim.get(t.id) ?? 0);
+      b[14] += hb; if (hb < 80) b[15]++;
+      if (t.motivationPct > 0) { b[16]++; b[17] += t.motivationPct; }
+      if (hb < 80 && h >= 80) b[18]++;
     }
     const at = () => [w.tick, t.population, openMask(t), w.tick - tw.born];
     if (h < 80 && !tw.h80.length) tw.h80 = at();
     if (h < 50 && !tw.h50.length) tw.h50 = at();
     if (hf < 80 && !tw.hf80.length) tw.hf80 = at();
     if (hf < 50 && !tw.hf50.length) tw.hf50 = at();
+  }
+  // round 5: a computer nation's money at 0 (every building decays, economy.md 4.8) and below 100
+  for (const p of w.economy.players) {
+    if (!p || !p.computer || !p.towns.some(id => w.economy.towns[id]?.alive)) continue;
+    const g = needOf(p.race).g;
+    if (p.money === 0) g.zero++;
+    if (p.money < 100) g.low++;
   }
   relSamples++;
   [[0, 1], [0, 2], [1, 2]].forEach(([a, b], k) => { if (w.diplomacy.relation(a, b) === 3) peaceSamples[k]++; });
@@ -509,12 +590,18 @@ interface NeedSample {
   eco: number;
   /** repairs (round 3): hit points repaired and builder samples on a repair since the start; mean town condition %, completed buildings below half their hit points, mean condition % of the towers, outposts and town halls; the luxury works' and barracks' inventions (tick) */
   rep: { hp: number; bs: number; cond: number; low: number; defCond: number; luxInv: number; barInv: number };
+  /**
+   * money (round 5): the upkeep of the active buildings now (economy.md 4.5) by kind: the need buildings, farms, luxury
+   * works (the kinds the planner's budget gates), outposts and watchtowers, houses, the rest; the mean happiness of the
+   * towns without the motivation bonus (hb); the motivation sliders (towns above 0, their sum) and the stored amounts M
+   */
+  upk: number[]; hb: number; motTowns: number; motPct: number; motM: number;
 }
 /** the needs columns of a nation now */
 function needSample(w: World, race: number): NeedSample {
   const r0 = repOf(race);
-  const s: NeedSample = { towns: 0, h: 0, hf: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, open: new Array(8).fill(0), food: 0, foodShort: 0, crim: 0, built: [0, 0, 0, 0, 0], staffed: [0, 0, 0, 0, 0], motCost: 0, income: 0, gang: 0, loose: 0, lux: [0, 0, 0], list: [], c: { ...needOf(race) }, lw: [0, 0], farms: [0, 0], houses: 0, stone: 0, mapStones: natureLeft(w).stones, eco: 0,
-    rep: { hp: r0.hp, bs: r0.bs, cond: 0, low: 0, defCond: 0, luxInv: r0.luxInv, barInv: r0.barInv } };
+  const s: NeedSample = { towns: 0, h: 0, hf: 0, h80: 0, h50: 0, hf80: 0, hf50: 0, open: new Array(8).fill(0), food: 0, foodShort: 0, crim: 0, built: [0, 0, 0, 0, 0], staffed: [0, 0, 0, 0, 0], motCost: 0, income: 0, gang: 0, loose: 0, lux: [0, 0, 0], list: [], c: { ...needOf(race), g: { ...needOf(race).g } }, lw: [0, 0], farms: [0, 0], houses: 0, stone: 0, mapStones: natureLeft(w).stones, eco: 0,
+    rep: { hp: r0.hp, bs: r0.bs, cond: 0, low: 0, defCond: 0, luxInv: r0.luxInv, barInv: r0.barInv }, upk: [0, 0, 0, 0, 0, 0], hb: 0, motTowns: 0, motPct: 0, motM: 0 };
   // condition per town (economy.md 5.8: a site counts 100) and of the defence buildings
   const condSum = new Map<number, [number, number]>();
   let defSum = 0, defN = 0;
@@ -541,6 +628,11 @@ function needSample(w: World, race: number): NeedSample {
       else if (ty === FARM) { s.farms[0]++; if (e.active) s.farms[1]++; }
       else if (ty === 37 || ty === 38) s.houses++;
     }
+    // the upkeep of the active buildings (economy.md 4.5) by kind
+    if (e.kind === KIND_BUILDING && e.active && e.town >= 0) {
+      const cost = w.rules.get(e.oid)?.money ?? 0;
+      s.upk[NEED_TYPES.includes(ty) ? 0 : ty === FARM ? 1 : ty === LUX_WORKS ? 2 : OUTPOST(ty) || ty === 60 ? 3 : ty === 37 || ty === 38 ? 4 : 5] += cost;
+    }
   }
   for (const t of w.economy.towns) {
     if (!t || !t.alive || t.race !== race) continue;
@@ -555,10 +647,15 @@ function needSample(w: World, race: number): NeedSample {
     for (let g = 0; g < 3; g++) s.lux[g] += t.stock[6 + g];
     s.stone += t.stock[2];
     s.income += t.income;
-    if (t.income > 0) s.motCost += Math.trunc((Math.max(0, 80 - hf) * t.income) / 100);
-    s.list.push([t.id, t.population, t.happiness, hf, fp, m, w.tick - (townWatch.get(t.id)?.born ?? 0), crim.get(t.id) ?? 0]);
+    // the motivation that would lift the town to 80, from its happiness without the bonus (round 5; with no slider set, hf)
+    const hb = baseH(w, t, crim.get(t.id) ?? 0);
+    s.hb += hb;
+    if (t.income > 0) s.motCost += Math.trunc((Math.max(0, 80 - hb) * t.income) / 100);
+    if (t.motivationPct > 0) { s.motTowns++; s.motPct += t.motivationPct; }
+    s.motM += t.motivationSpent;
+    s.list.push([t.id, t.population, t.happiness, hf, fp, m, w.tick - (townWatch.get(t.id)?.born ?? 0), crim.get(t.id) ?? 0, hb, t.motivationPct]);
   }
-  if (s.towns) { s.h = Math.round(s.h / s.towns); s.hf = Math.round(s.hf / s.towns); s.food = Math.round(s.food / s.towns); }
+  if (s.towns) { s.h = Math.round(s.h / s.towns); s.hf = Math.round(s.hf / s.towns); s.food = Math.round(s.food / s.towns); s.hb = Math.round(s.hb / s.towns); }
   let cT = 0, cN = 0;
   for (const t of w.economy.towns) { if (!t || !t.alive || t.race !== race) continue; const cs = condSum.get(t.id); cT += cs && cs[1] ? cs[0] / cs[1] : 100; cN++; }
   s.rep.cond = cN ? Math.round(cT / cN) : 100;
@@ -572,7 +669,9 @@ const fmtNeeds = (n: NeedSample, race: number) => {
   const c = n.c;
   return `h ${n.h} (<80 ${n.h80}, <50 ${n.h50}) hf ${n.hf} (<80 ${n.hf80}, <50 ${n.hf50}) food% ${n.food} short ${n.foodShort}; open: ${open}\n` +
     `                 births ${c.births} (tries ${c.tries}, failed ${c.fails}) criminals born ${c.crimBorn} alive ${n.crim}; decay ${c.decayHp} hp (${c.decayHits} hits); need bld built/staffed ${bs}; ` +
-    `imports ${c.imports} (lux ${c.luxImports}, paid ${c.paid}, unpaid ${c.unpaid}); motivation to 80 ${n.motCost}/round of income ${n.income}; porters gang ${n.gang} outside ${n.loose}`;
+    `imports ${c.imports} (lux ${c.luxImports}, paid ${c.paid}, unpaid ${c.unpaid}); motivation to 80 ${n.motCost}/round of income ${n.income}; porters gang ${n.gang} outside ${n.loose}\n` +
+    `                 gold since the start: income ${c.g.inc} upkeep ${c.g.upk} research ${Math.round(c.g.res)} motivation ${c.g.motPaid} paid of ${c.g.motSet} set; training military ${c.g.nMil} (${c.g.trMil} gold) other ${c.g.nCiv} (${c.g.trCiv} gold), refused for gold ${c.g.noGold}; money 0 in ${c.g.zero} samples; ` +
+    `upkeep now need ${n.upk[0]} farm ${n.upk[1]} lux ${n.upk[2]} outposts ${n.upk[3]} houses ${n.upk[4]} rest ${n.upk[5]}; hb ${n.hb}; motivation in ${n.motTowns} towns`;
 };
 
 // ---------------------------------------------------------------- vision (2.13 round 4, read-only)
@@ -740,6 +839,7 @@ for (const [edition, list] of finals) {
   if (nf.length) {
     const m = (f: (n: NeedSample) => number) => (nf.reduce((a, x) => a + f(x.n), 0) / nf.length).toFixed(1);
     console.log(`  ${''.padEnd(9)} needs (${nf.length} nations with towns): h ${m(n => n.h)} hf ${m(n => n.hf)}; towns h<80 ${m(n => n.h80)} h<50 ${m(n => n.h50)} hf<80 ${m(n => n.hf80)} hf<50 ${m(n => n.hf50)}; open ${NEED_NAMES.map((nm, k) => `${nm} ${m(n => n.open[k])}`).join(' ')} own lux ${(nf.reduce((a, x) => a + x.n.open[5 + x.race], 0) / nf.length).toFixed(1)} foreign lux ${(nf.reduce((a, x) => a + x.n.open[5] + x.n.open[6] + x.n.open[7] - x.n.open[5 + x.race], 0) / nf.length).toFixed(1)}; food% ${m(n => n.food)} short ${m(n => n.foodShort)}; births ${m(n => n.c.births)} failed ${m(n => n.c.fails)} of ${m(n => n.c.tries)}; criminals born ${m(n => n.c.crimBorn)} alive ${m(n => n.crim)}; decay ${m(n => n.c.decayHp)} hp; need bld built ${m(n => n.built.reduce((a, b) => a + b, 0))} staffed ${m(n => n.staffed.reduce((a, b) => a + b, 0))}; imports ${m(n => n.c.imports)} (paid ${m(n => n.c.paid)}, unpaid ${m(n => n.c.unpaid)})`);
+    console.log(`  ${''.padEnd(9)} gold over the run: income ${m(n => n.c.g.inc)} upkeep ${m(n => n.c.g.upk)} research ${m(n => n.c.g.res)} motivation paid ${m(n => n.c.g.motPaid)} of ${m(n => n.c.g.motSet)} set; training military ${m(n => n.c.g.nMil)} orders (${m(n => n.c.g.trMil)} gold) other ${m(n => n.c.g.nCiv)} (${m(n => n.c.g.trCiv)} gold), refused for gold ${m(n => n.c.g.noGold)}; samples at money 0 ${m(n => n.c.g.zero)} below 100 ${m(n => n.c.g.low)}; hb ${m(n => n.hb)}`);
   }
   if (nf.length) {
     // the size bands, all nations' 50-tick town samples from BAND_FROM on together

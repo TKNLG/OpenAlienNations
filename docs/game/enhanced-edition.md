@@ -1641,7 +1641,7 @@ for the computer player:
 | 17 | no advisor, no goal job (computer nations have no mission goals), no cheats, no human-only player jobs | ADT 1.14; `Economy.setupPlayers`, `World` cheat command | neutral (display, missions) | - | - |
 | 18 | a new computer town's research slider starts at 40 (the AI writes it every 150 ticks anyway) | `units-and-jobs.md` 11.2 | neutral | - | - |
 | 19 | the Enhanced fix D2-3 (a destroyed town's orphaned research mark) applies only to nations played by a person | D2; `Economy.releaseLostTownMark` | neutral (a panel fix) | - | - |
-| 20 | the motivation slider is always 0 | ADT 1.9; `ai-town.ts` `sliders` | a decision of the computer player, not a rule (it forgoes the bonus) | section 4 | none: the AI's decisions stay in step 1 |
+| 20 | the motivation slider is always 0 | ADT 1.9; `ai-town.ts` `sliders` | a decision of the computer player, not a rule (it forgoes the bonus) | section 4 | none: the AI's decisions stay in step 1; under the happiness switch the computer player sets it from step 2 round 5 (below) |
 | 21 | Classic only: the computer planner's site is placed without the simulation's placement test, with the mask + 0x100 (no mountains); the Enhanced planner uses the player's test | ADT 1.5; `Logistics.placeSite` | Classic | - | - |
 | 22 | network games have no computer players | ADT 1.1 | - | - | - |
 | 23 | the computer's army and defence walks are plain follow-path walks, not player orders, so the walkers answer strikes and the help rule on the way; a player's move order suppresses retaliation and fleeing while it lasts (his way around it is the patrol button); the Classic army's shared-cell group move exists only for computer armies | `combat.md` 7.2 ("What is a player order"); `units-and-jobs.md` 4.7 "Moves of a computer army"; `ai-plus/military.ts` `moveGroup` | small advantage (or just different) | not measured | listed |
@@ -1663,7 +1663,7 @@ each off by default, each giving every Enhanced computer town one rule of a huma
 
 | switch | bit | what changes for an Enhanced computer town | code |
 |---|---|---|---|
-| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines; and (step 2 rounds 1..3, below) the computer player looks after food, need buildings, its own luxury, crop pickers, police and repairs | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula`; `ai-plus/needs.ts`, `ai-plus/economy.ts` |
+| happiness | 1 | the human formula of `economy.md` 5.5 (crime%, food%, needs%, the motivation bonus; the computer player's motivation slider stays 0 until round 5) instead of 100, and the criminal divisor 9 / 18 instead of 36 (3.2); births by happiness (3.2) and decay below 50 (5.8) follow, since both read the town's happiness; no advisor lines; and (step 2 rounds 1..3 and 5, below) the computer player looks after food, need buildings, its own luxury, crop pickers, police, repairs, its money (the budget with a training floor) and the motivation slider | `Economy.updateHappiness`, `Economy.birth`, `happinessFormula`; `ai-plus/needs.ts`, `ai-plus/economy.ts` |
 | food | 2 | no +2 food gift (ADT 1.8; the wood and stone gifts stay) | `ai-plus/economy.ts` `gather` |
 | imports | 4 | a computer buyer pays the seller's price for an import from another race, and its money limits the amount, as for a human (ADT 4.4) | `Trade.exchange` |
 | hauling | 8 | the human porter rules: every free porter of group 0 hauls (haul group 0 instead of the gang's 50, ADT 1.10), and the town gets the human leisure job (`units-and-jobs.md` 5.7); and (step 2 round 2, below) the computer player keeps no porter gang and two haulers back from the training | `Logistics.haulGroup`, `Economy.foundTown`; `ai-plus/planner.ts` `porterGang`, `ai-town.ts` `trainOne`, `haulers` |
@@ -2258,6 +2258,92 @@ living foreign town it can reach; new benchmark options `--maptype`, `--seafarin
   target's island). That is the computer player without the switch, not a vision effect; whether it is
   the armies "stuck at the coast" of the play-testers' reports was not looked into.
 
+**Step 2, round 5: money and the motivation slider (December 2026, our build).** The maintainer's
+item "Motivation slider" above: the slider costs a lot, a player rarely uses it because the gold is
+wanted for training; the computer player may use it, last of the step-2 items, capped, and with a gold
+floor kept for training. Before the slider, the budget of round 1 (`affordable`) was looked at:
+round 3 found it refusing the upkeep of the luxury works (and of a farm) in most samples of the towns
+that wanted one, while the nations ended the game with tens of thousands of gold. As in rounds 1..4
+the computer player uses only a player's actions (here the sliders, 2.3) and keeps no state of its own
+(the snapshot is unchanged); each part has a gate of its own (`humanBudget`, `humanMotivation`), and
+with the happiness switch off none of it runs and no rand() is drawn (checked, section 4 "Human rules,
+step 2, round 5: measured", which also re-measures every baseline with the benchmark fixed so that it
+no longer draws random numbers, section 4 at its start).
+
+*What the docs give (no reverse engineering was needed):* the settlement every 299 ticks per nation
+(`economy.md` 4.1..4.6: 7 gold per taxpayer, the upkeep of the active buildings, research charged
+after the fact, the money clamped at 0, and while it is 0 every building decays, 4.8); the motivation
+slider (4.3, 4.6, 5.5): M = percent x income / 100 is paid only while the income is positive, the town
+is not fully happy and M is below the money the settlement starts with, and the following happiness
+updates add trunc(M x 100 / income) points, also when M was not paid; births are certain from
+happiness 80 (3.2); a training order pays its price when it is placed and waits while the money is
+short (4.7; fighters 40..600 gold, `odb.md` A); the computer player's own sliders (ADT 1.9, `ai-town.ts`
+`sliders`): motivation 0, research the whole surplus after the upkeep, keeping back a third, a fifth
+or a tenth of the income only below 150, 250 and 600 gold.
+
+*Why the budget refused (measured, section 4).* Not while the treasury was large. While research runs
+(until about 40,000..55,000 ticks) the original's research slider spends the whole surplus, so the
+money stays at a few hundred gold, and the budget has only its share rule: the surplus after the
+upkeep at 40 % of the income. The upkeep passes 60 % of the income by 20,000..30,000 ticks, and from
+then on every want is refused until research is complete. Then the surplus piles up, the money passes
+2,000 (BUDGET_RICH) and every want is affordable, with no brake: the upkeep rose to 82..91 % of the
+income at 120,000 ticks (60..66 % with every switch off; the need buildings 25..30 % of the income, farms
+and works 12..15 %, and 45..48 % the outposts, houses and other buildings, which the budget does not
+gate), and 4..11 of the 20..30 nations of a mode ran out of money at some time, up to 6 at the end.
+
+*1. The budget* (`affordable`, the gate `humanBudget`):
+
+- **The share rule stays** (research keeps its 40 % while it runs; a lower share, 25 %, was tried:
+  slower growth to 40,000 ticks and earlier raids, section 4).
+- **The 2,000-gold cliff is replaced by the treasury rule.** Beyond the share rule an upkeep is taken
+  on only while the surplus after it (the income of the nation's towns less their upkeep, less the
+  need buildings, farms and luxury works placed but not staffed, less what this planner run took on)
+  stays at 0 or more, never an upkeep beyond the income, and while the treasury above the training
+  floor pays what that surplus falls short of the training flow for BUDGET_ROUNDS (200) rounds
+  (60,000 ticks). With the surplus at or above the flow, the treasury only has to stand at the floor.
+- **The training floor** (`trainingFloor`): FLOOR_ORDERS (5) orders of the dearest fighter the nation
+  can train now (hunter or soldier: researched, not disabled, its training building completed in one
+  of its towns), at least FLOOR_MIN (1,000) gold. Sized from what the military spends (a probe, section
+  4): with h+f+hauling its orders cost about 560..1,130 gold per 3,000 ticks from 30,000 ticks on,
+  1,900..3,200 in the busiest tenth of those spans (with every switch off 1,000..1,700 and 1,900..3,900);
+  the dearest fighters cost 380..600, so the floor is 1,900..3,000 once the soldiers are researched,
+  about one busy span of orders. The minimum: the original's research slider keeps no reserve from 600
+  gold on, so while research runs the money stays at a few hundred; a floor above that keeps the
+  treasury rule shut during research (round 1's failure: the upkeep eating research's surplus), and
+  1,000 gold are ten archers or 25 hunters, the fighters before the barracks' soldiers.
+- **The training flow**: the floor once every FLOOR_ROUNDS (10) rounds, 3,000 ticks: 190..300 gold a
+  round, the busiest tenth of the military's spending, against a mean of about 100.
+- While research runs the money stays below the floor (above), so the treasury rule opens only once
+  research is complete; the research phase is unchanged.
+
+*2. The motivation slider* (`motivationWanted`, `motivationPlan`; the economy job every 150 ticks,
+after the original's `sliders`; the gate `humanMotivation`):
+
+- **Which towns.** A town wants the smallest percent whose bonus lifts the happiness it has **without**
+  the bonus (the formula with no motivation spending, `economy.md` 5.5; deciding from the stored
+  happiness would switch the slider off as soon as it works) to 80, where every birth succeeds; only
+  when that takes at most MOT_CAP (20) percent, and only while a birth can happen (a completed
+  residence of the town with a free place beyond its homeless; a full town gains nothing). The search
+  goes through both truncations (M = trunc(percent x income / 100), bonus = trunc(M x 100 / income)),
+  which often take one point more than the gap.
+- **What the nation pays.** The towns that want one, the cheapest M first (ties by town id), while
+  their sum stays within the treasury above the training floor divided by MOT_ROUNDS (10): the money
+  then lasts that many rounds of it above the floor. The settlement tests every town's M against the
+  same money (4.3), so the plan tests the nation's sum; it is set only while the treasury above the floor
+  pays it (the settlement comes up to 150 ticks after the decision, so the money can have moved), and it
+  does not rely on the bonus that an unpaid slider still gives.
+- **Research.** The research slider is lowered by the town's percent, so that motivation and research
+  together spend what the original's rule gives research alone (the settlement pays the motivation
+  first, 4.3).
+- **When.** While research runs the money stays below the floor, so the slider is used once research is
+  complete, out of the gold the nations piled up: last of the step-2 items, as the maintainer asked.
+
+*3. The wood deliveries of round 3* (`toWorks`: a woodcutter carrying wood is ordered to a luxury works
+that asks for it, without a guard for the wood reserve; round 3 saw one wood flag): checked with a probe
+of twelve worlds against a copy without the wood deliveries (section 4): 1.3..4.8 % of the wood goes
+straight to the works, the store is at 0 wood in about 1 % of the samples of the towns with a works
+either way, and no town stood at 0 wood for 5,000 ticks in either. No guard was added.
+
 ## 3. Phases
 
 | phase | content | depends on |
@@ -2305,13 +2391,15 @@ every town to 80, and the porters in the gang and outside it; birth rolls, birth
 merchant's exchange are counted by wrapping the world's methods (no state of their own).
 `--json` prints the same as one line per nation and report, plus one line per computer town (its
 first tick below 80 and 50 with its population and open needs then) and one per run (the share of
-the time each pair of nations was at peace). Found while checking the tool (December 2026, not
-changed): the room check above calls the Enhanced site finder, which draws two rand() per call
-(its padding, 2.6), so every 3,000 ticks the benchmark draws two numbers per computer town from
-the world's generator. Its worlds are therefore not bit-identical to unobserved ones and its
-hashes cannot be compared with a plain world's; every row is perturbed the same way, so the
-comparisons hold (saving and restoring the generator's state around the check would make it a
-pure observer, at the price of every table above changing a little).
+the time each pair of nations was at peace). Found while checking the tool (December 2026): the
+room check above calls the Enhanced site finder, which draws two rand() per call (its padding,
+2.6), so every 3,000 ticks the benchmark drew two numbers per computer town from the world's
+generator, and its worlds were variants of the plain games. Every table up to 2.13 "Step 2, round
+4" (and its follow-up) was measured that way; every row was perturbed alike, so their comparisons
+hold. Since round 5 the check keeps the generator's state around the call: the benchmark's worlds
+are the plain games (the same world hash at every report as a world played without the tool,
+checked at 10,000..30,000 and at 120,000 ticks), and round 5 re-measured every baseline with it
+("Human rules, step 2, round 5: measured"). Round 5 also added the money columns (2.13 round 5).
 
 *Measured (December 2026; seeds 473942186, 1, 2, 3, 4; 120,000 ticks; free-play menu defaults;
 means per computer nation; the Enhanced military and diplomacy of 2.9, 2.10 included, peace =
@@ -4228,6 +4316,385 @@ without peace, seeds 1 and 2), and the island runs repeat from one version of th
 5. **Island armies that end by their time limits without the switch** (2.7 of 4.3 per nation): not a
    vision effect; worth a look of its own (whether they are the reported armies "stuck at the coast").
 
+**Human rules, step 2, round 5: measured (December 2026, 2.13 "Step 2, round 5").** The same grid as
+rounds 1..4: `tools/ai-bench.ts --edition enhanced --rules ... --json --every 10000`, Normal, ten seeds
+(473942186 and 1..9), 120,000 ticks, free-play menu defaults; means per computer nation (20 with an
+idle human, 30 with three computer players); h+f = `--rules happiness,food`, h+f+hauling = `--rules
+happiness,food,hauling`, all = the four human rules. The noise: the A/A run of round 3 (people up to
+12 %, the mean h 0.9, the own luxury's open share up to 19 points in the towns of 45..74 and 10 in those
+of 75+, food short 2 points, 1 against 3 dead nations, the median first raid with an idle human up to
+11,000 ticks).
+
+*The benchmark fixed, and the new baselines.* The full-town check now keeps the world's random state
+around its call to the site finder (section 4 at its start), so the benchmark's worlds are the plain
+games: the world hashes at 10,000, 20,000 and 30,000 ticks of the benchmark's worlds equal those of
+worlds played without it, 24 of 24 (Enhanced, idle human and three computer players, seeds 473942186,
+1, 2; every switch off, h+f+hauling, vision, all), and at 120,000 ticks 6 of 6 (both modes, with and
+without peace, every switch off, h+f, h+f+hauling, all). The new money columns (2.13 round 5: the
+settlements' income, upkeep, research and motivation, the training orders with their gold, the orders
+refused for want of gold, the samples at money 0, the upkeep by kind, the happiness without the
+bonus) read only: the 160 baseline runs give the same world hash, people and money at every report
+with and without them, 160 of 160. Every baseline was re-measured at 1ed0785 with that tool; every
+comparison of this round is against these rows. The rows "old benchmark" are the same tree with the
+tool before the fix: with every switch off they are round 4's rows exactly (R7 does not reach a
+computer town without the happiness switch), with h+f+hauling round 3's variant-A rows exactly (R7 is
+that variant), so R7's effect is the one round 3 measured (C against A: the mean h 1.0..1.5 points
+higher in three modes, the share below 80 lower, people and gold within the noise), and the
+difference between the old and the new benchmark is the fix alone: another world of the same seeds,
+an A/A difference.
+
+| run | people (median; halves) | mean h from 20k, <80, <50 | own lux open 45..74 / 75+ | food short | births failed of tried | dead / stalled | first army / raid (median; never) | raids <25k / <30k (armies <30k) | gold at 30k / 60k / 90k / end | nations at money 0 (at the end; ticks at 0 per nation) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| three computer players, every switch off | 418 (med 416; 408 / 429) | hf 53.1, <80 0 %, <50 0 % | 74 / 81 % | 73 % | 0 of 1,062 | 1 / 2 of 30 | 28,550 / 27,350 (never 7 / 5) | 12 / 13 (12) | 1,315 / 71,209 / 182,994 / 306,313 | 4 (0; 82) |
+| three computer players, h+f | 324 (med 318; 315 / 334) | 70.2, <80 82 %, <50 12 % | 72 / 64 % | 34 % | 1,331 of 2,013 | 1 / 1 of 30 | 40,100 / 39,950 (never 7 / 6) | 1 / 4 (3) | 455 / 16,227 / 37,990 / 63,035 | 8 (0; 958) |
+| three computer players, h+f+hauling | 334 (med 358; 342 / 327) | 67.9, <80 84 %, <50 16 % | 69 / 52 % | 39 % | 1,691 of 2,436 | 2 / 1 of 30 | 39,200 / 36,650 (never 7 / 6) | 1 / 3 (1) | 464 / 17,248 / 37,233 / 56,279 | 10 (1; 2,877) |
+| three computer players, all | 352 (med 362; 361 / 343) | 67.9, <80 85 %, <50 16 % | 70 / 54 % | 40 % | 1,690 of 2,422 | 1 / 1 of 30 | 39,200 / 37,100 (never 5 / 5) | 1 / 3 (1) | 464 / 17,639 / 39,087 / 60,853 | 10 (1; 2,037) |
+| three computer players, every switch off: old benchmark | 421 (med 410; 420 / 422) | hf 53.7, <80 0 %, <50 0 % | 78 / 80 % | 72 % | 0 of 921 | 1 / 2 of 30 | 33,500 / 34,400 (never 7 / 6) | 9 / 9 (10) | 1,041 / 71,573 / 177,955 / 297,526 | - |
+| three computer players, h+f+hauling: old benchmark | 332 (med 342; 357 / 307) | 67.9, <80 85 %, <50 16 % | 66 / 58 % | 39 % | 1,669 of 2,402 | 2 / 3 of 30 | 42,500 / 36,500 (never 8 / 7) | 0 / 2 (1) | 501 / 19,185 / 40,308 / 57,467 | - |
+| three computer players, peace, every switch off | 439 (med 401; 450 / 428) | hf 54.2, <80 0 %, <50 0 % | 64 / 75 % | 73 % | 0 of 425 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 1,443 / 74,449 / 188,140 / 314,646 | 0 (0; 0) |
+| three computer players, peace, h+f | 379 (med 381; 369 / 389) | 67.5, <80 84 %, <50 17 % | 69 / 70 % | 41 % | 959 of 1,387 | 0 / 2 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 527 / 20,362 / 54,381 / 105,238 | 5 (3; 4,427) |
+| three computer players, peace, h+f+hauling | 366 (med 359; 366 / 365) | 66.6, <80 86 %, <50 18 % | 63 / 62 % | 44 % | 1,023 of 1,440 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 18,450 / 34,011 / 61,211 | 11 (5; 5,423) |
+| three computer players, peace, all | 365 (med 349; 358 / 372) | 66.8, <80 86 %, <50 18 % | 66 / 59 % | 42 % | 1,048 of 1,476 | 0 / 1 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 19,225 / 38,959 / 65,690 | 9 (6; 6,593) |
+| three computer players, peace, every switch off: old benchmark | 451 (med 425; 462 / 439) | hf 54.0, <80 0 %, <50 0 % | 64 / 74 % | 73 % | 0 of 439 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 1,097 / 79,592 / 196,679 / 318,131 | - |
+| three computer players, peace, h+f+hauling: old benchmark | 385 (med 374; 390 / 380) | 66.4, <80 87 %, <50 20 % | 64 / 58 % | 42 % | 1,106 of 1,550 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 513 / 20,590 / 44,620 / 76,586 | - |
+| idle human, every switch off | 498 (med 485; 511 / 485) | hf 53.3, <80 0 %, <50 0 % | 70 / 74 % | 72 % | 0 of 1,057 | 0 / 4 of 20 | 35,600 / 35,750 (never 4 / 3) | 5 / 5 (4) | 1,855 / 66,862 / 175,768 / 317,795 | 0 (0; 0) |
+| idle human, h+f | 368 (med 391; 339 / 397) | 71.9, <80 81 %, <50 9 % | 73 / 60 % | 28 % | 1,368 of 2,076 | 1 / 2 of 20 | 47,150 / 41,300 (never 7 / 5) | 0 / 1 (1) | 565 / 12,592 / 25,374 / 47,983 | 7 (1; 4,675) |
+| idle human, h+f+hauling | 388 (med 406; 374 / 403) | 69.6, <80 83 %, <50 14 % | 61 / 63 % | 34 % | 1,488 of 2,185 | 1 / 0 of 20 | 37,400 / 39,200 (never 10 / 10) | 0 / 0 (0) | 369 / 19,698 / 39,177 / 63,134 | 11 (3; 5,195) |
+| idle human, all | 387 (med 391; 372 / 402) | 69.6, <80 82 %, <50 13 % | 61 / 62 % | 34 % | 1,486 of 2,183 | 1 / 0 of 20 | 37,400 / 39,200 (never 10 / 10) | 0 / 0 (0) | 369 / 19,654 / 38,789 / 58,741 | 11 (3; 5,383) |
+| idle human, every switch off: old benchmark | 471 (med 487; 443 / 499) | hf 53.3, <80 0 %, <50 0 % | 61 / 75 % | 73 % | 0 of 1,007 | 0 / 1 of 20 | 33,650 / 36,350 (never 7 / 6) | 6 / 6 (5) | 1,300 / 62,477 / 169,432 / 296,982 | - |
+| idle human, h+f+hauling: old benchmark | 402 (med 416; 423 / 380) | 71.5, <80 79 %, <50 10 % | 55 / 55 % | 30 % | 1,399 of 2,063 | 0 / 0 of 20 | 50,000 / 49,850 (never 7 / 8) | 1 / 1 (1) | 418 / 24,450 / 52,114 / 78,569 | - |
+| idle human, peace, every switch off | 525 (med 522; 520 / 531) | hf 54.4, <80 0 %, <50 0 % | 58 / 72 % | 71 % | 0 of 509 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 1,829 / 74,258 / 212,216 / 379,895 | 0 (0; 0) |
+| idle human, peace, h+f | 402 (med 399; 400 / 403) | 72.0, <80 80 %, <50 9 % | 57 / 66 % | 27 % | 801 of 1,250 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 554 / 23,214 / 40,431 / 63,159 | 7 (2; 3,600) |
+| idle human, peace, h+f+hauling | 418 (med 419; 409 / 426) | 69.9, <80 83 %, <50 12 % | 62 / 61 % | 33 % | 949 of 1,419 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 22,796 / 43,185 / 76,046 | 4 (1; 2,043) |
+| idle human, peace, all | 418 (med 419; 409 / 426) | 69.9, <80 83 %, <50 12 % | 62 / 61 % | 33 % | 949 of 1,419 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 22,714 / 42,908 / 75,620 | 4 (1; 2,043) |
+| idle human, peace, every switch off: old benchmark | 529 (med 531; 547 / 512) | hf 54.8, <80 0 %, <50 0 % | 56 / 64 % | 70 % | 0 of 514 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 1,711 / 83,854 / 225,400 / 400,481 | - |
+| idle human, peace, h+f+hauling: old benchmark | 418 (med 405; 434 / 402) | 70.6, <80 81 %, <50 12 % | 60 / 55 % | 31 % | 948 of 1,411 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 499 / 17,764 / 32,989 / 60,754 | - |
+
+- **The bench fix moves the war timing as an A/A variant would**: with every switch off the median
+  first army / raid of three computer players 28,550 / 27,350 instead of 33,500 / 34,400 (raids before
+  25,000 / 30,000 ticks 12 / 13 of 30 instead of 9 / 9), with an idle human 35,600 / 35,750 instead of
+  33,650 / 36,350; with h+f+hauling and an idle human 37,400 / 39,200 instead of 50,000 / 49,850 (12,600
+  ticks: the idle mode's median first army is noisier than the A/A run showed). People within 1..6 %.
+- **The early-game margins against these baselines**: three computer players, the first army / raid
+  with h+f+hauling at 39,200 / 36,650 against 28,550 / 27,350 with every switch off (raids before 25,000
+  / 30,000 ticks 1 / 3 against 12 / 13); with an idle human 37,400 / 39,200 against 35,600 / 35,750
+  (raids 0 / 0 against 5 / 5): 1,800 ticks of room for the median first army in that mode.
+
+*Where the money goes* (the baselines; gold per nation over the run; the upkeep at the end per round
+by kind, of the income at the end; orders refused for gold: training orders the execution found too
+dear, `trainState` 6; soldier types left out for gold: the military's wants test every soldier type
+against the money, `Ai.trainable`, so a dear type is left out while the money is short):
+
+| run | income over the run | upkeep charged | research charged | military orders (gold) | other orders (gold) | orders refused for gold / soldier types left out for gold | upkeep at the end: need / farm / lux / outposts and towers / houses / rest (of the income) | motivation to 80 at the end (per round) |
+|---|---|---|---|---|---|---|---|---|
+| three computer players, every switch off | 904,151 | 519,115 (57 %) | 10,592 | 430.9 (53,443) | 342.9 (15,055) | 36 / 244 | 322 / 88 / 97 / 742 / 636 / 377 (61 % of 3,689) | 1,492 |
+| three computer players, h+f | 677,531 | 555,301 (82 %) | 10,274 | 263.3 (34,824) | 337.7 (14,982) | 172 / 1,104 | 774 / 278 / 128 / 545 / 495 / 357 (86 % of 3,002) | 381 |
+| three computer players, h+f+hauling | 655,376 | 544,447 (83 %) | 10,175 | 256.2 (31,065) | 339.3 (15,094) | 326 / 1,177 | 785 / 305 / 131 / 499 / 515 / 322 (88 % of 2,890) | 350 |
+| three computer players, all | 674,136 | 554,992 (82 %) | 10,175 | 267.8 (33,575) | 345.1 (15,339) | 317 / 1,135 | 789 / 304 / 139 / 540 / 540 / 340 (87 % of 3,046) | 419 |
+| three computer players, peace, every switch off | 942,134 | 576,548 (61 %) | 10,581 | 182.2 (30,702) | 221.1 (10,025) | 7 / 207 | 315 / 98 / 132 / 875 / 661 / 373 (66 % of 3,731) | 1,469 |
+| three computer players, peace, h+f | 736,488 | 587,680 (80 %) | 10,183 | 129.1 (24,557) | 250.0 (11,244) | 369 / 733 | 829 / 262 / 143 / 562 / 558 / 378 (82 % of 3,349) | 643 |
+| three computer players, peace, h+f+hauling | 702,210 | 602,413 (86 %) | 10,500 | 126.3 (21,813) | 243.9 (11,135) | 476 / 2,167 | 812 / 280 / 129 / 615 / 543 / 326 (90 % of 3,020) | 537 |
+| three computer players, peace, all | 701,314 | 597,590 (85 %) | 10,497 | 125.5 (21,654) | 244.4 (11,136) | 448 / 2,240 | 816 / 287 / 129 / 604 / 542 / 333 (90 % of 3,017) | 526 |
+| idle human, every switch off | 999,475 | 593,514 (59 %) | 10,572 | 528.4 (61,980) | 364.2 (16,170) | 5 / 161 | 412 / 110 / 130 / 781 / 737 / 446 (60 % of 4,378) | 1,711 |
+| idle human, h+f | 731,265 | 623,568 (85 %) | 10,422 | 288.4 (37,185) | 341.9 (15,274) | 1,226 / 2,116 | 936 / 317 / 181 / 562 / 547 / 402 (89 % of 3,309) | 335 |
+| idle human, h+f+hauling | 758,829 | 635,506 (84 %) | 10,480 | 276.3 (36,454) | 339.1 (15,309) | 1,024 / 2,386 | 961 / 306 / 176 / 640 / 586 / 384 (90 % of 3,383) | 460 |
+| idle human, all | 755,297 | 636,487 (84 %) | 10,480 | 275.3 (36,091) | 338.1 (15,279) | 1,035 / 2,395 | 971 / 305 / 181 / 644 / 582 / 380 (91 % of 3,352) | 433 |
+| idle human, peace, every switch off | 1,112,297 | 673,149 (61 %) | 10,582 | 218.6 (36,767) | 273.8 (12,483) | 5 / 191 | 421 / 125 / 193 / 842 / 759 / 493 (62 % of 4,573) | 1,740 |
+| idle human, peace, h+f | 741,286 | 635,748 (86 %) | 10,238 | 139.3 (22,108) | 286.0 (13,001) | 571 / 2,091 | 1,041 / 318 / 190 / 582 / 577 / 456 (90 % of 3,503) | 496 |
+| idle human, peace, h+f+hauling | 805,567 | 683,988 (85 %) | 10,400 | 148.4 (23,491) | 286.6 (13,118) | 402 / 1,435 | 1,007 / 329 / 173 / 682 / 608 / 425 (88 % of 3,642) | 508 |
+| idle human, peace, all | 805,567 | 683,988 (85 %) | 10,400 | 148.4 (23,491) | 286.6 (13,118) | 402 / 1,435 | 1,007 / 329 / 173 / 682 / 608 / 425 (88 % of 3,642) | 508 |
+
+- **Under the human rules the upkeep takes 80..86 % of the income over the run** (57..61 % with every
+  switch off), 82..91 % at the end (60..66 %), where the need buildings alone take 25..30 % of the income (a town
+  of 100 with every need closed pays 360 of its 700 gold a round for taverns, news stands, police
+  stations, temples and cultural buildings), farms and works another 12..15 %; the buildings the budget
+  does not gate (outposts and towers, houses, the rest) 45..48 %, about half of the upkeep.
+- **Gold limits the training** under the human rules: 126..288 military orders per nation (21,700..37,200
+  gold) against 182..528 (30,700..62,000), and 170..1,230 orders refused for gold per nation against
+  5..36. Research costs about 10,400 gold per nation over the run in every row (1..2 % of the income),
+  but while it runs it takes the whole surplus (below).
+- **Motivation to 80 at the end** (the slider every town below 80 would need, without a cap): 335..643
+  gold a round, 10..19 % of the income.
+
+*The training floor's measure* (a probe of the baseline tree, seeds 3 and 4: the gold of the military's
+training orders, fighters, priests and saboteurs, per 3,000-tick span and nation; mean, median, the
+busiest tenth and the most of a span; orders per span):
+
+| run | 0..30,000 ticks | 30,000..60,000 | 60,000..120,000 |
+|---|---|---|---|
+| three computer players, h+f+hauling | 184 / 120 / 500 / 1,460; 2.6 | 951 / 920 / 1,900 / 3,660; 7.1 | 936 / 560 / 2,340 / 4,520; 7.5 |
+| three computer players, peace, h+f+hauling | 171 / 100 / 480 / 1,460; 2.6 | 951 / 920 / 1,900 / 3,240; 5.3 | 564 / 0 / 2,200 / 3,920; 2.6 |
+| idle human, h+f+hauling | 242 / 100 / 840 / 1,940; 3.3 | 974 / 780 / 1,880 / 3,180; 6.3 | 1,129 / 860 / 3,160 / 5,320; 7.1 |
+| three computer players, every switch off | 604 / 240 / 2,020 / 2,620; 4.8 | 1,042 / 900 / 1,940 / 2,980; 9.7 | 1,681 / 1,220 / 3,940 / 6,020; 10.8 |
+| idle human, every switch off | 589 / 360 / 1,720 / 2,820; 4.3 | 1,082 / 1,060 / 2,000 / 2,580; 12.0 | 1,476 / 1,160 / 3,140 / 5,000; 9.8 |
+
+The other training orders (builders, scholars, specialists, porters) cost 160..580 gold per span on
+average. The floor of five orders of the dearest fighter, 1,900..3,000 gold once the soldiers are
+researched, covers about one busy span of the military's orders.
+
+*Why the budget refused* (a probe of the baseline tree: h+f+hauling, three computer players and the idle
+human with peace, seeds 1 and 2, every 150 ticks: the budget asked for a 25-gold upkeep in every town of
+every computer nation; the share of those samples refused, with the money below 2,000, and the nation's
+upkeep against its income):
+
+| ticks | 10,000 | 20,000 | 30,000 | 40,000 | 50,000 | 60,000 | 80,000 | 100,000 | 120,000 |
+|---|---|---|---|---|---|---|---|---|---|
+| refused | 90 % | 99 % | 100 % | 86 % | 48 % | 14 % | 13 % | 26 % | 20 % |
+| money below 2,000 | 100 % | 100 % | 100 % | 88 % | 48 % | 16 % | 13 % | 26 % | 20 % |
+| nation samples researching | 76 % | 100 % | 100 % | 92 % | 57 % | 39 % | 20 % | 20 % | 15 % |
+| upkeep of the income | 47 % | 59 % | 67 % | 69 % | 69 % | 77 % | 91 % | 92 % | 91 % |
+
+A refusal came with money below 2,000 in every sample: while research runs, its slider spends the whole
+surplus and the money stays at a few hundred (the nations held 50..730 gold at 10,000..30,000 ticks), and
+the share rule fails once the upkeep passes 60 % of the income. The order of the wants (the works, then
+farms, police and need buildings) does not matter there: 99 % of the samples that refused a 25-gold upkeep
+(the works) refused a 15-gold one (a farm) too (15,000..45,000 ticks). When research ends the money climbs past
+2,000 and nothing is refused any more, until the upkeep has eaten the surplus: the refusals from 80,000
+ticks on are nations whose money has fallen back below 2,000, most of them at 0. (In the same probe on the
+final tree the research phase is the same, 90..100 % refused to 40,000 ticks, and from 70,000 ticks on
+7..28 % of the samples are refused by the treasury rule with the money above 2,000; no nation at 0; the
+upkeep at 82 % of the income at the end instead of 91 %.)
+
+*This round's parts against the baselines* (h+f+hauling in all four modes, h+f in four; budget = the
+treasury rule of 2.13 round 5, built; flow only = the same without the treasury carrying a shortfall
+(BUDGET_ROUNDS endless: the surplus has to cover the training flow); share 25 % = the budget with the share
+rule at 25 % instead of 40 %; budget + motivation = the round as built (cap 20); cap 30 = the same with the
+slider capped at 30; the column "without the bonus" is the happiness the formula gives with no motivation
+spending, so with the slider the stored happiness is above it):
+
+| run | people (median; halves) | mean h from 20k, <80, <50 (without the bonus: mean, <80) | own lux open 45..74 / 75+ | food short | births failed of tried | dead / stalled | first army / raid (median; never) | raids <25k / <30k (armies <30k) | gold at 30k / 60k / 90k / end | nations at money 0 (at the end; ticks at 0 per nation) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| three computer players, h+f+hauling: baseline | 334 (med 358; 342 / 327) | 67.9, <80 84 %, <50 16 % (67.9, <80 84 %) | 69 / 52 % | 39 % | 1,691 of 2,436 | 2 / 1 of 30 | 39,200 / 36,650 (never 7 / 6) | 1 / 3 (1) | 464 / 17,248 / 37,233 / 56,279 | 10 (1; 2,877) |
+| three computer players, h+f+hauling: budget | 331 (med 347; 311 / 352) | 66.8, <80 88 %, <50 18 % (66.7, <80 88 %) | 77 / 60 % | 41 % | 1,877 of 2,655 | 3 / 1 of 30 | 39,200 / 38,300 (never 9 / 3) | 1 / 3 (1) | 516 / 18,921 / 44,603 / 63,632 | 6 (0; 387) |
+| three computer players, h+f+hauling: budget, flow only | 349 (med 340; 332 / 366) | 66.7, <80 89 %, <50 18 % (66.7, <80 89 %) | 71 / 67 % | 41 % | 1,889 of 2,674 | 2 / 3 of 30 | 39,200 / 37,100 (never 6 / 5) | 1 / 3 (1) | 506 / 19,312 / 48,754 / 78,574 | 7 (0; 430) |
+| three computer players, h+f+hauling: budget, share 25 % | 339 (med 353; 342 / 336) | 66.2, <80 90 %, <50 18 % (66.2, <80 90 %) | 73 / 65 % | 43 % | 1,756 of 2,494 | 1 / 2 of 30 | 40,250 / 33,500 (never 7 / 6) | 3 / 5 (0) | 465 / 10,464 / 37,869 / 67,790 | 10 (0; 2,593) |
+| three computer players, h+f+hauling: **budget + motivation** | 338 (med 341; 336 / 340) | 68.8, <80 72 %, <50 16 % (66.7, <80 87 %) | 72 / 61 % | 41 % | 1,118 of 1,866 | 4 / 2 of 30 | 39,200 / 37,100 (never 7 / 5) | 1 / 3 (1) | 498 / 18,886 / 45,097 / 69,289 | 6 (0; 638) |
+| three computer players, h+f+hauling: budget + motivation, cap 30 | 343 (med 342; 341 / 346) | 70.3, <80 68 %, <50 13 % (66.8, <80 86 %) | 75 / 60 % | 40 % | 1,028 of 1,844 | 2 / 1 of 30 | 39,500 / 38,300 (never 6 / 4) | 1 / 3 (1) | 497 / 17,966 / 37,925 / 54,085 | 8 (1; 1,318) |
+| three computer players, peace, h+f+hauling: baseline | 366 (med 359; 366 / 365) | 66.6, <80 86 %, <50 18 % (66.6, <80 86 %) | 63 / 62 % | 44 % | 1,023 of 1,440 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 18,450 / 34,011 / 61,211 | 11 (5; 5,423) |
+| three computer players, peace, h+f+hauling: budget | 387 (med 353; 391 / 383) | 65.6, <80 88 %, <50 20 % (65.6, <80 88 %) | 71 / 65 % | 46 % | 1,061 of 1,489 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 20,534 / 50,092 / 91,999 | 2 (0; 55) |
+| three computer players, peace, h+f+hauling: budget, flow only | 384 (med 360; 390 / 377) | 65.3, <80 90 %, <50 21 % (65.2, <80 90 %) | 65 / 66 % | 46 % | 1,099 of 1,532 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 21,226 / 59,339 / 117,214 | 1 (0; 5) |
+| three computer players, peace, h+f+hauling: budget, share 25 % | 381 (med 355; 370 / 393) | 65.6, <80 90 %, <50 20 % (65.6, <80 90 %) | 59 / 61 % | 45 % | 1,176 of 1,618 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 391 / 18,896 / 50,645 / 99,503 | 3 (1; 2,433) |
+| three computer players, peace, h+f+hauling: **budget + motivation** | 374 (med 351; 371 / 378) | 67.0, <80 81 %, <50 19 % (65.8, <80 89 %) | 72 / 65 % | 44 % | 767 of 1,187 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 18,801 / 50,451 / 90,710 | 2 (0; 15) |
+| three computer players, peace, h+f+hauling: budget + motivation, cap 30 | 393 (med 359; 393 / 393) | 67.3, <80 80 %, <50 16 % (65.0, <80 89 %) | 74 / 66 % | 47 % | 724 of 1,164 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 16,438 / 42,067 / 82,717 | 4 (1; 783) |
+| idle human, h+f+hauling: baseline | 388 (med 406; 374 / 403) | 69.6, <80 83 %, <50 14 % (69.5, <80 83 %) | 61 / 63 % | 34 % | 1,488 of 2,185 | 1 / 0 of 20 | 37,400 / 39,200 (never 10 / 10) | 0 / 0 (0) | 369 / 19,698 / 39,177 / 63,134 | 11 (3; 5,195) |
+| idle human, h+f+hauling: budget | 401 (med 391; 377 / 425) | 68.3, <80 85 %, <50 15 % (68.3, <80 85 %) | 72 / 69 % | 38 % | 1,539 of 2,266 | 0 / 3 of 20 | 39,050 / 38,900 (never 8 / 8) | 0 / 0 (0) | 369 / 21,110 / 47,250 / 91,381 | 6 (0; 788) |
+| idle human, h+f+hauling: budget, flow only | 419 (med 417; 398 / 441) | 67.9, <80 86 %, <50 16 % (67.9, <80 86 %) | 67 / 71 % | 38 % | 1,689 of 2,424 | 0 / 0 of 20 | 39,050 / 38,900 (never 9 / 9) | 0 / 0 (0) | 369 / 20,887 / 48,724 / 84,261 | 6 (0; 723) |
+| idle human, h+f+hauling: budget, share 25 % | 416 (med 430; 409 / 423) | 69.0, <80 85 %, <50 13 % (68.9, <80 85 %) | 60 / 67 % | 37 % | 1,519 of 2,237 | 0 / 1 of 20 | 40,550 / 41,750 (never 6 / 7) | 1 / 2 (0) | 449 / 13,714 / 33,418 / 64,138 | 6 (1; 1,118) |
+| idle human, h+f+hauling: **budget + motivation** | 405 (med 416; 399 / 412) | 69.3, <80 73 %, <50 14 % (67.8, <80 85 %) | 70 / 71 % | 38 % | 1,180 of 1,938 | 0 / 0 of 20 | 39,050 / 39,200 (never 8 / 8) | 0 / 0 (0) | 369 / 18,607 / 39,130 / 73,489 | 7 (0; 2,228) |
+| idle human, h+f+hauling: budget + motivation, cap 30 | 419 (med 417; 400 / 437) | 70.5, <80 70 %, <50 12 % (67.8, <80 86 %) | 59 / 68 % | 38 % | 949 of 1,691 | 0 / 0 of 20 | 39,050 / 39,200 (never 9 / 9) | 0 / 0 (0) | 369 / 15,946 / 33,927 / 60,110 | 6 (0; 483) |
+| idle human, peace, h+f+hauling: baseline | 418 (med 419; 409 / 426) | 69.9, <80 83 %, <50 12 % (69.8, <80 83 %) | 62 / 61 % | 33 % | 949 of 1,419 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 22,796 / 43,185 / 76,046 | 4 (1; 2,043) |
+| idle human, peace, h+f+hauling: budget | 430 (med 408; 422 / 437) | 68.9, <80 83 %, <50 14 % (68.8, <80 83 %) | 58 / 60 % | 35 % | 1,016 of 1,499 | 0 / 1 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 23,225 / 55,440 / 112,959 | 1 (0; 83) |
+| idle human, peace, h+f+hauling: budget, flow only | 426 (med 426; 430 / 421) | 68.7, <80 86 %, <50 14 % (68.7, <80 86 %) | 62 / 64 % | 35 % | 968 of 1,436 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 23,330 / 53,370 / 108,745 | 1 (0; 295) |
+| idle human, peace, h+f+hauling: budget, share 25 % | 440 (med 447; 445 / 436) | 68.3, <80 87 %, <50 14 % (68.3, <80 87 %) | 63 / 68 % | 36 % | 1,023 of 1,499 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 554 / 14,600 / 41,716 / 92,607 | 4 (0; 88) |
+| idle human, peace, h+f+hauling: **budget + motivation** | 425 (med 429; 422 / 429) | 70.1, <80 73 %, <50 14 % (68.8, <80 83 %) | 69 / 64 % | 36 % | 648 of 1,127 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 22,922 / 53,760 / 106,424 | 2 (0; 93) |
+| idle human, peace, h+f+hauling: budget + motivation, cap 30 | 425 (med 435; 425 / 426) | 71.3, <80 70 %, <50 12 % (69.2, <80 81 %) | 62 / 68 % | 35 % | 554 of 1,024 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 20,000 / 42,397 / 86,877 | 2 (0; 55) |
+| three computer players, h+f: baseline | 324 (med 318; 315 / 334) | 70.2, <80 82 %, <50 12 % (70.2, <80 82 %) | 72 / 64 % | 34 % | 1,331 of 2,013 | 1 / 1 of 30 | 40,100 / 39,950 (never 7 / 6) | 1 / 4 (3) | 455 / 16,227 / 37,990 / 63,035 | 8 (0; 958) |
+| three computer players, h+f: budget | 329 (med 332; 321 / 337) | 68.6, <80 85 %, <50 14 % (68.6, <80 85 %) | 79 / 65 % | 38 % | 1,555 of 2,272 | 2 / 6 of 30 | 40,700 / 37,850 (never 5 / 6) | 1 / 4 (3) | 453 / 17,418 / 42,834 / 70,085 | 6 (0; 1,012) |
+| three computer players, h+f: **budget + motivation** | 341 (med 331; 343 / 338) | 70.1, <80 70 %, <50 14 % (68.1, <80 86 %) | 70 / 65 % | 38 % | 1,014 of 1,750 | 1 / 2 of 30 | 38,600 / 37,550 (never 8 / 8) | 1 / 4 (3) | 453 / 16,040 / 38,288 / 66,241 | 4 (0; 1,040) |
+| three computer players, h+f: budget + motivation, cap 30 | 338 (med 356; 327 / 349) | 71.7, <80 67 %, <50 11 % (68.4, <80 86 %) | 76 / 70 % | 38 % | 883 of 1,667 | 1 / 3 of 30 | 40,100 / 37,850 (never 7 / 7) | 1 / 4 (3) | 453 / 14,230 / 35,608 / 57,408 | 5 (0; 955) |
+| three computer players, peace, h+f: baseline | 379 (med 381; 369 / 389) | 67.5, <80 84 %, <50 17 % (67.5, <80 84 %) | 69 / 70 % | 41 % | 959 of 1,387 | 0 / 2 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 527 / 20,362 / 54,381 / 105,238 | 5 (3; 4,427) |
+| three computer players, peace, h+f: budget | 372 (med 365; 375 / 369) | 66.9, <80 88 %, <50 18 % (66.8, <80 88 %) | 60 / 70 % | 41 % | 965 of 1,394 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 544 / 22,084 / 60,148 / 112,999 | 5 (1; 2,327) |
+| three computer players, peace, h+f: **budget + motivation** | 372 (med 357; 376 / 369) | 68.9, <80 76 %, <50 14 % (67.4, <80 86 %) | 68 / 70 % | 41 % | 587 of 1,002 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 546 / 19,893 / 59,004 / 118,241 | 5 (1; 2,083) |
+| three computer players, peace, h+f: budget + motivation, cap 30 | 374 (med 369; 377 / 370) | 68.8, <80 76 %, <50 15 % (66.5, <80 88 %) | 75 / 73 % | 43 % | 588 of 1,019 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 544 / 17,804 / 50,600 / 102,093 | 6 (1; 2,245) |
+| idle human, h+f: baseline | 368 (med 391; 339 / 397) | 71.9, <80 81 %, <50 9 % (71.8, <80 81 %) | 73 / 60 % | 28 % | 1,368 of 2,076 | 1 / 2 of 20 | 47,150 / 41,300 (never 7 / 5) | 0 / 1 (1) | 565 / 12,592 / 25,374 / 47,983 | 7 (1; 4,675) |
+| idle human, h+f: budget | 399 (med 402; 405 / 392) | 69.8, <80 87 %, <50 11 % (69.7, <80 87 %) | 72 / 73 % | 34 % | 1,623 of 2,400 | 0 / 1 of 20 | 41,450 / 39,950 (never 7 / 6) | 0 / 1 (1) | 592 / 13,383 / 41,284 / 71,703 | 3 (0; 303) |
+| idle human, h+f: **budget + motivation** | 409 (med 420; 392 / 426) | 71.0, <80 70 %, <50 11 % (68.8, <80 86 %) | 80 / 73 % | 35 % | 1,114 of 2,007 | 0 / 5 of 20 | 44,750 / 41,750 (never 6 / 5) | 0 / 1 (1) | 551 / 11,558 / 33,397 / 69,782 | 6 (0; 1,320) |
+| idle human, h+f: budget + motivation, cap 30 | 407 (med 429; 377 / 436) | 71.6, <80 69 %, <50 11 % (68.6, <80 86 %) | 81 / 74 % | 37 % | 944 of 1,759 | 0 / 0 of 20 | 41,750 / 41,450 (never 8 / 7) | 0 / 1 (1) | 548 / 11,314 / 28,166 / 60,053 | 4 (0; 555) |
+| idle human, peace, h+f: baseline | 402 (med 399; 400 / 403) | 72.0, <80 80 %, <50 9 % (72.0, <80 80 %) | 57 / 66 % | 27 % | 801 of 1,250 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 554 / 23,214 / 40,431 / 63,159 | 7 (2; 3,600) |
+| idle human, peace, h+f: budget | 404 (med 398; 402 / 406) | 70.9, <80 82 %, <50 11 % (70.9, <80 82 %) | 66 / 63 % | 28 % | 843 of 1,286 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 511 / 21,647 / 47,226 / 80,710 | 1 (0; 3) |
+| idle human, peace, h+f: **budget + motivation** | 411 (med 419; 431 / 392) | 71.8, <80 71 %, <50 10 % (70.1, <80 84 %) | 71 / 61 % | 31 % | 524 of 984 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 551 / 20,942 / 42,420 / 76,027 | 2 (0; 93) |
+| idle human, peace, h+f: budget + motivation, cap 30 | 406 (med 408; 402 / 409) | 72.8, <80 69 %, <50 9 % (70.7, <80 82 %) | 70 / 67 % | 29 % | 463 of 916 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 551 / 19,225 / 37,049 / 67,212 | 3 (0; 438) |
+
+| run | motivation paid (of the income) | slider: town samples with it, mean slider, samples lifted to 80 | military orders (gold) | orders refused for gold / soldier types left out for gold | upkeep charged over the run (of the income); upkeep at the end: need / farm / lux / outposts and towers / houses / rest | people at 40k / 60k / 80k / 120k |
+|---|---|---|---|---|---|---|
+| three computer players, h+f+hauling: baseline | 0 (0 %) | 0 %, - %, 0 % | 256.2 (31,065) | 326 / 1,177 | 544,447 (83 %); 785 / 305 / 131 / 499 / 515 / 322 (88 % of 2,890) | 133 / 220 / 284 / 334 |
+| three computer players, h+f+hauling: budget | 0 (0 %) | 0 %, - %, 0 % | 278.5 (34,509) | 71 / 628 | 532,625 (81 %); 675 / 268 / 128 / 567 / 522 / 314 (88 % of 2,805) | 134 / 219 / 282 / 331 |
+| three computer players, h+f+hauling: budget, flow only | 0 (0 %) | 0 %, - %, 0 % | 305.3 (36,101) | 77 / 588 | 528,568 (79 %); 680 / 269 / 135 / 593 / 544 / 336 (84 % of 3,048) | 134 / 222 / 285 / 349 |
+| three computer players, h+f+hauling: budget, share 25 % | 0 (0 %) | 0 %, - %, 0 % | 276.5 (33,867) | 430 / 1,100 | 514,742 (80 %); 655 / 257 / 105 / 552 / 539 / 307 (84 % of 2,875) | 127 / 212 / 285 / 339 |
+| three computer players, h+f+hauling: **budget + motivation** | 15,986 (2 %) | 23 %, 9.7 %, 15 % | 276.5 (33,793) | 67 / 649 | 523,934 (79 %); 725 / 297 / 123 / 517 / 513 / 326 (85 % of 2,944) | 133 / 230 / 290 / 338 |
+| three computer players, h+f+hauling: budget + motivation, cap 30 | 30,287 (4 %) | 29 %, 12.3 %, 19 % | 299.8 (36,885) | 132 / 813 | 541,613 (79 %); 715 / 280 / 107 / 579 / 532 / 320 (87 % of 2,920) | 134 / 241 / 298 / 343 |
+| three computer players, peace, h+f+hauling: baseline | 0 (0 %) | 0 %, - %, 0 % | 126.3 (21,813) | 476 / 2,167 | 602,413 (86 %); 812 / 280 / 129 / 615 / 543 / 326 (90 % of 3,020) | 145 / 249 / 315 / 366 |
+| three computer players, peace, h+f+hauling: budget | 0 (0 %) | 0 %, - %, 0 % | 139.1 (23,677) | 8 / 371 | 595,097 (81 %); 752 / 278 / 148 / 641 / 573 / 347 (84 % of 3,259) | 145 / 249 / 325 / 387 |
+| three computer players, peace, h+f+hauling: budget, flow only | 0 (0 %) | 0 %, - %, 0 % | 140.9 (24,268) | 6 / 334 | 586,056 (78 %); 715 / 258 / 144 / 645 / 568 / 356 (80 % of 3,377) | 145 / 250 / 323 / 384 |
+| three computer players, peace, h+f+hauling: budget, share 25 % | 0 (0 %) | 0 %, - %, 0 % | 133.5 (23,023) | 153 / 668 | 592,829 (81 %); 716 / 277 / 157 / 610 / 574 / 345 (83 % of 3,239) | 142 / 250 / 324 / 381 |
+| three computer players, peace, h+f+hauling: **budget + motivation** | 9,896 (1 %) | 13 %, 9.9 %, 8 % | 137.0 (23,087) | 6 / 326 | 601,399 (81 %); 754 / 289 / 120 / 678 / 552 / 337 (86 % of 3,192) | 146 / 260 / 332 / 374 |
+| three computer players, peace, h+f+hauling: budget + motivation, cap 30 | 19,820 (3 %) | 16 %, 13.7 %, 10 % | 141.1 (24,087) | 29 / 645 | 596,409 (80 %); 763 / 275 / 149 / 632 / 574 / 338 (84 % of 3,248) | 147 / 262 / 335 / 393 |
+| idle human, h+f+hauling: baseline | 0 (0 %) | 0 %, - %, 0 % | 276.3 (36,454) | 1,024 / 2,386 | 635,506 (84 %); 961 / 306 / 176 / 640 / 586 / 384 (90 % of 3,383) | 148 / 251 / 327 / 388 |
+| idle human, h+f+hauling: budget | 0 (0 %) | 0 %, - %, 0 % | 277.7 (37,466) | 180 / 604 | 625,195 (80 %); 844 / 288 / 130 / 649 / 605 / 387 (83 % of 3,488) | 149 / 253 / 335 / 401 |
+| idle human, h+f+hauling: budget, flow only | 0 (0 %) | 0 %, - %, 0 % | 317.5 (42,180) | 211 / 910 | 620,952 (80 %); 829 / 272 / 150 / 691 / 635 / 410 (83 % of 3,592) | 149 / 250 / 329 / 419 |
+| idle human, h+f+hauling: budget, share 25 % | 0 (0 %) | 0 %, - %, 0 % | 321.8 (39,603) | 403 / 1,200 | 677,217 (84 %); 884 / 301 / 166 / 746 / 643 / 427 (88 % of 3,617) | 141 / 265 / 359 / 416 |
+| idle human, h+f+hauling: **budget + motivation** | 15,614 (2 %) | 18 %, 8.9 %, 13 % | 282.5 (36,620) | 382 / 1,518 | 637,775 (81 %); 878 / 281 / 149 / 684 / 608 / 399 (83 % of 3,610) | 152 / 258 / 339 / 405 |
+| idle human, h+f+hauling: budget + motivation, cap 30 | 26,863 (3 %) | 24 %, 11.8 %, 16 % | 301.4 (40,445) | 234 / 1,010 | 638,107 (81 %); 888 / 302 / 144 / 707 / 620 / 394 (85 % of 3,580) | 151 / 259 / 344 / 419 |
+| idle human, peace, h+f+hauling: baseline | 0 (0 %) | 0 %, - %, 0 % | 148.4 (23,491) | 402 / 1,435 | 683,988 (85 %); 1,007 / 329 / 173 / 682 / 608 / 425 (88 % of 3,642) | 140 / 253 / 351 / 418 |
+| idle human, peace, h+f+hauling: budget | 0 (0 %) | 0 %, - %, 0 % | 153.7 (23,592) | 55 / 463 | 667,333 (81 %); 914 / 315 / 174 / 666 / 623 / 457 (81 % of 3,875) | 140 / 257 / 348 / 430 |
+| idle human, peace, h+f+hauling: budget, flow only | 0 (0 %) | 0 %, - %, 0 % | 155.7 (24,824) | 96 / 638 | 670,839 (81 %); 856 / 289 / 161 / 737 / 623 / 438 (83 % of 3,751) | 140 / 258 / 351 / 426 |
+| idle human, peace, h+f+hauling: budget, share 25 % | 0 (0 %) | 0 %, - %, 0 % | 156.8 (25,466) | 37 / 729 | 659,716 (82 %); 935 / 293 / 184 / 661 / 632 / 435 (84 % of 3,726) | 136 / 257 / 373 / 440 |
+| idle human, peace, h+f+hauling: **budget + motivation** | 12,106 (1 %) | 15 %, 9.6 %, 10 % | 154.7 (23,923) | 50 / 437 | 680,585 (80 %); 910 / 322 / 184 / 686 / 624 / 439 (85 % of 3,724) | 143 / 270 / 375 / 425 |
+| idle human, peace, h+f+hauling: budget + motivation, cap 30 | 21,508 (3 %) | 18 %, 12.3 %, 12 % | 154.8 (24,533) | 51 / 415 | 678,804 (81 %); 914 / 315 / 163 / 684 / 631 / 437 (85 % of 3,682) | 143 / 269 / 363 / 425 |
+| three computer players, h+f: baseline | 0 (0 %) | 0 %, - %, 1 % | 263.3 (34,824) | 172 / 1,104 | 555,301 (82 %); 774 / 278 / 128 / 545 / 495 / 357 (86 % of 3,002) | 130 / 206 / 273 / 324 |
+| three computer players, h+f: budget | 0 (0 %) | 0 %, - %, 1 % | 295.4 (38,460) | 139 / 607 | 545,850 (80 %); 760 / 255 / 124 / 512 / 513 / 366 (85 % of 2,993) | 130 / 208 / 267 / 329 |
+| three computer players, h+f: **budget + motivation** | 19,025 (3 %) | 24 %, 8.9 %, 16 % | 283.3 (39,449) | 91 / 569 | 550,862 (79 %); 777 / 279 / 137 / 488 / 516 / 363 (83 % of 3,087) | 130 / 217 / 281 / 341 |
+| three computer players, h+f: budget + motivation, cap 30 | 30,945 (4 %) | 29 %, 11.9 %, 19 % | 283.3 (36,666) | 235 / 964 | 543,916 (78 %); 738 / 276 / 134 / 489 / 510 / 368 (83 % of 3,018) | 130 / 218 / 282 / 338 |
+| three computer players, peace, h+f: baseline | 0 (0 %) | 0 %, - %, 1 % | 129.1 (24,557) | 369 / 733 | 587,680 (80 %); 829 / 262 / 143 / 562 / 558 / 378 (82 % of 3,349) | 132 / 226 / 308 / 379 |
+| three computer players, peace, h+f: budget | 0 (0 %) | 0 %, - %, 0 % | 128.8 (23,049) | 136 / 465 | 578,673 (79 %); 794 / 260 / 145 / 560 / 548 / 375 (81 % of 3,295) | 133 / 229 / 308 / 372 |
+| three computer players, peace, h+f: **budget + motivation** | 13,246 (2 %) | 16 %, 9.3 %, 10 % | 128.1 (23,627) | 106 / 409 | 583,881 (77 %); 808 / 272 / 143 / 520 / 542 / 365 (79 % of 3,345) | 134 / 241 / 317 / 372 |
+| three computer players, peace, h+f: budget + motivation, cap 30 | 20,337 (3 %) | 20 %, 12.6 %, 12 % | 129.8 (24,444) | 136 / 552 | 590,386 (78 %); 824 / 257 / 148 / 555 / 554 / 368 (80 % of 3,366) | 134 / 245 / 318 / 374 |
+| idle human, h+f: baseline | 0 (0 %) | 0 %, - %, 1 % | 288.4 (37,185) | 1,226 / 2,116 | 623,568 (85 %); 936 / 317 / 181 / 562 / 547 / 402 (89 % of 3,309) | 137 / 229 / 309 / 368 |
+| idle human, h+f: budget | 0 (0 %) | 0 %, - %, 0 % | 335.3 (43,567) | 126 / 527 | 630,531 (82 %); 961 / 296 / 184 / 630 / 603 / 487 (87 % of 3,613) | 135 / 224 / 327 / 399 |
+| idle human, h+f: **budget + motivation** | 23,746 (3 %) | 25 %, 9.2 %, 17 % | 356.1 (44,155) | 689 / 1,650 | 624,426 (79 %); 885 / 305 / 154 / 648 / 610 / 433 (82 % of 3,718) | 138 / 234 / 338 / 409 |
+| idle human, h+f: budget + motivation, cap 30 | 33,393 (4 %) | 27 %, 11.6 %, 17 % | 335.8 (42,915) | 417 / 1,277 | 623,590 (79 %); 892 / 290 / 173 / 596 / 602 / 426 (82 % of 3,610) | 138 / 240 / 344 / 407 |
+| idle human, peace, h+f: baseline | 0 (0 %) | 0 %, - %, 1 % | 139.3 (22,108) | 571 / 2,091 | 635,748 (86 %); 1,041 / 318 / 190 / 582 / 577 / 456 (90 % of 3,503) | 137 / 226 / 311 / 402 |
+| idle human, peace, h+f: budget | 0 (0 %) | 0 %, - %, 0 % | 144.3 (22,806) | 9 / 350 | 625,157 (83 %); 957 / 325 / 193 / 609 / 583 / 437 (87 % of 3,555) | 137 / 225 / 313 / 404 |
+| idle human, peace, h+f: **budget + motivation** | 14,969 (2 %) | 19 %, 9.0 %, 13 % | 148.8 (23,504) | 92 / 634 | 618,387 (82 %); 928 / 322 / 178 / 641 / 585 / 411 (87 % of 3,525) | 137 / 229 / 319 / 411 |
+| idle human, peace, h+f: budget + motivation, cap 30 | 19,741 (3 %) | 20 %, 11.4 %, 13 % | 146.1 (22,993) | 126 / 797 | 625,277 (83 %); 935 / 321 / 166 / 617 / 585 / 440 (87 % of 3,530) | 137 / 235 / 322 / 406 |
+
+- **What the round does not change.** The research phase: the budget refuses the works and farms of
+  the growing towns as before (90..100 % of the probe's samples from 20,000 ticks until research is
+  complete), since the money stays below the floor; the reason is the original's research slider, and
+  the one variant that let more upkeep in there (share 25 %, below) did worse. The own luxury is not open
+  less often (slightly more, inside the A/A spread), and the budget alone costs 1..2 points of happiness.
+- **The budget** (the treasury rule with the training floor) **cuts the bankruptcies of the late game**:
+  nations that stood at money 0 at some time 6 / 2 / 6 / 1 instead of 10 / 11 / 11 / 4 (h+f+hauling; with h+f 6 / 5 / 3
+  / 1 instead of 8 / 5 / 7 / 7), none at the end instead of 1 / 5 / 3 / 1, and with h+f+hauling 55..790 ticks
+  at 0 per nation instead of 2,000..5,400; the 50-tick samples at money 0 after 50,000 ticks 7 / 0 / 132 / 11
+  instead of 1,275 / 3,249 / 1,965 / 810 (with h+f 350 / 1,246 / 3 / 0 instead of 319 / 2,509 / 1,713 /
+  1,439: not fewer with three computer players at war). Those before 50,000 ticks (5..450 per row) are the
+  research phase's and stay. The upkeep ends at 81..88 % of the income instead of 88..90 %, the
+  need buildings' share of it lower (675..914 gold a round at the end instead of 785..1,007), and the mean h
+  is 1.0..1.3 points lower with h+f+hauling and 0.6..2.1 with h+f, in all eight rows (A/A: 0.9): the price
+  of the refused need buildings, small but consistent. Gold at the end 64,000..113,000 instead of
+  56,000..76,000; orders refused for gold 8..180 instead of 326..1,024, the military's orders slightly up
+  (139..278 instead of 126..276); people within the noise (-1..+6 %, h+f -2..+8 %). The research phase is
+  unchanged (the money stays below the floor). The first army and raid are not earlier than with every
+  switch off (three computer players 39,200 / 38,300, raids before 25,000 / 30,000 ticks 1 / 3; idle human
+  39,050 / 38,900, 0 / 0). The stalls (3 of 20 with an idle human, 6 of 30 with h+f and three computer
+  players) are all the X case of round 2: the map's stone used up but for 3..11 stones, so the flag counts
+  them as B; none is a wood flag. Counted with the X flags (idle with the stone gone), the nations flagged
+  at the end are 6 / 26 / 13 / 18 against 12 / 28 / 11 / 20 (h+f 14 / 23 / 8 / 16 against 9 / 22 / 12 / 18);
+  the old and the new benchmark, an A/A pair, differ by up to 4 (10 / 27 / 15 / 17 against 12 / 28 / 11 /
+  20), so the 14 against 9 is at the edge of that spread.
+- **Flow only** (no treasury for a shortfall) is the same within the noise (people -1..+5 %, the mean h
+  equal, more gold kept: 79,000..117,000 at the end). Kept: the treasury rule, which spends a large
+  treasury when it is there, as the maintainer's "from the treasury" asks.
+- **Share 25 %** (more need buildings while research runs) slows the early game: people at 40,000 ticks
+  2..8 % lower in all eight rows, the first raid of three computer players at 33,500 instead of 38,300 with
+  raids before 25,000 / 30,000 ticks 3 / 5 (idle human 1 / 2 instead of 0 / 0), more nations at money 0;
+  no gain in happiness. Dropped: the research share stays at 40 %.
+- **The motivation slider** (on the budget) costs 10,000..24,000 gold per nation over the run (1..3 % of
+  the income; 16,000 / 9,900 / 15,600 / 12,100 with h+f+hauling), set in 13..25 % of the town samples
+  from 20,000 ticks at a mean 9..10 %, and lifts 8..17 % of them to 80 or more. It was paid when set
+  (paid of set: equal to within a few gold). Against the budget alone: the mean h 1.2..2.0 points higher in all eight
+  rows (h+f+hauling 68.8 / 67.0 / 69.3 / 70.1 against 66.8 / 65.6 / 68.3 / 68.9), the share below 80 at
+  70..81 % instead of 82..88 %, the failed births 23..40 % fewer. The births themselves hardly change
+  (tried minus failed 748 / 420 / 758 / 479 against 778 / 428 / 727 / 483): a town at 80 fills its free
+  places sooner, but the places are what limits it. So people grow faster for a while, 2..5 % at 60,000
+  ticks and 1..8 % at 80,000 in all eight rows, and end equal (-3..+4 %, within the noise): by then the
+  houses are full and the map's stone, which new houses need, is nearly used up (below). Each of those
+  differences is inside the A/A spread; that all eight point the same way, and that cap 30 (another set of
+  worlds) is ahead of the budget alone at 60,000 ticks in all eight rows too, makes the mid-game gain
+  likely, small as it is. In the idle-human mode the slider keeps the treasury nearer the floor and
+  leaves less to fall back on: the ticks at money 0 per nation 2,228 against 788 with the budget alone
+  (h+f 1,320 against 303), 696 samples after 50,000 ticks against 132. The training is untouched: the
+  military's orders 276 / 137 / 283 / 155 against 279 / 139 / 278 / 154 with the budget alone, their gold
+  equal within 3 %; orders refused for gold 6..382 (h+f 91..689) against 8..180 (9..139): more in the idle
+  mode, where the slider keeps the treasury lower, without fewer orders. The first army and raid are not earlier than with every switch off: three
+  computer players 39,200 / 37,100 (h+f 38,600 / 37,550), raids before 25,000 / 30,000 ticks 1 / 3 (1 / 4) as
+  in the baseline; idle human 39,050 / 39,200 (h+f 44,750 / 41,750), 0 / 0 (0 / 1). Dead nations 4 of 30
+  with three computer players and h+f+hauling against 2 in the baseline (1 against 3 is the A/A spread).
+- **Cap 30** spends twice the gold (20,000..33,000, 3..4 % of the income), lifts a few more towns (10..19 %
+  of the samples) and the mean h by another -0.1..+1.6 points; people within the noise of cap 20 (-1..+5 %),
+  gold at the end 54,000..102,000. Kept: cap 20, the cheaper.
+- **Against the baselines, the round as built** (h+f+hauling): people 338 / 374 / 405 / 425 against 334 /
+  366 / 388 / 418 (+1..+4 %), the mean h 68.8 / 67.0 / 69.3 / 70.1 against 67.9 / 66.6 / 69.6 / 69.9, the
+  share below 80 72 / 81 / 73 / 73 % against 84 / 86 / 83 / 83 %, the failed births 1,118 / 767 / 1,180 /
+  648 against 1,691 / 1,023 / 1,488 / 949, the nations at money 0 6 / 2 / 7 / 2 (none at the end) against 10
+  / 11 / 11 / 4 (10 at the end), gold at the end 69,000..106,000 against 56,000..76,000. The own luxury is
+  open a little more often (45..74: 69..72 % against 61..69 %; inside the A/A spread), food short 0..4
+  points more often (A/A: 2). With h+f: people 341 / 372 / 409 / 411 against 324 / 379 / 368 / 402 (-2..+11 %),
+  the mean h 70.1 / 68.9 / 71.0 / 71.8 against 70.2 / 67.5 / 71.9 / 72.0.
+- **The wood deliveries of round 3** (`toWorks`): a probe of twelve worlds (h+f+hauling, three computer
+  players and the idle human with and without peace, seeds 1..3) against a copy without the wood deliveries:
+  1.3..4.8 % of the wood reaching the stores or the works goes straight to the works; the store at 0 wood in
+  0.0..5.4 % (mean 1.0 %) of the samples of the towns with a works, without the deliveries 0.0..2.5 % (mean
+  1.1 %), different worlds both; works asking for wood 6..46 % of their active samples against 9..49 %; no
+  town at 0 wood for 5,000 ticks in either, and no wood flag at any report of the 480 benchmark runs of this
+  round with the happiness switch. No guard needed.
+
+*Off is unchanged.* The round adds no persistent state (the snapshot stays at version 32) and acts only
+under the happiness switch (`humanBudget` and `humanMotivation` follow it; `affordable` is called only by
+the planner's human-rule wants). The 40 benchmark runs of the final tree with every switch off (four
+modes, ten seeds) print the same JSON lines as the baselines', the world hash at every report included,
+40 of 40; its runs with h+f and h+f+hauling are those of the row "budget + motivation" above, 80 of 80 (the same JSON lines). The
+world hashes at 10,000, 20,000 and 30,000 ticks of free-play worlds played without the benchmark (Classic
+and Enhanced, an idle human and three computer players, seeds 473942186, 1, 2, the Enhanced three-computer
+worlds also with `--peace 120000`; with no switch, with food + imports and with vision alone; Classic
+worlds also given every bit, 127) are identical to 1ed0785's, 51 of 51, and a Classic world given every
+bit hashes as one given none, 6 of 6.
+
+*With all four human rules* (the final tree; all = h+f+hauling+imports, which within the noise plays like
+h+f+hauling, as in the baselines):
+
+| run | people (median; halves) | mean h from 20k, <80, <50 (without the bonus: mean, <80) | own lux open 45..74 / 75+ | food short | births failed of tried | dead / stalled | first army / raid (median; never) | raids <25k / <30k (armies <30k) | gold at 30k / 60k / 90k / end | nations at money 0 (at the end; ticks at 0 per nation) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| three computer players, all: baseline | 352 (med 362; 361 / 343) | 67.9, <80 85 %, <50 16 % (67.9, <80 85 %) | 70 / 54 % | 40 % | 1,690 of 2,422 | 1 / 1 of 30 | 39,200 / 37,100 (never 5 / 5) | 1 / 3 (1) | 464 / 17,639 / 39,087 / 60,853 | 10 (1; 2,037) |
+| three computer players, all: **round 5** | 341 (med 329; 334 / 348) | 69.0, <80 71 %, <50 16 % (66.8, <80 87 %) | 71 / 62 % | 41 % | 1,098 of 1,865 | 2 / 5 of 30 | 39,200 / 36,350 (never 7 / 7) | 1 / 3 (1) | 498 / 18,943 / 43,351 / 66,209 | 8 (1; 655) |
+| three computer players, peace, all: baseline | 365 (med 349; 358 / 372) | 66.8, <80 86 %, <50 18 % (66.7, <80 86 %) | 66 / 59 % | 42 % | 1,048 of 1,476 | 0 / 1 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 19,225 / 38,959 / 65,690 | 9 (6; 6,593) |
+| three computer players, peace, all: **round 5** | 387 (med 353; 387 / 387) | 67.6, <80 79 %, <50 18 % (66.3, <80 87 %) | 68 / 67 % | 43 % | 791 of 1,217 | 0 / 0 of 30 | - / - (never 30 / 30) | 0 / 0 (0) | 414 / 19,314 / 49,279 / 92,770 | 2 (0; 15) |
+| idle human, all: baseline | 387 (med 391; 372 / 402) | 69.6, <80 82 %, <50 13 % (69.6, <80 82 %) | 61 / 62 % | 34 % | 1,486 of 2,183 | 1 / 0 of 20 | 37,400 / 39,200 (never 10 / 10) | 0 / 0 (0) | 369 / 19,654 / 38,789 / 58,741 | 11 (3; 5,383) |
+| idle human, all: **round 5** | 402 (med 416; 394 / 411) | 69.6, <80 72 %, <50 14 % (68.0, <80 85 %) | 68 / 68 % | 38 % | 1,164 of 1,921 | 0 / 0 of 20 | 39,050 / 39,200 (never 8 / 8) | 0 / 0 (0) | 369 / 18,604 / 38,536 / 71,157 | 7 (0; 2,228) |
+| idle human, peace, all: baseline | 418 (med 419; 409 / 426) | 69.9, <80 83 %, <50 12 % (69.8, <80 83 %) | 62 / 61 % | 33 % | 949 of 1,419 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 22,714 / 42,908 / 75,620 | 4 (1; 2,043) |
+| idle human, peace, all: **round 5** | 428 (med 429; 423 / 434) | 70.1, <80 72 %, <50 15 % (68.7, <80 82 %) | 67 / 68 % | 37 % | 658 of 1,142 | 0 / 0 of 20 | - / - (never 20 / 20) | 0 / 0 (0) | 383 / 22,813 / 51,994 / 102,853 | 2 (0; 93) |
+
+| run | motivation paid (of the income) | slider: town samples with it, mean slider, samples lifted to 80 | military orders (gold) | orders refused for gold / soldier types left out for gold | upkeep charged over the run (of the income); upkeep at the end: need / farm / lux / outposts and towers / houses / rest | people at 40k / 60k / 80k / 120k |
+|---|---|---|---|---|---|---|
+| three computer players, all: baseline | 0 (0 %) | 0 %, - %, 0 % | 267.8 (33,575) | 317 / 1,135 | 554,992 (82 %); 789 / 304 / 139 / 540 / 540 / 340 (87 % of 3,046) | 133 / 221 / 289 / 352 |
+| three computer players, all: **round 5** | 18,303 (3 %) | 24 %, 9.6 %, 16 % | 306.8 (35,198) | 77 / 840 | 526,926 (78 %); 705 / 296 / 119 / 531 / 524 / 329 (84 % of 2,966) | 133 / 231 / 295 / 341 |
+| three computer players, peace, all: baseline | 0 (0 %) | 0 %, - %, 0 % | 125.5 (21,654) | 448 / 2,240 | 597,590 (85 %); 816 / 287 / 129 / 604 / 542 / 333 (90 % of 3,017) | 145 / 250 / 316 / 365 |
+| three computer players, peace, all: **round 5** | 9,862 (1 %) | 13 %, 9.9 %, 9 % | 141.5 (23,988) | 7 / 330 | 604,658 (80 %); 765 / 282 / 128 / 671 / 569 / 348 (83 % of 3,332) | 147 / 259 / 331 / 387 |
+| idle human, all: baseline | 0 (0 %) | 0 %, - %, 1 % | 275.3 (36,091) | 1,035 / 2,395 | 636,487 (84 %); 971 / 305 / 181 / 644 / 582 / 380 (91 % of 3,352) | 148 / 251 / 328 / 387 |
+| idle human, all: **round 5** | 15,898 (2 %) | 19 %, 8.9 %, 13 % | 281.5 (36,469) | 382 / 1,481 | 638,012 (81 %); 878 / 284 / 146 / 695 / 604 / 408 (84 % of 3,589) | 152 / 257 / 339 / 402 |
+| idle human, peace, all: baseline | 0 (0 %) | 0 %, - %, 0 % | 148.4 (23,491) | 402 / 1,435 | 683,988 (85 %); 1,007 / 329 / 173 / 682 / 608 / 425 (88 % of 3,642) | 140 / 253 / 351 / 418 |
+| idle human, peace, all: **round 5** | 12,890 (2 %) | 16 %, 9.8 %, 10 % | 155.1 (24,476) | 50 / 437 | 680,645 (81 %); 924 / 320 / 179 / 678 / 626 / 441 (84 % of 3,750) | 143 / 270 / 372 / 428 |
+
+People within the noise (-3..+6 %), the mean h 0.0..1.0 higher, the share below 80 lower by 7..14 points, the
+failed births 22..35 % fewer; nations at money 0 8 / 2 / 7 / 2 (at the end 1 / 0 / 0 / 0) against 10 / 9 / 11 / 4 (1 /
+6 / 3 / 1); the first army / raid not earlier than with every switch off (three computer players 39,200 / 36,350,
+raids before 25,000 / 30,000 ticks 1 / 3 as in the baseline; idle human 39,050 / 39,200, 0 / 0). The five stalled
+nations of three computer players are the X case (2..7 stones left on the map).
+
+*Decisions for the maintainer.*
+
+1. **Keep the round as built?** Recommended: yes. The treasury rule cuts the bankruptcies of the late game
+   (with h+f+hauling no nation at money 0 at the end, against 10 in the baseline; with all four rules 1
+   against 11) at a small, consistent price in happiness (the refused need buildings: 1..2 points), which
+   the slider about pays back (the mean h against the baseline -0.3..+0.9 with h+f+hauling, -0.9..+1.4 with
+   h+f, 0.0..+1.0 with all four rules); the slider spends 1..3 % of the income out of the piled-up gold and
+   makes growth faster in the middle of the game; the research phase, the training and the early game are
+   unchanged.
+2. **The numbers** (none tuned beyond the variants above): the floor (5 orders of the dearest fighter the
+   nation can train, at least 1,000 gold), the training flow (the floor every 10 rounds), the treasury
+   carrying a shortfall for 200 rounds, the slider capped at 20 and paid while the treasury above the
+   floor covers 10 rounds of it. Cap 30 is the option if happiness itself is the aim: twice the gold, about
+   one point more, no more people.
+3. **The research phase.** The budget still refuses most wants from 20,000 ticks until research is
+   complete, because the original's research slider spends the whole surplus; keeping more of it for the
+   upkeep (the share at 25 %) made the early game slower and the raids earlier. Recommended: leave it.
+   The alternative would be a research slider of the human rules that keeps the training floor in the
+   treasury (more gold for soldiers during growth, so to be measured against the early-game requirement).
+4. **The upkeep the budget does not gate** (outposts and towers, houses, the rest: about half of the
+   upkeep at the end, 45..48 % of the income): once it has eaten the surplus, the treasury rule refuses the need buildings and
+   farms. Gating the outposts too would slow the expansion of 2.7. Recommended: not now.
+5. **What would raise the people at the end**: not money. With the slider the towns reach 80 more often,
+   but the births are bounded by the free resident places, and new houses wait for the map's stone: in
+   the final tree's runs (h+f+hauling) the nations add 15..36 houses per 20,000 ticks up to 80,000 ticks,
+   while the map's stone falls from about 260 to 7..53; then 0..15, and none at peace once the stone is
+   gone (100 % of the maps at 0 from 100,000 ticks in the peace modes), and the people follow the houses.
+   Large houses need iron (2.5).
+6. **The idle-human mode's early-game margin** is small in the new baselines (the median first army with
+   h+f+hauling 1,800 ticks after the one with every switch off), and that median moved by 12,600 ticks
+   with the benchmark fix alone: future rounds should judge that mode by the raids before 25,000 / 30,000
+   ticks as much as by the median.
+
 Tests: `test/ai-plus-economy.test.ts` (producer pause and resume with the backlog, the reserve, no
 wood-to-iron conversion (Classic keeps it), the large outpost only with its iron or a mine and the
 first mine as key building, gatherers beyond the original's search, the site finder on a plateau
@@ -4256,4 +4723,8 @@ race, the embassy and market reveals by relation, a known town kept at its last 
 dropped at its ruins, the snapshot round trip also between two updates and a version-31 save without
 knowledge, targets only among the known towns and a defence not seen lately not ready, the explorers'
 look at the rally's aim and unexplored goals, founding sites only on explored land, and the benchmark's
-observer leaving the world unchanged).
+observer leaving the world unchanged); `test/ai-plus-human5.test.ts` (2.13 step 2 round 5: the gates, the
+training floor by the dearest trainable fighter, the budget's share rule and treasury rule against the
+old cliff, the slider a town wants with both truncations and without free places or beyond the cap, the
+nation's plan cheapest first within the treasury above the floor, the economy job setting the slider,
+lowering research and the settlement paying it, and no slider without the switch).

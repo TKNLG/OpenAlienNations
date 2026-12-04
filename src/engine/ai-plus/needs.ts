@@ -1,20 +1,22 @@
 // The Enhanced computer player under the human rules (docs/game/enhanced-edition.md 2.13, "Step 2,
 // round 1": food and need buildings; "round 2": the own luxury, crop pickers and a farm's stone,
-// police where the criminals are). Everything here acts only while the measuring switch for
+// police where the criminals are; "round 5": the budget's treasury rule with a training floor, and
+// the motivation slider). Everything here acts only while the measuring switch for
 // happiness is on (`HumanRule.Happiness`, set only by the benchmark tool); with it off no routine
 // of this module is called, so worlds without the switch play exactly as before.
 //
 // The town is fed and its building needs are closed with the actions a player has (2.3): the crop
 // conversion ring and "convert now" (economy.md 7), the market settings for food, gatherer orders
-// for hunters and bush porters, farms, the need buildings and their operators, and the research
-// order. The module keeps no state of its own: every decision is made from the town as it stands.
+// for hunters and bush porters, farms, the need buildings and their operators, the research
+// order, and the motivation slider. The module keeps no state of its own: every decision is made
+// from the town (and the nation's money) as it stands.
 
 import type { Town } from '../economy.ts';
 import type { Entity } from '../world.ts';
 import type { Ai } from '../ai.ts';
 import type { Census } from '../ai-town.ts';
 import type { AiPlus } from './index.ts';
-import { HumanRule } from '../economy.ts';
+import { HumanRule, happinessFormula } from '../economy.ts';
 import { planOf } from './planner.ts';
 import { U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from '../ai-defs.ts';
 import { MF } from '../trade.ts';
@@ -56,8 +58,22 @@ const BUSH_MAX = 2;
 const RESEARCH_LEAD = 8;
 /** the budget (`affordable`): the nation's surplus after the upkeep stays at this share of its income (percent) ... */
 const BUDGET_SHARE = 40;
-/** ... unless the nation holds this much gold */
+/** ... unless the nation holds this much gold (rounds 1..4; round 5 replaces it with the treasury rule below) */
 const BUDGET_RICH = 2000;
+/** round 5, the training floor (`trainingFloor`): this many orders of the dearest fighter the nation can train ... */
+export const FLOOR_ORDERS = 5;
+/** ... and never below this much gold */
+export const FLOOR_MIN = 1000;
+/** round 5, the training flow the budget keeps per round: the floor once every this many rounds */
+export const FLOOR_ROUNDS = 10;
+/** round 5: the treasury above the floor may carry the training flow's shortfall for this many rounds */
+export const BUDGET_ROUNDS = 200;
+/** round 5, the motivation slider: at most this percent ... */
+export const MOT_CAP = 20;
+/** ... and only while the treasury above the floor pays this many rounds of it */
+export const MOT_ROUNDS = 10;
+/** every birth succeeds from this happiness on (economy.md 3.2) */
+const BIRTH_SURE = 80;
 /** the farm's invention counts as due from this population (FARM_MIN_POP - lead) */
 const FARM_RESEARCH_POP = FARM_MIN_POP;
 /** one luxury works per this many people (a works makes at most about 0.9 units a round, enough for 72 people at population / 80; it waits for its inputs, so about half of that in practice) */
@@ -93,6 +109,10 @@ export function humanPolice(ai: Ai): boolean { return humanNeeds(ai); }
 export function humanLuxDeliver(ai: Ai): boolean { return humanNeeds(ai); }
 /** round 3: repairs (ai-plus economy `repairs`): on with the switch */
 export function humanRepairs(ai: Ai): boolean { return humanNeeds(ai); }
+/** round 5: the budget's treasury rule with the training floor (`affordable`): on with the switch */
+export function humanBudget(ai: Ai): boolean { return humanNeeds(ai); }
+/** round 5: the motivation slider (`motivationPlan`): on with the switch */
+export function humanMotivation(ai: Ai): boolean { return humanNeeds(ai); }
 
 // ---------------------------------------------------------------- food
 
@@ -388,10 +408,19 @@ export function farmStone(ai: Ai, t: Town): boolean {
  * a new town whose outposts cost more than its own tax still gets its tavern. Without a budget the
  * upkeep ate the whole surplus of the early game: money at 0, research stopped (it needs money
  * above the round's research spending, 4.4) and every building decaying (4.8).
+ *
+ * Round 5 (`humanBudget`) replaces the BUDGET_RICH cliff, under which the upkeep grew past the
+ * income once research was complete and some nations ran out of money, with the treasury rule:
+ * beyond the share rule, the upkeep is taken on only while it leaves the surplus at 0 or more (never
+ * an upkeep beyond the income) and the treasury above the training floor (`trainingFloor`) pays
+ * what the surplus falls short of the training flow (the floor once every FLOOR_ROUNDS rounds) for
+ * BUDGET_ROUNDS rounds.
  */
 export function affordable(ai: Ai, t: Town, upkeep: number, planned: number): boolean {
   const w = ai.w, eco = w.economy, p = eco.players[t.race];
-  if (!p || p.money >= BUDGET_RICH) return true;
+  if (!p) return true;
+  const treasury = humanBudget(ai);
+  if (!treasury && p.money >= BUDGET_RICH) return true;
   let income = 0, overheads = 0, pending = 0;
   const own = new Set<number>();
   for (const id of p.towns) { const o = eco.towns[id]; if (o && o.alive) { income += o.income; overheads += o.overheads; own.add(o.id); } }
@@ -400,7 +429,98 @@ export function affordable(ai: Ai, t: Town, upkeep: number, planned: number): bo
     const ty = e.oid & 0xffff;
     if (ty === B.Farm || NEED_TYPES.includes(ty) || (ty === B.Luxury && humanLuxury(ai))) pending += w.rules.get(e.oid)?.money ?? 0;
   }
-  return (income - overheads - pending - planned - upkeep) * 100 >= income * BUDGET_SHARE;
+  const surplus = income - overheads - pending - planned - upkeep;
+  if (surplus * 100 >= income * BUDGET_SHARE) return true;
+  if (!treasury || surplus < 0) return false;
+  const floor = trainingFloor(ai, t.race), flow = Math.trunc(floor / FLOOR_ROUNDS);
+  return p.money - floor >= BUDGET_ROUNDS * Math.max(0, flow - surplus);
+}
+
+/**
+ * The gold a nation keeps for training (round 5): FLOOR_ORDERS orders of the dearest fighter
+ * (hunter or soldier) it can train now (researched, not disabled, its training building completed
+ * in one of its towns; odb +0xD4, economy.md 4.7: the price is paid when the order is placed and
+ * an order waits while the money is short), at least FLOOR_MIN (above the few hundred gold the
+ * original's research slider leaves, so the treasury rule stays shut while research runs). Measured
+ * (enhanced-edition.md section 4): with h+f+hauling the military's orders cost about 560..1,130 gold
+ * per 3,000 ticks from 30,000 ticks on, 1,900..3,200 in the busiest tenth of those spans (every
+ * switch off: 1,000..1,700 and 1,900..3,900); the dearest fighters cost 380..600.
+ */
+export function trainingFloor(ai: Ai, race: number): number {
+  const w = ai.w, eco = w.economy, p = eco.players[race];
+  if (!p) return FLOOR_MIN;
+  const built = new Set<number>();
+  for (const e of w.entities) {
+    if (e.kind === KIND_BUILDING && e.alive && e.complete && (e.oid >>> 16) === race && eco.towns[e.town]?.race === race) built.add(e.oid & 0xffff);
+  }
+  let dear = 0;
+  for (let ty = U.Archer - 1; ty <= U.LastSoldier; ty++) {
+    const type = ty < U.Archer ? U.Hunter : ty;
+    const r = w.rules.get(((race << 16) | type) >>> 0);
+    if (!r || !built.has(r.madeAt) || p.disabled.includes(type) || (r.invention >= 0 && !eco.researched(p, r.invention))) continue;
+    dear = Math.max(dear, r.money);
+  }
+  return Math.max(FLOOR_MIN, FLOOR_ORDERS * dear);
+}
+
+// ---------------------------------------------------------------- the motivation slider (round 5)
+
+/**
+ * The motivation slider a town wants (round 5, `economy.md` 4.3, 5.5): the smallest percent whose
+ * bonus lifts the happiness the town has without it (the formula with no motivation spending) to
+ * BIRTH_SURE, where every birth succeeds (3.2); 0 when the town is there already, when it would
+ * take more than MOT_CAP, or when no birth can happen (no free resident place beyond the homeless,
+ * `free`). The bonus is trunc(M x 100 / income) with M = trunc(percent x income / 100), so the
+ * percent is searched with both truncations. The slider is paid at the next settlement and the bonus
+ * counts from the happiness update after it.
+ */
+export function motivationWanted(ai: Ai, t: Town, criminals: number, free: number): number {
+  const w = ai.w, hall = w.get(t.hall);
+  if (t.population <= 0 || t.income <= 0 || !hall || !hall.active || free <= 0) return 0;
+  const h = happinessFormula(criminals, t.population, t.stock[FOOD], w.economy.openNeedsCounted(t), 0, t.income).h;
+  const need = BIRTH_SURE - h;
+  if (need <= 0 || need > MOT_CAP) return 0;
+  for (let pct = need; pct <= MOT_CAP; pct++) if (Math.trunc((Math.trunc((pct * t.income) / 100) * 100) / t.income) >= need) return pct;
+  return 0;
+}
+
+/**
+ * The motivation sliders of a nation (round 5, `humanMotivation`): every town that wants one
+ * (`motivationWanted`), the cheapest first (M = percent x income / 100 per round, ties by town id),
+ * while the motivation of the towns taken stays within the treasury above the training floor
+ * (`trainingFloor`) divided by MOT_ROUNDS: the settlement pays it from the nation's money (4.3), so
+ * it is paid only while that money lasts MOT_ROUNDS rounds above the floor. Returns the percent per
+ * town id (a town not in the map: 0).
+ */
+export function motivationPlan(ai: Ai, race: number): Map<number, number> {
+  const w = ai.w, eco = w.economy, p = eco.players[race], plan = new Map<number, number>();
+  if (!p) return plan;
+  const towns = p.towns.map(id => eco.towns[id]).filter((t): t is Town => !!t && t.alive && t.population > 0 && t.income > 0);
+  if (!towns.length) return plan;
+  let room = Math.trunc((p.money - trainingFloor(ai, race)) / MOT_ROUNDS);
+  if (room <= 0) return plan;
+  // per town: criminals (as the happiness update counts them) and free resident places less the homeless
+  const ids = new Set(towns.map(t => t.id)), crim = new Map<number, number>(), free = new Map<number, number>();
+  for (const e of w.entities) {
+    if (!ids.has(e.town) || (e.oid >>> 16) !== race) continue;
+    if ((e.oid & 0xffff) === U.Criminal && e.kind !== KIND_BUILDING) crim.set(e.town, (crim.get(e.town) ?? 0) + 1);
+    else if (e.kind === KIND_BUILDING && e.alive && e.complete) {
+      const r = w.rules.get(e.oid);
+      if (r && r.residents > 0 && e.occupancy < r.residents) free.set(e.town, (free.get(e.town) ?? 0) + r.residents - e.occupancy);
+    }
+  }
+  const want: [number, number, number][] = [];
+  for (const t of towns) {
+    const pct = motivationWanted(ai, t, crim.get(t.id) ?? 0, (free.get(t.id) ?? 0) - t.homeless.length);
+    if (pct > 0) want.push([Math.trunc((pct * t.income) / 100), t.id, pct]);
+  }
+  want.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [m, id, pct] of want) {
+    if (m > room) break;
+    room -= m;
+    plan.set(id, pct);
+  }
+  return plan;
 }
 
 /** upkeep of a building type of the town's race */

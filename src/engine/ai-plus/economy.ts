@@ -26,7 +26,7 @@ import { ShipType, HARBOUR, SHIPYARD, NJ } from '../naval.ts';
 import { planOf, humanHauling, DEFAULT_RESERVE } from './planner.ts';
 import { researchRescan } from './expansion.ts';
 import { ruleOf } from './sites.ts';
-import { humanFood, humanPickers, humanRepairs, humanLuxDeliver, cropRing, cropPickers, foodGangs, foodMarket, luxWanted, foodGoal } from './needs.ts';
+import { humanFood, humanPickers, humanRepairs, humanLuxDeliver, humanMotivation, cropRing, cropPickers, foodGangs, foodMarket, luxWanted, foodGoal, motivationPlan } from './needs.ts';
 import { milTown } from './military.ts';
 
 export const CROP = 0, WOOD = 1, STONE = 2, IRON = 3, FOOD = 4, WEAPONS = 5;
@@ -100,6 +100,8 @@ export function economyRun(plus: AiPlus, job: Job): number | undefined {
     if (humanFood(ai)) cropRing(plus, t);
     if (humanRepairs(ai)) repairs(plus, t);
     sliders(ai, t);
+    // round 5: the motivation slider from the treasury above the training floor
+    if (humanMotivation(ai)) motivation(ai, t);
     researchRescan(plus, t, e);
     garrisons(ai, t);
   } else if (phase === 1) {
@@ -112,6 +114,20 @@ export function economyRun(plus: AiPlus, job: Job): number | undefined {
   }
   job.data[0] = (phase + 1) % 3;
   return 50;
+}
+
+/**
+ * The motivation slider of the human rules (2.13 "Step 2, round 5"; every 150 ticks, after the
+ * original's `sliders`, which set it to 0 and give research the surplus after the upkeep): the
+ * town's percent from the nation's plan (`motivationPlan`: towns the bonus lifts to 80, the cheapest
+ * first, while the treasury above the training floor pays it), and the research slider lowered by
+ * the same percent, so that motivation and research together spend no more than the surplus the
+ * original's rule gives research alone (the settlement pays the motivation first, economy.md 4.3).
+ */
+function motivation(ai: Ai, t: Town): void {
+  const pct = motivationPlan(ai, t.race).get(t.id) ?? 0;
+  t.motivationPct = pct;
+  if (pct > 0) t.researchPct = Math.max(0, t.researchPct - pct);
 }
 
 // ---------------------------------------------------------------- town objects

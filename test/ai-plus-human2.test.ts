@@ -239,7 +239,9 @@ test('farms: ripe crops waiting are counted; once the map has no stone left, a f
 test('police: a station where a criminal lives, whatever the population; one more beyond three criminals per station', { skip }, () => {
   const w = freePlay(H.Happiness, false);
   const t = townOf(w, 1), ai = w.ai;
+  // the budget open: money, and (round 5: never an upkeep beyond the income) an income to pay it from
   w.economy.players[1]!.money = 100000;
+  t.income = 1000; t.overheads = 0;
   const c = census(ai, t);
   t.population = 12;
   assert.equal(policeTarget(ai, t, c, 0), -1, 'no criminal: no own want');

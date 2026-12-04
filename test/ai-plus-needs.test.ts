@@ -127,7 +127,9 @@ test('needs: a need building is wanted needLead people ahead of its threshold, o
   const w = freePlay(H.Happiness, false);
   const t = townOf(w, 0), ai = w.ai;
   assert.deepEqual([15, 25, 31, 35, 45, 72].map(needLead), [3, 4, 5, 5, 7, 12]);
+  // the budget open: money, and (round 5: never an upkeep beyond the income) an income to pay it from
   w.economy.players[0]!.money = 100000;
+  t.income = 1000; t.overheads = 0;
   const c = census(ai, t);
   const run = (pop: number) => { t.population = pop; const tg = new Array<number>(w.typeWidth).fill(0); const r = needTargets(ai, t, c, tg, 0); return { tg, prio: r.prio }; };
   assert.equal(run(11).tg[58], 0, '11 people: no tavern yet');
@@ -181,7 +183,9 @@ test('needs: a farm site gives its farmer more land to plant on than the nearest
 test('needs: farms for food while short, at most three on the way, one per 8 people; luxury works by the original count below the own luxury', { skip }, () => {
   const w = freePlay(H.Happiness, false);
   const t = townOf(w, 0), ai = w.ai;
+  // the budget open: money, and (round 5: never an upkeep beyond the income) an income to pay it from
   w.economy.players[0]!.money = 100000;
+  t.income = 1000; t.overheads = 0;
   const c = census(ai, t);
   assert.equal(c.all[45], 0, 'the start town has no farm');
   t.population = 50; t.capacity = 75; t.stock[4] = 0; t.stock[0] = 0; t.foodRate = 0;
