@@ -2,6 +2,15 @@
 
 What changed for players in each release. Older releases: see the GitHub release pages.
 
+## 0.6.1
+
+A fix for players who added the Gold Edition's add-on files to a GOG copy of the game. Saves from earlier versions keep loading.
+
+### Fixed
+- **Add-on games on a GOG install with the add-on files copied in:** GOG sells only the base game, so players with the English or French GOG edition have copied the add-on files of a (German) Gold Edition into their game folder. In such an install, add-on games had no storage at all: town halls and warehouses held nothing, every delivery of wood, stone, food and other goods was lost, and the computer towns stopped building. Units also never wore paths, and merchants were missing their trader flag. Add-on games on such an install now play exactly like the Gold Edition. Real Gold Edition installs and base games are unchanged.
+- **Saves of such games** get their towns' storage back when loaded, so a game where wood never went up can be continued.
+- Tip for these installs: copy all the add-on files (`Addon.*`, `addon.wdb`, every `*AO.mdb` and `*AO.dvm`, the race folders' `AO.idb`), but keep your own `dv.odb`. Without `PimmonsAO.mdb` and `SajikisAO.mdb` those two add-on campaigns can't be started, and a missing map stops its mission.
+
 ## 0.6.0
 
 The big one: the game now comes in two editions. **Classic** stays the faithful rebuild of the original, quirks included. The new **Enhanced Edition** adds a much smarter computer player, difficulty levels, peace time, new map types and a set of fixes and comfort features. On top of that: HD fonts, text and panels laid out exactly like the original, and a player wiki. Saves from earlier versions keep loading (as Classic games).
