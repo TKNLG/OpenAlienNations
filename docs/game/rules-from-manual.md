@@ -708,9 +708,11 @@ Experience comes from fighting; thresholds not stated.
 | 34 | special 1 (yard) | Katapult | Drachofiterus | Spitpack |
 | 35 | special 2 (yard) | Kanone | Necktarus | Brutwache |
 | 36 | special 3 | Armbrustschützin | Explodus (self-destructing beast) | Harak (self-destructing) |
-Note: type 32 ("Beschwörer") is not in the Sajiki idb list; idb id 27 for Sajiki names
-Gottesanbeter (type 33 in odb). Which invention unlocks 32 vs 33 per race needs checking via
-odb +0xE4 (values: 32 -> 27, 33 -> 23 in all races).
+Note: the Sajiki names of 32 and 33 are crossed over against their research names. In all
+races odb +0xE4 is 32 -> 27 and 33 -> 23 (the training gate reads it, `combat.md` 6.1), and the
+Sajiki idb names 23 "Beschwörung" and 27 "Gottesanbeter". So the research Beschwörung unlocks the
+Gottesanbeter (33) and the research Gottesanbeter the Beschwörer (32). The spells are crossed over
+as well, which makes the second Sajiki caster the weaker one (`combat.md` 6.1).
 
 ### 18.2 Buildings
 | type | role | Amazons (0) | Pimmons (1) | Sajiki (2) |

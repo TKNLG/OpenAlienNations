@@ -842,6 +842,36 @@ police, criminals, swords, hammers, Necktarus/Brutwache, priests (heal) and the 
   weapon, so the Mächtige Alchemistin throws the Alchemie1 flask and the Sajiki casters throw the
   Pimmon spells (C: no remap in code; D: weapon table). Group-7 types 14..16 (`GRENZEAZ/PI/SA`,
   border markers) are not projectiles.
+- **Sajiki casters: the spells are crossed over, so the second caster is the weaker one**
+  (original quirk, kept in Classic). For the Amazons and Pimmons, type 33 is the first caster
+  with the weak spell and type 32 the second with the strong one. For the Sajiki, the two Pimmon
+  spells sit the other way round:
+
+  | Sajiki | research (+0xE4) | price | HP | sprite | weapon (+0x144) |
+  |---|---|---|---|---|---|
+  | Gottesanbeter / God worshipper / Adorateur des dieux (33) | 23 "Beschwörung" (first) | 500 gold + 2 weapons | 175 | `MAGIER2` | 13 MächtigerMagierPimmon: 60–90, cooldown 65, Magie2 |
+  | Beschwörer / Conjurer / Conjurateur (32) | 27 "Gottesanbeter" (second, needs 23) | 600 gold + 4 weapons | 200 | `MAGIER1`, the bigger one (strike frames up to 75 × 71 against 66 × 65) | 12 MagierPimmon: 30–50, cooldown 80, Magie1 |
+
+  The later, dearer caster therefore deals well under half the damage: 95 % × 40 mean damage
+  every 101 ticks on average (4.2) is about 0.38 HP per tick, against 95 % × 75 every 82 ticks,
+  about 0.87 (43 %). Its only gain is 25 HP, and its rank needs more experience, as rank counts
+  against the unit's own maximum HP (5.3). The **names are crossed over** against the research
+  too: the research "Beschwörung" (EN/FR "Conjuration") unlocks the unit called Gottesanbeter,
+  and the research "Gottesanbeter" (EN "God worshippers", FR "Adorateurs du divin") unlocks the
+  Beschwörer.
+  - C: `DVUnit::DVUnit` (`00463d00`, Gold `0046a1f0`) builds the weapon from record +0x144
+    through the weapon table, with no race test; the hit and damage roll (`00483930`) reads only
+    the weapon record's hit chance, min and max; the training gate
+    (`DVBuilding::CanBuildThis` `0045f360`) passes +0xE4 to `Town::WasInvented` (`0045a770`).
+  - D: the same in the German, English and French `dv.odb` of the base game and in the 1999
+    Gold Edition CD's `dv.odb` (it differs from the base game's only in the add-on flags);
+    `Addon.odb` has no type 32 or 33.
+  - I: most likely a data entry mistake by the developers. They gave the Sajiki the Pimmon
+    spells but put names and spells into the opposite slots from price, HP, research and
+    sprite. The unused projectiles `MagieSa1` and `MagieSa2` (above) suggest the Sajiki casters
+    were once meant to have spells of their own.
+  - Our build reads the same fields, so Classic matches. The Enhanced Edition does not change
+    it either (an option for the maintainer: swap the two Sajiki spells there).
 - The data is identical in GOG and Gold (`dv.wdb` byte-identical; group-7 `dv.OD` descriptors
   identical).
 - A dying **unit** that is visible spawns a death effect (`00434840`):

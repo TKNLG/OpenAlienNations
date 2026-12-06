@@ -80,6 +80,12 @@ need(of(0, 17).weapon.range === 5 && of(0, 17).weapon.hit === 70 && of(1, 17).we
 need([34, 35].every(t => of(0, t).weapon.range === 8 && of(0, t).weapon.kind === 2) && of(1, 35).weapon.kind === 1 && of(2, 35).weapon.kind === 1, 'second heavy unit');
 need([1, 2].every(r => of(r, 36).weapon.kind === 4 && of(r, 36).madeAt === 43) && of(0, 36).madeAt === 39 && of(0, 36).weapon.range === 8, 'crossbow woman');
 need(RACES.every(r => of(r, 29).weapon.range === 6), 'archer range');
+// docs/game/combat.md 6.1: the Sajiki casters have the two Pimmon spells crossed over
+const spell = o => `${o.weapon.min}-${o.weapon.max}/${o.weapon.cooldown}`;
+need(RACES.every(r => of(r, 33).invention === 23 && of(r, 32).invention === 27) && rules.inventions[2][27].needs.includes(23)
+  && [0, 1].every(r => of(r, 32).weapon.max > of(r, 33).weapon.max)
+  && spell(of(2, 33)) === spell(of(1, 32)) && spell(of(2, 32)) === spell(of(1, 33))
+  && of(2, 32).money > of(2, 33).money && of(2, 32).hp > of(2, 33).hp, 'Sajiki casters: the second one has the weak spell');
 const unitsOf = rules.objects.filter(o => o.kind === 'unit'), buildingsOf = rules.objects.filter(o => o.kind === 'building');
 need(unitsOf.every(o => o.type === 24 || o.sight < of(0, 24).sight), 'scout sees further than anyone');
 need(RACES.every(r => of(r, 30).weapon.kind === 1 && of(r, 31).weapon.kind === 1 && of(r, 30).hp > of(r, 31).hp && of(r, 30).weapon.max > of(r, 31).weapon.max), 'stronger melee fighter of the barracks');
