@@ -883,7 +883,7 @@ The extra elements:
 |---|---|---|
 | separator | (-3,130) | |
 | `MOVEHOME` | (10,135) | command 0x20 "go home": a walk to the first free cell around the town hall of the player's current town; it enters no building (`units-and-jobs.md` 3.2); T3 "Nach Hause". Disabled when the player has no town, or while the unit is inside a building |
-| auto-scout | (40,135), 30 x 30 | **Enhanced Edition only** (`game/enhanced-edition.md` R8), own scouts (type 24): the nation's scout portrait at button size; command `unit` `explore`, tooltip "Automatisch erkunden"; while the scout explores, a 2-px frame in the nation's colour, tooltip "Erkunden beenden", a click sends `stopExplore`. Disabled while the scout is inside a building. Not in the original |
+| auto-scout | (40,135), 30 x 30 | **Enhanced Edition only** (`game/enhanced-edition.md` R8), own scouts (type 24): the nation's scout portrait at button size; command `unit` `explore`, tooltip "Automatisch erkunden"; it only starts the exploring (looks the same while the scout explores; another order ends it). Disabled while the scout is inside a building. Not in the original |
 | `PATROL` | (40,135) | soldiers only (types 29..36): enters patrol-target mode (Ctrl adds waypoints); T5 "Patrouillieren (+STRG f. Wegpunkte)". Same disabling as above |
 | `GRUENDEN` | (40,135) | founders only (type 10): enters town-hall placement mode (see "Town-hall placement" in 5.3); T6 "Stadt gründen". Disabled with T172 "Maximale Städteanzahl erreicht!" when the nation has exactly 10 towns; disabled with T6 while the founder is inside a building. Enabled for a founder whose player has no town yet (`00455d50`) |
 | separator | (-3,163) | |

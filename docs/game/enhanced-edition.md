@@ -617,17 +617,19 @@ go to the land the nation has not explored yet.
 - **Button.** On the info page of an own scout (type 24), right of `MOVEHOME` (page (40,135),
   30 x 30): the nation's scout portrait (the 45 x 45 picture of its info page and of the school's
   training list), shrunk to button size. Tooltip "Automatisch erkunden" (EN "Explore
-  automatically", FR "Exploration automatique"). While the scout explores, a 2-pixel frame in the
-  nation's colour (the selection rings' colours, `rendering/objects.md` 7.3) surrounds it, the
-  tooltip is "Erkunden beenden" ("Stop exploring", "Arrêter l'exploration") and a click stops it.
-  Disabled while the scout is inside a building (a watchtower's scout). The status text reads
+  automatically", FR "Exploration automatique"). It only starts the exploring: the button looks the
+  same while the scout explores, and a click then changes nothing (a frame marking the active
+  state was tried and dropped at the maintainer's request in December 2026: it did not suit the
+  game's other buttons, and any other order ends the exploring anyway). Disabled while the scout
+  is inside a building (a watchtower's scout). The status text reads
   "Erkundet die Gegend" ("Exploring the land", "Explore la région"); the computer players' scout
   job keeps the original's empty line (`rendering/unit-motion.md` 6). Not on the group page.
 - **Command.** `unit` with the actions `explore` and `stopExplore` for every own scout of the
   selection that is alive and on the map. Ignored in Classic. `explore` stops the scout's walk
   (at the end of its current step) and gives it the scout job, first run 1 tick later, with a
   marker in the job's data (entry 4 = 1); a scout that already explores is left alone.
-  `stopExplore` ends the job and stops the walk.
+  `stopExplore` ends the job and stops the walk (no button sends it at present; kept for a stop
+  control).
 - **What ends it.** It is an ordinary job, so any order that gives the scout another one ends it:
   a move, an order on an object, go home, entering a building, the stop button. An attack on the
   scout makes it flee as before (`combat.md` 7.3): the scout job waits behind the flight and goes

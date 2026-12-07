@@ -83,7 +83,6 @@ const TEXTS: Record<string, [string, string]> = {
 
   // Enhanced Edition auto-scout (docs/game/enhanced-edition.md R8): the scout page's button and status text
   'Automatisch erkunden': ['Explore automatically', 'Exploration automatique'],
-  'Erkunden beenden': ['Stop exploring', "Arrêter l'exploration"],
   'Erkundet die Gegend': ['Exploring the land', 'Explore la région'],
 
   // Enhanced Edition peace time (docs/game/enhanced-edition.md R1): world parameters (frontend/app.ts),

@@ -16,8 +16,7 @@ import { CJ, GD } from '../engine/combat.ts';
 import { MJ } from '../engine/motion.ts';
 import { isShip, isTransport, isTrader, hasHome, canPatrol, passengerTypes } from './addon-ui.ts';
 import { t } from './i18n.ts';
-import { ringColour } from './selection-rings.ts';
-import { autoScouting, AUTO_SCOUT, EXPLORE_JOB, SCOUT } from '../engine/auto-scout.ts';
+import { AUTO_SCOUT, EXPLORE_JOB, SCOUT } from '../engine/auto-scout.ts';
 import { researchDialogFor, researchRows, researchPrice, researchLine, type ResearchPageData, type ResearchSelection } from './research-panel.ts';
 
 export interface PageCtx {
@@ -250,16 +249,6 @@ function header(pc: PageCtx, sprite: string, title: string): void {
   sep(pc, 30);
 }
 
-/** a frame of 2 px around a widget, in a colour (0..1 per channel; our marking of an active toggle button) */
-function frame(pc: PageCtx, x: number, y: number, w: number, h: number, rgb: readonly [number, number, number]): void {
-  const g = pc.hud.g, c = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
-  g.save();
-  g.strokeStyle = `rgb(${c(rgb[0])},${c(rgb[1])},${c(rgb[2])})`;
-  g.lineWidth = 2;
-  g.strokeRect(pc.x0 + x - 1, pc.y0 + y - 1, w + 2, h + 2);
-  g.restore();
-}
-
 function img(pc: PageCtx, c: HTMLCanvasElement | undefined, x: number, y: number, w?: number, h?: number): void {
   if (c) pc.hud.g.drawImage(c, pc.x0 + x, pc.y0 + y, w ?? c.width, h ?? c.height);
 }
@@ -367,13 +356,11 @@ function unitInfo(pc: PageCtx, u: Entity): void {
     x = 40;
   }
   if (type === SCOUT && pc.world.edition === 'enhanced') {
-    // Enhanced Edition R8: the auto-scout button, the nation's scout portrait at button size; framed in
-    // the nation's colour while the scout explores, when a click stops it (enhanced-edition.md R8)
-    const on = autoScouting(pc.world, u);
-    button(pc, pc.hud.portrait(race, SCOUT), x, 135, { id: 'u:explore', tip: on ? t('Erkunden beenden') : t('Automatisch erkunden'),
+    // Enhanced Edition R8: the auto-scout button, the nation's scout portrait at button size; it only
+    // starts (any other order ends the exploring; the status line shows it, enhanced-edition.md R8)
+    button(pc, pc.hud.portrait(race, SCOUT), x, 135, { id: 'u:explore', tip: t('Automatisch erkunden'),
       disabled: u.inside >= 0, w: 30, h: 30,
-      onClick: () => pc.host.command({ type: 'unit', player: pc.host.player, ids: pc.sel.map(s => s.id), action: on ? 'stopExplore' : 'explore' }) });
-    if (on) frame(pc, x, 135, 30, 30, ringColour(race));
+      onClick: () => pc.host.command({ type: 'unit', player: pc.host.player, ids: pc.sel.map(s => s.id), action: 'explore' }) });
     x += 30;
   }
   if (isTransport(pc.world, u)) {
