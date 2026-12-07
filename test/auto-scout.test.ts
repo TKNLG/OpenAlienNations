@@ -167,3 +167,36 @@ test('auto-scout: two worlds given the same commands stay equal (lockstep), also
     assert.ok(a.logistics.dist(...cell(sa), hall(a, HUMAN).x, hall(a, HUMAN).y) > 15, 'and the scout got away from home');
   }
 });
+
+test('auto-scout: started while walking, the scout leaves its walk and explores', { skip }, () => {
+  const w = world('enhanced'), s = scout(w);
+  const [x, y] = cell(s);
+  run(w, { type: 'move', player: HUMAN, ids: [s.id], x: x + 30, y: y + 30 });
+  steps(w, 5);
+  assert.ok(s.path, 'walking to the move goal');
+  explore(w, [s.id]);
+  steps(w, 30);
+  const j = autoScoutJob(w, s)!;
+  assert.ok(j && j.data[2] === 1 && j.data[3] >= 1, 'a leg was made');
+  assert.ok(!w.scouting!.explored(HUMAN, j.data[0], j.data[1]), 'toward unexplored land');
+  assert.ok(s.goalX !== ((x + 30) & (w.size - 1)) || s.goalY !== ((y + 30) & (w.size - 1)), 'not to the move goal');
+});
+
+test('auto-scout: an attacked scout flees, still counts as exploring, and explores on afterwards', { skip }, () => {
+  const w = world('enhanced'), s = scout(w);
+  explore(w, [s.id]); steps(w, 20);
+  const j = autoScoutJob(w, s)!, legs = j.data[3];
+  // an enemy next to it strikes at it (combat.md 7.3: an unarmed unit flees)
+  const [x, y] = cell(s);
+  const a = w.spawn({ cls: 0, group: 1, type: SCOUT, owner: -1, x: x + 2, y, z: 0 });
+  w.combat.attacked(s, a);
+  assert.notEqual(s.job, j.id, 'the flight is the current job');
+  assert.ok(s.suspended.includes(j.id), 'the scout job waits behind it');
+  assert.ok(autoScouting(w, s), 'and still counts (button frame, status)');
+  let k = 0;
+  while (s.job !== j.id && k++ < 2000) w.step();
+  assert.equal(s.job, j.id, `resumed after ${k} ticks`);
+  steps(w, 400);
+  assert.ok(autoScouting(w, s));
+  assert.ok(autoScoutJob(w, s)!.data[3] > legs, 'and made further legs');
+});

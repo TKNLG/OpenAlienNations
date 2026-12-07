@@ -662,7 +662,8 @@ Measured on three generated maps (256 x 256, 6000 ticks = 10 minutes, a scout fr
 the nation explores about 17,900 cells with an auto-scout against 1,941 with an idle scout, and
 the scout survived each time. One update of the knowledge takes about 0.02 ms, the whole world hash
 about 0.6 ms. Tests: `test/auto-scout.test.ts` (the knowledge only in Enhanced and apart from the
-vision switch, the command's checks and Classic, goals, what ends it, the snapshot round trip and a
+vision switch, the command's checks and Classic, goals, what ends it, a start while walking, a
+flight and the exploring going on after it, the snapshot round trip and a
 version 32 save, two worlds given the same commands staying equal, with and without computer
 players).
 
