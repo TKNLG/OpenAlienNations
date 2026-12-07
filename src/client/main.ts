@@ -49,8 +49,11 @@ import { drawOrder, DrawKind, type DrawItem } from './draw-order.ts';
 import { groundTop, hiddenBehindFog, occludable, type FogOcclusionView } from './fog-occlusion.ts';
 import { RingRenderer, type RingDraw } from './ring-renderer.ts';
 import { ringShape, ringColour, ringStroke } from './selection-rings.ts';
+import { SilhouetteRenderer } from './silhouette-renderer.ts';
+import { silhouetteRole, silhouetteColour, silhouetteDraws, SIL_OTHER, type SilDraw, type SilInfo } from './silhouettes.ts';
 import { garrisonList, garrisonFeet } from './garrison.ts';
 import { orderIntent, INTENT_CURSOR } from './addon-ui.ts';
+import { exitPoint, type Pt } from './edge-scroll.ts';
 import { Slot, cursorCss, selectionHasFighters, selectionHasHunters, worldCursor, loadCursors, EXE_CANDIDATES } from './cursors.ts';
 import type { Command as WorldCommand } from '../engine/world.ts';
 import { UiImages, loadFonts, type BitmapFont, type FontName } from './ui-assets.ts';
@@ -91,6 +94,11 @@ class Game implements HudHost {
   /** this frame's selection rings (ground decals, objects.md 7.3), drawn before every object */
   private ringDraws: RingDraw[] = [];
   private ringR: RingRenderer;
+  /** enhanced option "Silhouetten": hidden parts of units over buildings and trees (cached from the settings, objects.md 15) */
+  private sil = { at: -1e9, on: false };
+  /** this frame's pictures for the silhouette passes (empty while the option is off) */
+  private silDraws: SilDraw[] = [];
+  private silR: SilhouetteRenderer;
   private loadingLooks = false;
   /** enhanced option: smooth constant-speed movement instead of the original's step drawing (cached from the settings) */
   private smooth = { at: -1e9, on: false };
@@ -111,8 +119,10 @@ class Game implements HudHost {
   private frames = 0;
   private fpsT = performance.now();
   private mouse = { x: -1, y: -1, inside: false };
-  /** the pointer anywhere in the window (CSS px), for edge scrolling; `in` false once it left the window */
-  private edge = { x: -1, y: -1, in: false };
+  /** the pointer anywhere in the window (CSS px), for edge scrolling; after it left the full-screen
+   *  window, pinned where its path crossed the border (edge-scroll.ts); `in` false = no edge scrolling.
+   *  `prev`: an earlier position at least 6 px away, the direction of a fast exit */
+  private edge: { x: number; y: number; in: boolean; prev: Pt | null } = { x: -1, y: -1, in: false, prev: null };
   private box: { x0: number; y0: number; x1: number; y1: number } | null = null;
   private canvas: HTMLCanvasElement;
   readonly data: GameData;
@@ -152,7 +162,8 @@ class Game implements HudHost {
   constructor(canvas: HTMLCanvasElement, data: GameData) {
     this.canvas = canvas;
     this.data = data;
-    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+    // depth and stencil serve only the silhouette passes (enhanced option, objects.md 15)
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, stencil: true });
     if (!gl) throw new Error(t('WebGL2 wird von diesem Browser nicht unterstützt.'));
     this.gl = gl;
     this.terrainR = new TerrainRenderer(gl, data.terrainSets);
@@ -161,6 +172,7 @@ class Game implements HudHost {
     this.comp = new Compositor(gl, this.batch);
     this.looks = new Looks(data, this.atlas);
     this.ringR = new RingRenderer(gl);
+    this.silR = new SilhouetteRenderer(gl, this.atlas, this.batch);
     this.minimap = new Minimap($('minimap'));
     this.hud = new Hud($('hud') as HTMLCanvasElement, $('minimap') as HTMLCanvasElement);
     this.hud.host = this;
@@ -384,11 +396,26 @@ class Game implements HudHost {
     });
     // the mouse enters the world view: the cursor rule runs (cursors.md 4.1); leaving it shows the
     // panel's arrow (the side panel and minimap have their own CSS cursors, 5.2)
-    // edge scrolling (side-panel.md 4.2a): the pointer over the whole window, side panel included;
-    // leaving the window (another monitor, another program) stops it
-    window.addEventListener('pointermove', e => { this.edge = { x: e.clientX, y: e.clientY, in: true }; });
-    document.documentElement.addEventListener('pointerleave', () => { this.edge.in = false; });
-    window.addEventListener('blur', () => { this.edge.in = false; });
+    // edge scrolling (side-panel.md 4.2a): the pointer over the whole window, side panel included.
+    // Leaving the full-screen window (another monitor) pins it where it crossed the border, like the
+    // original's cursor that cannot leave the screen, so pushing past an edge goes on scrolling; it
+    // stops when the pointer comes back, the window loses focus or is hidden, or full screen ends
+    window.addEventListener('pointermove', e => {
+      const o = this.edge, p = { x: e.clientX, y: e.clientY };
+      const prev = o.in && Math.hypot(p.x - o.x, p.y - o.y) >= 6 ? { x: o.x, y: o.y } : o.in ? o.prev : null;
+      this.edge = { ...p, in: true, prev };
+    });
+    document.documentElement.addEventListener('pointerleave', e => {
+      const o = this.edge;
+      // only a mouse leaves for another monitor (a lifted finger or pen also "leaves")
+      if (!o.in || !fullScreen() || e.pointerType !== 'mouse') { o.in = false; return; }
+      const pin = exitPoint({ x: o.x, y: o.y }, o.prev, { x: e.clientX, y: e.clientY }, window.innerWidth, window.innerHeight);
+      this.edge = { ...pin, in: true, prev: null };
+    });
+    const stopEdge = () => { this.edge.in = false; };
+    window.addEventListener('blur', stopEdge);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopEdge(); });
+    document.addEventListener('fullscreenchange', stopEdge);
     this.canvas.addEventListener('pointerenter', () => this.recomputeCursor());
     this.canvas.addEventListener('pointerleave', () => { this.mouse.inside = false; });
     this.canvas.addEventListener('wheel', e => {
@@ -692,6 +719,8 @@ class Game implements HudHost {
       const stroke = ringStroke(this.cam.zoom, window.devicePixelRatio || 1);
       this.ringR.draw(this.ringDraws, this.cam.zoom, this.cam.viewW, this.cam.viewH, stroke.core, stroke.rim);
       this.batch.draw(objects, this.cam.zoom, this.cam.viewW, this.cam.viewH);
+      // enhanced option: hidden parts of units over the buildings and trees in front (objects.md 15)
+      if (this.silDraws.length) this.silR.draw(this.silDraws, this.cam.zoom, this.cam.viewW, this.cam.viewH);
     }
     this.drawBox();
     if (w && this.frames % 4 === 2) this.minimap.draw(w, this.cam, this.vision);
@@ -939,6 +968,10 @@ class Game implements HudHost {
     const drawn: typeof this.drawn = [];
     const rings = this.ringsOn(wall);
     this.ringDraws.length = 0;
+    // enhanced option "Silhouetten" (objects.md 15): role and colour per object group
+    const silOn = this.silhouettesOn(wall);
+    const silOf: SilInfo[] = [];
+    this.silDraws.length = 0;
     const rng = this.displays.rng;
     const smooth = this.smoothOn(wall);
     // Enhanced rule D3 (enhanced-edition.md, fog-of-war.md 5.2): static objects under black ground
@@ -1005,10 +1038,12 @@ class Game implements HudHost {
       items.push({ kind: e.kind === Kind.Building ? DrawKind.Building : e.kind === Kind.Unit ? DrawKind.Unit : DrawKind.Nature,
         x: ax, y: ay, sx: rule?.sizeX || 2, sy: rule?.sizeY || 2 });
       groups.push(g);
+      if (silOn) silOf.push({ role: silhouetteRole(e.kind, rule?.cls, e.alive), rgb: silhouetteColour(e.owner) });
       drawn.push({ e, picks: view.picks, X0: sx0, Y0: sy0, depth: 0 });
     }
     if (this.frames % 120 === 0) this.displays.prune(id => !!w.get(id));
     this.ghost(out);
+    const ghosts = out.length;   // the placement ghost: the first pictures of out, in front of everything
     this.comp.sweep();
     this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);   // composing used its own
     this.fx.drain(w, now, wall);
@@ -1025,6 +1060,7 @@ class Game implements HudHost {
       const [ax, ay] = anchor(d.cx, d.cy);
       items.push({ kind: DrawKind.Effect, x: ax, y: ay });
       groups.push([{ page: ar.page, r: ar.r, x: px + d.ox - d.anchorX + d.entry.left, y: py + d.oy - d.anchorY + d.entry.top, depth: 0 }]);
+      if (silOn) silOf.push(SIL_OTHER);
     }
     const order = drawOrder(items);
     const rankOf = new Int32Array(items.length);
@@ -1032,6 +1068,7 @@ class Game implements HudHost {
     for (let i = 0; i < groups.length; i++) for (const d of groups[i]) out.push({ ...d, depth: rankOf[i] + d.depth });
     for (let i = 0; i < drawn.length; i++) drawn[i].depth = rankOf[i];
     this.drawn = drawn.sort((a, b) => a.depth - b.depth);
+    if (silOn) silhouetteDraws(groups, silOf, rankOf, out.slice(0, ghosts), this.silDraws);
     if (missing && !this.loadingLooks) {
       this.loadingLooks = true;
       void this.looks.ensure(w.entities.map(e => e.oid)).finally(() => { this.loadingLooks = false; });
@@ -1097,6 +1134,12 @@ class Game implements HudHost {
   private ringsOn(now: number): boolean {
     if (now - this.rings.at > 1000) this.rings = { at: now, on: comfortOn('selectionRings') };
     return this.rings.on;
+  }
+
+  /** unit silhouettes behind buildings and trees: not in the original; comfort option of the Enhanced Edition (objects.md 15) */
+  private silhouettesOn(now: number): boolean {
+    if (now - this.sil.at > 1000) this.sil = { at: now, on: comfortOn('silhouettes') };
+    return this.sil.on;
   }
 
   private drawBox(): void {

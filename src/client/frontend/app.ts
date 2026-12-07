@@ -15,7 +15,7 @@ import { describeGoal } from '../briefing.ts';
 import type { MenuAssets } from './assets.ts';
 import { FrontEnd, type Screen } from './layer.ts';
 import { C, Figure, Image, Label, ListBox, R, ScrollRing, Slider, TextButton, TextEdit, WrappedText, type Align, type Rect, type Widget } from './widgets.ts';
-import { loadSettings, saveSettings, getUiScale, setUiScale, UI_SCALES, getProgress, recordWin, type Settings } from './settings.ts';
+import { loadSettings, saveSettings, getUiScale, setUiScale, UI_SCALES, getProgress, recordWin, type Settings, type ComfortKey } from './settings.ts';
 import { applyFreePlay, randomSeed, spDefaults, worldChoice, FREEPLAY_CAMPAIGN, PEACE_MINUTES, type FreePlayParams } from './freeplay.ts';
 import { mapTypeOf, MAP_TYPE_COUNT } from '../../world/map-types.ts';
 import { Multiplayer } from './multiplayer.ts';
@@ -684,24 +684,26 @@ export class FrontEndApp {
   private enhanced(from: From): void {
     const st = this.settings, again = () => this.enhanced(from), back = () => this.settingsMenu(from);
     const onOff = (v: boolean) => this.s(v ? 80 : 81);
-    const rows: [string, 'selectionRings' | 'smoothMovement' | 'cursorHints' | 'advisorQueue' | 'smoothTerrain'][] = [
+    const rows: [string, ComfortKey][] = [
       [t('Auswahlringe:'), 'selectionRings'],
       [t('Flüssige Bewegung:'), 'smoothMovement'],
       [t('Cursor-Hinweise:'), 'cursorHints'],
       [t('Berater-Warteschlange:'), 'advisorQueue'],
       [t('Glattes Gelände:'), 'smoothTerrain'],
+      [t('Silhouetten:'), 'silhouettes'],
     ];
+    // six rows: title and back button placed like the sound menu's (3.9), so all fit on the board
     const w: Widget[] = [
-      this.title(t('Erweitert')),
-      this.label(R(230, 300, 585, 329), t('Abweichend vom Original, wirken sofort. Aus = Original.'), 'C', 'dv7pts2'),
+      this.title(t('Erweitert'), R(230, 250, 565, 279)),
+      this.label(R(230, 280, 585, 309), t('Abweichend vom Original, wirken sofort. Aus = Original.'), 'C', 'dv7pts2'),
     ];
     rows.forEach(([text, key], i) => {
-      const y = 330 + i * 28;
+      const y = 312 + i * 28;
       // wide enough for every language's texts, which are clipped to their boxes (os-dvf-tdb.md)
       w.push(this.label(R(200, y, 499, y + 27), text));
       w.push(this.value(R(470, y, 600, y + 27), onOff(st[key]), () => { st[key] = !st[key]; this.changed(); again(); }));
     });
-    w.push(this.back(R(340, 480, 460, 500), back));
+    w.push(this.back(R(340, 500, 460, 520), back));
     this.show(w, back);
   }
 

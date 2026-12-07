@@ -50,6 +50,7 @@ Related: `docs/roadmap.md` (the edition switch, comfort options, idea list),
 | R5 | founding only where the founder can walk (the original founds across water within 14 cells) | implemented (December 2026) |
 | R6 | porters for a good in short supply: the dispatcher counts the units already promised to porters, a producer's input orders count what is already open (the original sends a porter for every open request while one unit lies in the store) | implemented (December 2026) |
 | R7 | foreign luxuries count as one need: the open luxuries of the other races count together as one open need in happiness (the original counts each) | implemented (December 2026): the maintainer's choice "A" |
+| R8 | auto-scout: a button on a scout's info page sends it exploring the land its nation has not explored yet, as the computer players' scouts explore; any other order ends it (the original has only move orders for scouts) | implemented (December 2026) |
 | D3 | display fix: with fog of war, a static object whose footprint centre lies on the screen under unexplored (black) ground in front of it is not drawn (the original draws every object over the whole ground, so a bush behind an unexplored hill shows on top of the black hill; game/fog-of-war.md 5.2, rendering/terrain-drawing.md "Draw order") | implemented (December 2026) |
 | D2 | research page fixes: stop quirk, toggle stall, orphaned marks, stale list, library price (keeps "stop first" and one town per invention) | implemented (December 2026) |
 | D1 | display fix: the needs page's explanation texts in their meaningful order (the original swaps the two lower growth and condition texts and never shows "Dein Volk hungert"; ui/side-panel.md class 8, game/economy.md 5.7) | implemented (December 2026) |
@@ -605,6 +606,65 @@ open set's numbers 1006..1008 other than 1006 + race) as one. `updateHappiness` 
 `foreignluxone` now changes nothing. Benchmark numbers of 2.13 and section 4 measured before R7
 counted each foreign luxury (C). Tests: `test/human-rules.test.ts` (the counts per edition and
 bit, a human town's 83 against Classic's 77).
+
+### R8 Auto-scout (maintainer's request, December 2026)
+
+The original gives the player's scouts no standing order: each trip is a move order. The computer
+players send their idle scouts exploring with the scout job (0x28, `combat.md` 15: a random map
+cell, then the next). The Enhanced Edition gives the player the same job as a button, and lets it
+go to the land the nation has not explored yet.
+
+- **Button.** On the info page of an own scout (type 24), right of `MOVEHOME` (page (40,135),
+  30 x 30): the nation's scout portrait (the 45 x 45 picture of its info page and of the school's
+  training list), shrunk to button size. Tooltip "Automatisch erkunden" (EN "Explore
+  automatically", FR "Exploration automatique"). While the scout explores, a 2-pixel frame in the
+  nation's colour (the selection rings' colours, `rendering/objects.md` 7.3) surrounds it, the
+  tooltip is "Erkunden beenden" ("Stop exploring", "Arrêter l'exploration") and a click stops it.
+  Disabled while the scout is inside a building (a watchtower's scout). The status text reads
+  "Erkundet die Gegend" ("Exploring the land", "Explore la région"); the computer players' scout
+  job keeps the original's empty line (`rendering/unit-motion.md` 6). Not on the group page.
+- **Command.** `unit` with the actions `explore` and `stopExplore` for every own scout of the
+  selection that is alive and on the map. Ignored in Classic. `explore` stops the scout's walk
+  (at the end of its current step) and gives it the scout job, first run 1 tick later, with a
+  marker in the job's data (entry 4 = 1); a scout that already explores is left alone.
+  `stopExplore` ends the job and stops the walk.
+- **What ends it.** It is an ordinary job, so any order that gives the scout another one ends it:
+  a move, an order on an object, go home, entering a building, the stop button. An attack on the
+  scout makes it flee as before (`combat.md` 7.3): the scout job waits behind the flight and goes
+  on afterwards (7.4).
+- **The knowledge.** Every Enhanced world with a human nation keeps, in the simulation, what each
+  human nation has explored and the foreign buildings it has seen, from the first tick (`World.
+  scouting`: the same `Sight` as the vision switch's computer-nation knowledge, 2.13 round 4, with
+  the same discs and the same update every 50 ticks, but a separate object: normal games still have
+  no computer-nation knowledge). It is what a player of that nation has seen, not the client's fog
+  display, which the simulation never reads (`fog-of-war.md` 9).
+- **A leg.** When the scout's walk has ended: if the last goal is still unexplored and the scout
+  stands more than 12 cells from it, the goal is given up (the nation keeps its last 32 given-up
+  goals). The new goal, among the cells every 8 cells (offset 4): not explored by the nation, not
+  water, on the scout's landmass (add-on: its island), not given up, farther from the scout than
+  its own sight radius (it sees those anyway), and not within the radius + 4 of a completed outpost
+  the nation has seen of a nation it is hostile to. Of those the one with the smallest cost:
+  distance from the scout + half the distance from the nation's nearest town (the land near home
+  first, then outward), + 40 within 24 cells of another of the nation's auto-scouts' goals (two
+  scouts spread out). The walk goes to the first free cell of the spiral around the goal, first
+  plan 1 + rand() % 5 ticks later, also the job's delay. A walk that cannot be planned gives the
+  goal up at once.
+- **Nothing left** to explore on its landmass: the scout goes on as the computer players' scouts
+  do (a random map cell, then the next), so it keeps looking around.
+- **Saves.** The knowledge is saved (snapshot version 33, `scouting`) and hashed in Enhanced worlds
+  with a human nation. An Enhanced save of an older version starts it from what the nations see at
+  the load. Classic saves and hashes are unchanged.
+
+*Our build (December 2026):* `src/engine/auto-scout.ts` (knowledge, command checks, the leg and the
+goal), `Ai.runExplore` (`src/engine/ai.ts`: a job with the marker takes the leg first),
+`World` (command, update, snapshot, hash), `src/client/hud-pages.ts` (button, frame, status text).
+Measured on three generated maps (256 x 256, 6000 ticks = 10 minutes, a scout from the start):
+the nation explores about 17,900 cells with an auto-scout against 1,941 with an idle scout, and
+the scout survived each time. One update of the knowledge takes about 0.02 ms, the whole world hash
+about 0.6 ms. Tests: `test/auto-scout.test.ts` (the knowledge only in Enhanced and apart from the
+vision switch, the command's checks and Classic, goals, what ends it, the snapshot round trip and a
+version 32 save, two worlds given the same commands staying equal, with and without computer
+players).
 
 ### D2 Research page fixes (maintainer's choice "B", December 2026)
 

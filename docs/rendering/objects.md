@@ -727,7 +727,8 @@ A larger one is a **box**.
     than 12 own units, the 12 frontmost are kept.
   - The double click also takes the frontmost unit under the cursor.
 - **Across categories depth does not matter.** The priority below decides. An own unit standing
-  behind a foreign unit or a building still wins.
+  behind a foreign unit or a building still wins. (The Enhanced Edition's silhouettes, section 15,
+  show such a hidden unit; the rule stays as it is.)
 - The new selection is the **first non-empty category in this priority**: own units, other
   units, nature (not trees), own building, foreign building, trees. A box over units and a
   building therefore selects the units.
@@ -1174,3 +1175,93 @@ loop as a `LayerPlayer`), `src/client/looks.ts` `cropRipeAt`, `isCrop` and the c
    same since then: a map crop's `actionTick` is 1 (the first tick after the load), so the client's
    ripening tick `actionTick` + 599 is tick 600, the tick the simulation ripens it. Before, our
    loader made them ripe at once and the client showed `MS0` from the start.
+
+---
+
+## 15. Enhanced Edition: unit silhouettes behind buildings and trees (our addition, not in the original)
+
+Comfort option "Silhouetten" (setting `silhouettes`, Einstellungen → Erweitert; off by default;
+English "Silhouettes", French "Silhouettes"). Enhanced Edition only: in Classic `comfortOn` counts
+it as off whatever is stored, so Classic runs none of this and keeps its picture and its clicks
+exactly. Display only: the simulation, the draw order (12) and the click rules (8) are unchanged.
+
+**Why.** In the original a unit that walks behind a building or into a forest disappears: the
+building or tree is drawn over it (12). Players lose workers that way and cannot see the enemy
+soldier standing behind a house. With the option on, the hidden part of every such unit shows
+through what hides it.
+
+**What is shown.**
+
+- Every **living unit** drawn in this frame, of any nation, ships included, gets a silhouette
+  where an **occluder** drawn in front of it (later in the draw order of section 12) covers it:
+  a building or construction site, or a nature object other than an animal or a Gold fish
+  shoal (trees, the add-on palms, bushes, stones, crops, rubble; the same objects as the
+  Enhanced rule D3 hides, `client/fog-occlusion.ts occludable`).
+- Only the **covered pixels** show the silhouette. The pixels of a unit that are visible look
+  exactly as without the option; a unit standing in the open changes in no pixel.
+- **Not by other units.** Where the frontmost picture over a pixel is a unit, nothing shows, so
+  units in a crowd never ghost through each other, and a unit standing in front of a building
+  covers the silhouettes of the units behind that building like it covers the building.
+- **Not by animals, effects, projectiles or the placement ghost.** They hide no unit, and where one
+  of them is in front of the occluder it covers the silhouette like it covers the occluder.
+- Not for dying units (they can no longer be clicked), not for the garrison soldiers drawn on an
+  outpost (13: they belong to the building's picture and hide units behind it like the building),
+  not for units inside buildings (not drawn).
+- **Shadows** neither hide a unit nor become a silhouette. Every sprite stores its drop shadow as
+  black pixels with partial alpha (`formats/gd.md` "Pixel values"): about 110 for buildings, about
+  127 (some 155) for units, 130..183 for trees, almost never above 192 (D: GOG `dv.gd`, Gold
+  `Addon.gd`; ship wakes are partial alpha too). So a picture covers a pixel only where its alpha
+  is **above 192**, the same cut as the click test (8): a building's or tree's shadow falling on a
+  unit does not count as covering it, a unit's own shadow is never drawn as a silhouette, and
+  every silhouette pixel is a pixel that picks its unit. *(Our build has no "alpha shadows"
+  switch in the renderer: the graphics menu stores the setting, but every sprite is always drawn
+  with its shadow, so the cut does not depend on it.)*
+- When several hidden units overlap behind one occluder, the frontmost of them shows at each
+  pixel (one silhouette per pixel, so they do not add up to an opaque patch).
+
+**Look.** The unit's shape in its nation colour, the colours of the selection rings (7.3: Amazons
+red, Pimmons blue, Sajiki gold), at **50 %** opacity, shaded a little by the sprite's own
+brightness (colour × (0.7 + 0.5 × brightness)) so arms, tools and bodies stay apart, with a
+**darker rim** of the same hue (colour × 0.3, 75 % opacity) on the figure's outline (its texels
+next to one at or below the cut). The rim was added after screenshots: a red Amazon silhouette on
+a red roof was hard to read without it; with it, that one and gold Sajiki silhouettes on the
+Pimmon hall's gold roof read by their outline. The rim is one sprite texel wide, so it scales
+with the zoom.
+
+**How (our build, on the GPU each frame; no extra pictures are made or stored).** After the frame's
+objects are drawn, from the same atlas pages and composed building pictures:
+
+1. *Depth pass*, colour writes off: the occluders, the units and the other pictures that matter
+   are drawn again with a depth from their draw rank (later = nearer) and a stencil value for their
+   role (occluder 1, unit 2, other 3), skipping texels with alpha ≤ 192. Afterwards every pixel
+   holds the depth and role of its frontmost covering picture.
+2. *Silhouette pass*: each unit is drawn again in its colour where its texel is above the cut, the
+   depth test says something is in front of it, and the stencil says that frontmost thing is an
+   occluder; no depth is written. The stencil is raised on every pixel drawn, and the units go
+   front to back, so the frontmost hidden unit owns a pixel.
+
+Only pictures that can change a pixel take part (by their rectangles on screen): an occluder only
+if it overlaps a unit behind it; besides it, the units that overlap such an occluder and the
+other pictures in front of one. With no unit behind an occluder nothing runs. With the option off
+nothing extra runs at all (the context has depth and stencil buffers in both editions, unused
+then). Measured in headless Chromium with software rendering (SwiftShader, so the GPU work runs
+on the CPU and costs far more than on a graphics card), 1,500 units on a 1600 × 1000 view, three
+runs: the median frame stayed at the 60 fps limit (16.7 ms) with the option off and on, the
+average frame time was 21.8..23.4 ms off and 25.3..26.4 ms on, and preparing and sending the
+passes took about 0.55 ms per frame (the timing probably leaves out the software rasteriser's own
+work). With 400 units the frame stayed at the 60 fps limit either way. Before the rectangle test
+above, the passes drew every occluder and unit: about 34 ms on average in the same scene.
+
+**Clicking.** The click, box and right-click rules of section 8 and 8.1 need no change for this:
+across categories depth does not matter there, and units come before nature, buildings and trees
+in both orders. So a click or a box on a silhouette selects the hidden unit, a double click takes
+it as the frontmost unit, and a right-click on an enemy's silhouette attacks it (the cursor hint,
+`ui/cursors.md` 7.1, uses the same rule). This holds with the option on or off, as in the
+original, where that hidden unit could already be clicked, only not seen. As in 8.1, a selected unit is no
+right-click target, so a right-click on the silhouette of one's own selected unit goes to the
+building in front.
+
+*Our build:* `src/client/silhouettes.ts` (roles, depth, colour, which pictures take part, the
+per-pixel rule as a reference; `test/silhouettes.test.ts`, which also checks the cut against the
+sprites' shadows and the click rules on a hidden unit), `src/client/silhouette-renderer.ts` (the
+two passes), collected in `main.ts sprites()`, drawn in `Game.frame()` after the objects.

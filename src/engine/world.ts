@@ -26,6 +26,7 @@ import { Motion, isMotionJob, WS, WalkResult, type FidgetCommand } from './motio
 import { ring } from './ai-defs.ts';
 import { Territory, type TerritorySnapshot } from './territory.ts';
 import { Sight, SIGHT_EVERY, type SightSnapshot } from './ai-plus/sight.ts';
+import { newScouting, canAutoScout, startAutoScout, stopAutoScout } from './auto-scout.ts';
 export type { GoldOptions } from './naval.ts';
 
 export const SUB = 256;          // fixed-point sub-units per cell
@@ -183,7 +184,8 @@ export type Command =
   | { type: 'rename'; player: number; town: number; name: string }
   | { type: 'order'; player: number; ids: number[]; target: number }
   | { type: 'build'; player: number; town: number; building: number; x: number; y: number }
-  | { type: 'unit'; player: number; ids: number[]; action: 'home' | 'drop'; town?: number }
+  /** `explore` / `stopExplore`: the Enhanced Edition's auto-scout of the player's scouts (enhanced-edition.md R8) */
+  | { type: 'unit'; player: number; ids: number[]; action: 'home' | 'drop' | 'explore' | 'stopExplore'; town?: number }
   | { type: 'building'; player: number; id: number; action: 'demolish' | 'repair' | 'pause' | 'resume' | 'deactivate' }
   /** send the first occupant of unit type `unit` out of a building (command 0x3A, units-and-jobs.md 4.11) */
   | { type: 'sendOut'; player: number; building: number; unit: number }
@@ -330,8 +332,10 @@ export interface ScheduledCommand { tick: number; seq: number; cmd: Command; }
  *  Enhanced Edition's measuring switches (`World.humanRules`, enhanced-edition.md 2.13; stored only
  *  when set, older saves have none); 32: the computer nations' knowledge under the vision switch
  *  (`sight`, ai-plus/sight.ts, enhanced-edition.md 2.13 round 4; stored only while the switch is set,
- *  older saves have none) */
-export const SNAPSHOT_VERSION = 32;
+ *  older saves have none); 33: the human nations' knowledge for the auto-scout (`scouting`,
+ *  auto-scout.ts, enhanced-edition.md R8; Enhanced worlds with a human nation; older saves start it
+ *  from what the nation sees at the load) */
+export const SNAPSHOT_VERSION = 33;
 /** `convert` command value for UMWANDELN (the original's byte 0xFF) */
 export const CONVERT_NOW = 255;
 export interface WorldSnapshot {
@@ -375,6 +379,8 @@ export interface WorldSnapshot {
   humanRules?: number;
   /** the computer nations' knowledge under the vision switch (version 32, ai-plus/sight.ts); absent = none */
   sight?: SightSnapshot;
+  /** the human nations' knowledge for the auto-scout (version 33, auto-scout.ts, Enhanced only); absent = none */
+  scouting?: SightSnapshot;
 }
 
 export class World {
@@ -447,6 +453,10 @@ export class World {
   /** Enhanced Edition: the measuring switches (WorldSetup.humanRules, `HumanRule` bits,
    *  enhanced-edition.md 2.13); always 0 in Classic. Saved (version 31) and hashed only when set */
   humanRules = 0;
+  /** Enhanced Edition R8: the human nations' knowledge of the map (what they explored, the foreign
+   *  buildings they saw) that their auto-scouts go by (auto-scout.ts); kept from the start in every
+   *  Enhanced world with a human nation, updated with the vision switch's cadence. Never in Classic */
+  scouting: Sight | undefined;
   /** add-on mode (docs/game/addon.md 0.1): islands, ships, harbours */
   readonly addon: boolean;
   /** Gold behaviour switches, resolved */
@@ -527,6 +537,8 @@ export class World {
       this.ai.plus.sight = new Sight(this, this.ai.players.filter(p => !!p).map(p => p!.race));
       this.ai.plus.sight.update();
     }
+    // Enhanced Edition R8: the human nations' knowledge for the auto-scout, from the start
+    if (setup) this.scouting = newScouting(this);
   }
 
   /** label the island ids from the current heights; keep the cells that differ from `bare` (addon.md 2.4) */
@@ -1316,7 +1328,8 @@ export class World {
     // destroyed towns whose last reference went this tick leave their nation's list (combat.md 10.4)
     this.economy.releaseTowns();
     // the vision switch: the computer nations' knowledge at the end of every 50th tick (only while it is set)
-    if (this.tick % SIGHT_EVERY === 0) this.ai.plus.sight?.update();
+    // Enhanced R8: the human nations' knowledge at the same ticks
+    if (this.tick % SIGHT_EVERY === 0) { this.ai.plus.sight?.update(); this.scouting?.update(); }
   }
 
   /** the town a command may change: it must belong to the commanding player */
@@ -1421,6 +1434,15 @@ export class World {
       if (cmd.action === 'drop') {
         const u = this.byId.get(cmd.ids[0]);
         if (u && u.kind === Kind.Unit && u.owner === cmd.player && (u.oid & 0xffff) !== T.Criminal) this.logistics.unitAction(u, 'drop');
+        return;
+      }
+      if (cmd.action === 'explore' || cmd.action === 'stopExplore') {
+        // Enhanced Edition R8: every own scout of the selection on the map; Classic has no such command
+        for (const id of [...cmd.ids].sort((a, b) => a - b)) {
+          const u = this.byId.get(id);
+          if (!canAutoScout(this, u, cmd.player)) continue;
+          if (cmd.action === 'explore') startAutoScout(this, u); else stopAutoScout(this, u);
+        }
         return;
       }
       if (cmd.action === 'home') {
@@ -1592,12 +1614,13 @@ export class World {
       ...(this.difficulty !== DIFFICULTY_NORMAL ? { difficulty: this.difficulty } : {}),
       ...(this.humanRules ? { humanRules: this.humanRules } : {}),
       ...(this.ai.plus.sight ? { sight: this.ai.plus.sight.snapshot() } : {}),
+      ...(this.scouting ? { scouting: this.scouting.snapshot() } : {}),
     };
   }
 
   /** rebuild a world from a snapshot taken on the same mission */
   static restore(terrain: Terrain, snap: WorldSnapshot, rules: Map<number, ObjectRule> = new Map(), weapons: Weapon[] = []): World {
-    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28 && snap.v !== 29 && snap.v !== 30 && snap.v !== 31) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
+    if (snap.v !== SNAPSHOT_VERSION && snap.v !== 2 && snap.v !== 3 && snap.v !== 4 && snap.v !== 5 && snap.v !== 6 && snap.v !== 7 && snap.v !== 8 && snap.v !== 9 && snap.v !== 10 && snap.v !== 11 && snap.v !== 12 && snap.v !== 13 && snap.v !== 14 && snap.v !== 15 && snap.v !== 16 && snap.v !== 17 && snap.v !== 18 && snap.v !== 19 && snap.v !== 20 && snap.v !== 21 && snap.v !== 22 && snap.v !== 23 && snap.v !== 24 && snap.v !== 25 && snap.v !== 26 && snap.v !== 27 && snap.v !== 28 && snap.v !== 29 && snap.v !== 30 && snap.v !== 31 && snap.v !== 32) throw Object.assign(new Error(`save game version ${snap.v} is not supported`), { i18n: ['Spielstand-Version {0} wird nicht unterstützt', snap.v] }); // translated by the client (i18n.ts TextError)
     // before version 27 there was only the classic edition (an unknown value is classic too)
     const w = new World(terrain, [], rules, undefined, snap.edition === 'enhanced' ? 'enhanced' : 'classic');
     // the peace time's end (version 28; older saves and Classic worlds have none)
@@ -1670,6 +1693,9 @@ export class World {
     if (w.economy.humanRule(HumanRule.Vision)) {
       w.ai.plus.sight = snap.sight ? Sight.restore(w, snap.sight) : new Sight(w, w.ai.players.filter(p => !!p).map(p => p!.race));
     }
+    // the human nations' knowledge for the auto-scout (version 33, Enhanced R8); an older Enhanced save
+    // starts it from what the nations see now
+    if (w.edition === 'enhanced') w.scouting = snap.scouting ? Sight.restore(w, snap.scouting) : newScouting(w);
     // before version 14 the planner's ship counter limited nothing: every ship starts at 100 (addon.md 8.4)
     if (snap.v < 14) w.naval.migrateCounters();
     // before version 15 destroyed towns stayed in their nation's town list for good (combat.md 10.4
@@ -1737,6 +1763,8 @@ export class World {
     if (this.humanRules) { mix(0x4a3e1e5); mix(this.humanRules); }
     // the computer nations' knowledge: only under the vision switch (version 32)
     if (this.ai.plus.sight) { mix(0x5167); this.ai.plus.sight.digest(mix); }
+    // the human nations' knowledge for the auto-scout (version 33, Enhanced worlds with a human nation)
+    if (this.scouting) { mix(0x5c0a7); this.scouting.digest(mix); }
     for (const e of this.entities) {
       mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
       mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);

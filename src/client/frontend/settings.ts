@@ -46,10 +46,14 @@ export interface Settings {
    * 5-6-5 truncation; docs/rendering/terrain-drawing.md "Brightness"). The brightness rule
    * (tile x g / 256, fog folded into the corners) is the same in both modes */
   smoothTerrain: boolean;
+  /** Enhanced Edition comfort option, "Silhouetten": the part of a unit hidden behind a building or a nature
+   * object (tree, bush, stone, crop) shows over it as a see-through shape in the unit's nation
+   * colour. The original draws nothing there (docs/rendering/objects.md 15) */
+  silhouettes: boolean;
 }
 
 /** defaults of a new configuration (3.9; music = the GOG sample value) */
-const DEFAULTS: Settings = { alphaShadows: true, soundOn: true, effects: 100, music: 67, speech: 100, eax: false, menuScroll: false, autosave: 1, hd: 'all', selectionRings: false, smoothMovement: false, cursorHints: false, advisorQueue: false, smoothTerrain: false };
+const DEFAULTS: Settings = { alphaShadows: true, soundOn: true, effects: 100, music: 67, speech: 100, eax: false, menuScroll: false, autosave: 1, hd: 'all', selectionRings: false, smoothMovement: false, cursorHints: false, advisorQueue: false, smoothTerrain: false, silhouettes: false };
 
 /** settings stored by older builds */
 export function migrate(s: Settings): Settings {
@@ -73,7 +77,7 @@ export function saveSettings(s: Settings): void {
 }
 
 /** the comfort options of the "Erweitert" menu (docs/roadmap.md "Enhanced Edition") */
-export type ComfortKey = 'selectionRings' | 'smoothMovement' | 'cursorHints' | 'advisorQueue' | 'smoothTerrain';
+export type ComfortKey = 'selectionRings' | 'smoothMovement' | 'cursorHints' | 'advisorQueue' | 'smoothTerrain' | 'silhouettes';
 
 /**
  * A comfort option as it applies now: its stored value in the Enhanced Edition, always off in

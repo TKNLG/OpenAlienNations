@@ -644,8 +644,13 @@ Background `MAINMENU`, widgets in the conventions of 1.2 and 1.3:
 - **Enhanced Edition:** the main menu's version label adds " - Enhanced Edition"; the settings
   menu (3.9, from the main menu and from the in-game options menu) has a fifth button
   "Erweitert" at (230,431)-(565,460), `dv14pt` brown / red, with the comfort options
-  (docs/roadmap.md; labels in (200,y)-(499,y+27), value buttons right-aligned in (470,y)-(600,y+27),
-  wide enough for every language); menu pictures may be replaced by edition art (side-panel.md 10); the world
+  (docs/roadmap.md). Its layout: title (230,250)-(565,279) and the note "Abweichend vom Original,
+  wirken sofort. Aus = Original." (`dv7pts2`, centred) in (230,280)-(585,309); six rows at
+  y = 312 + 28 × i (Auswahlringe, Flüssige Bewegung, Cursor-Hinweise, Berater-Warteschlange,
+  Glattes Gelände, Silhouetten), labels in (200,y)-(499,y+27), value buttons right-aligned in
+  (470,y)-(600,y+27), wide enough for every language; "Zurück" at (340,500)-(460,520), like the
+  sound menu's (with the sixth row, December 2026, title and back button moved there from
+  (230,270) and (340,480) so that all rows fit on the board); menu pictures may be replaced by edition art (side-panel.md 10); the world
   parameters (3.7) have the Enhanced rows (peace time, difficulty, map type, with Gold data seafaring).
 - **Per edition:** saves (3.10: every list shows only the saves of the edition in use; the
   autosave and quicksave slots exist once per edition), campaign progress (5: Classic keeps the

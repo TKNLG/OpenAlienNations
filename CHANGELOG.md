@@ -2,6 +2,17 @@
 
 What changed for players in each release. Older releases: see the GitHub release pages.
 
+## Unreleased
+
+Saves from earlier versions keep loading.
+
+### Enhanced Edition
+- **Auto-scout:** a scout's info page has a new button with your nation's scout portrait, next to "go home". Click it and the scout explores on its own, like the computer players' scouts. It heads for the land your nation hasn't explored yet, nearest to your towns first, and keeps clear of hostile outposts it has seen. Two scouts spread out. While it explores, the button has a frame in your nation's colour and the status line says "Exploring the land"; click the button again to stop it. Any other order (a move, go home, entering a building) ends it too. When everything in reach is explored, the scout keeps wandering to keep an eye on things. In multiplayer every player has it for their own scouts.
+- **Silhouettes** (new option under Settings → Enhanced, off by default): units hidden behind buildings, trees, bushes and stones show the hidden part as a see-through silhouette in their nation's colour, so you can find lost workers and attack enemies behind buildings. A unit that is only partly hidden shows the silhouette only on the hidden part. Units standing in front of each other don't ghost through one another, and shadows don't count as cover. Clicking or right-clicking a silhouette reaches the unit behind the building. The silhouettes are drawn by the graphics card each frame; no extra pictures are made.
+
+### Both editions
+- **Edge scrolling with several monitors:** in full screen, pushing the mouse past the edge onto another monitor used to stop the scrolling. Now the view keeps scrolling in that direction, as in the original, where the mouse couldn't leave the screen. It stops when the mouse comes back, when you click on the other monitor, or when full screen ends.
+
 ## 0.6.1
 
 A fix for players who added the Gold Edition's add-on files to a GOG copy of the game. Saves from earlier versions keep loading.

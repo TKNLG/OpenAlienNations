@@ -492,6 +492,9 @@ Status text per job type (DV.tdb, the same in GOG and Gold):
 | 0x3C answer request | the child's text |
 | 0x09, 0x0B, 0x0D, 0x0F, 0x17 criminal, 0x19 escort, 0x1B, 0x24, 0x25, 0x28, 0x2A | empty line |
 
+*Enhanced Edition:* the player's auto-scout (0x28 with its marker, `game/enhanced-edition.md` R8)
+reads "Erkundet die Gegend" (our text); the computer players' scout job keeps the empty line.
+
 An officer sent from the station, or ordered onto a criminal by the player, therefore reads
 "Jagt Kriminellen" until the arrest job ends. Back inside the station (as its operator, without
 a job) he reads "Ist in Gebäude: <police station>".

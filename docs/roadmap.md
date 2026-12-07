@@ -52,11 +52,11 @@ HD UI pack is available in both editions (graphics settings, unchanged).
 **What moved into the Enhanced Edition: the comfort options.** They are stored settings, all off
 by default in the Enhanced Edition too (maintainer decision: they need more work first)
 (`src/client/frontend/settings.ts`: `selectionRings`, `smoothMovement`, `cursorHints`,
-`advisorQueue`, `smoothTerrain`); they change only the client's presentation, never the
+`advisorQueue`, `smoothTerrain`, `silhouettes`); they change only the client's presentation, never the
 simulation. Players switch them in Einstellungen -> "Erweitert" (main menu and in-game options;
 `FrontEndApp.enhanced` in `src/client/frontend/app.ts`), which exists only in the Enhanced
 Edition: Auswahlringe, Flüssige Bewegung, Cursor-Hinweise, Berater-Warteschlange, Glattes
-Gelände, each Ein/Aus, with a note that they differ from the original and Aus = the original.
+Gelände, Silhouetten, each Ein/Aus, with a note that they differ from the original and Aus = the original.
 They are stored in localStorage `an.settings`. Every reader asks `comfortOn(key)` (settings.ts),
 which applies the edition: in Classic every comfort option counts as off whatever is stored. The
 running game re-reads them within a second (`main.ts`, `overlay.ts`), so a change applies on
@@ -111,6 +111,13 @@ Ideas (Enhanced Edition only):
 - Smoother terrain: full 8-bit tile colour with bilinear/mipmap filtering instead of the original
   software renderer's 4-bit texels, nearest texel and 5-6-5 truncation; same brightness (tile x
   g / 256), so smoother but not brighter. *Exists:* setting `smoothTerrain` ("Glattes Gelände")
+- Unit silhouettes (maintainer's request, December 2026: attack enemies behind buildings, find
+  "lost" workers in forests): the part of a unit hidden behind a building or a nature object shows
+  over it as a see-through shape in its nation colour, only on the covered pixels; not behind other
+  units, animals or effects, and shadows count for nothing. Drawn on the GPU each frame from the
+  existing sprites (depth and stencil passes), no extra pictures. Clicks needed no change: units
+  already outrank buildings and trees whatever stands in front (`rendering/objects.md` 8).
+  *Exists:* setting `silhouettes` ("Silhouetten", `rendering/objects.md` 15)
 - HD game sprites: the ~18,000 frames of dv.gd (units, buildings, nature, effects) upscaled too;
   needs a per-category look test (which method suits units vs. buildings vs. effects), ~40 min per
   pass with animevideov3 at 2x, ~60-80 MB as WebP

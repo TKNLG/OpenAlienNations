@@ -20,6 +20,7 @@ import { Logistics } from './logistics.ts';
 import { AiJob, Grp, U, B, KIND_UNIT, KIND_BUILDING, KIND_NATURE } from './ai-defs.ts';
 import { NJ } from './naval.ts';
 import { AiPlus, type PlusState } from './ai-plus/index.ts';
+import { autoScoutLeg, AUTO_SCOUT } from './auto-scout.ts';
 
 /** the engine's found-town job (units-and-jobs.md 3.1 kind 0x0E) */
 const LJ_FOUND = 0x0e;
@@ -721,6 +722,9 @@ export class Ai {
       return u.moveAt > tick ? Math.min(599, u.moveAt - tick) : 1;
     }
     if (this.w.isShip(u)) return this.exploreShip(u, job);
+    // Enhanced Edition R8: the player's auto-scout goes to the land its nation has not explored; with
+    // nothing left it goes on as below (enhanced-edition.md R8)
+    if (d[4] === AUTO_SCOUT) { const r = autoScoutLeg(this.w, u, job, () => this.rand()); if (r !== undefined) return r; }
     // Enhanced Edition, vision switch: explorers go to unexplored land (enhanced-edition.md 2.13 round 4)
     if (this.enhanced()) { const r = this.plus.scoutLeg(u, job); if (r !== undefined) return r; }
     const x = this.rand() % this.w.size, y = this.rand() % this.w.size;

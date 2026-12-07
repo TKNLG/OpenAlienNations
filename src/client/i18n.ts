@@ -79,6 +79,12 @@ const TEXTS: Record<string, [string, string]> = {
   'Cursor-Hinweise:': ['Cursor hints:', 'Curseurs indicatifs :'],
   'Berater-Warteschlange:': ['Mentor queue:', 'File du mentor :'],
   'Glattes Gelände:': ['Smooth terrain:', 'Terrain lissé :'],
+  'Silhouetten:': ['Silhouettes:', 'Silhouettes :'],
+
+  // Enhanced Edition auto-scout (docs/game/enhanced-edition.md R8): the scout page's button and status text
+  'Automatisch erkunden': ['Explore automatically', 'Exploration automatique'],
+  'Erkunden beenden': ['Stop exploring', "Arrêter l'exploration"],
+  'Erkundet die Gegend': ['Exploring the land', 'Explore la région'],
 
   // Enhanced Edition peace time (docs/game/enhanced-edition.md R1): world parameters (frontend/app.ts),
   // the countdown in the world view (peace-timer.ts) and the end message (overlay.ts)

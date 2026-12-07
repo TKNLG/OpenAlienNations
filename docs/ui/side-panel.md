@@ -705,7 +705,18 @@ scrolls while a menu is open (`0x4B393E`).
 *Our build:* the same rule, measured against the browser window, but **only while the page is
 full screen** (the settings switch or the browser's own full-screen mode, F11). In a window the
 screen edge is not the window edge (several monitors, the window in the middle), so edge
-scrolling there would run whenever the mouse passes over the border. Leaving the window stops it.
+scrolling there would run whenever the mouse passes over the border.
+
+A full-screen browser on one of several monitors lets the mouse leave for the next monitor, and
+the window then gets no more pointer positions (a finger or pen that is lifted is not pinned). So that pushing past an edge keeps scrolling, as
+with the original's confined cursor, the position is **pinned where the pointer's path crossed the
+window border** (`src/client/edge-scroll.ts` `exitPoint`, both editions): the position the leave
+event reports, when it is on or beyond the border; else the movement from an earlier position at
+least 6 px away to the last one, followed to the border; else the nearest border. The rule above
+then goes on as if the cursor stood there, the bottom edge over the side panel included. It stops
+when the pointer comes back (its real position counts again), when the window loses focus (a
+click on the other monitor) or is hidden, and when full screen ends. *(Until December 2026
+leaving the window stopped edge scrolling.)*
 
 ### 4.3 Tooltips
 
@@ -872,6 +883,7 @@ The extra elements:
 |---|---|---|
 | separator | (-3,130) | |
 | `MOVEHOME` | (10,135) | command 0x20 "go home": a walk to the first free cell around the town hall of the player's current town; it enters no building (`units-and-jobs.md` 3.2); T3 "Nach Hause". Disabled when the player has no town, or while the unit is inside a building |
+| auto-scout | (40,135), 30 x 30 | **Enhanced Edition only** (`game/enhanced-edition.md` R8), own scouts (type 24): the nation's scout portrait at button size; command `unit` `explore`, tooltip "Automatisch erkunden"; while the scout explores, a 2-px frame in the nation's colour, tooltip "Erkunden beenden", a click sends `stopExplore`. Disabled while the scout is inside a building. Not in the original |
 | `PATROL` | (40,135) | soldiers only (types 29..36): enters patrol-target mode (Ctrl adds waypoints); T5 "Patrouillieren (+STRG f. Wegpunkte)". Same disabling as above |
 | `GRUENDEN` | (40,135) | founders only (type 10): enters town-hall placement mode (see "Town-hall placement" in 5.3); T6 "Stadt gründen". Disabled with T172 "Maximale Städteanzahl erreicht!" when the nation has exactly 10 towns; disabled with T6 while the founder is inside a building. Enabled for a founder whose player has no town yet (`00455d50`) |
 | separator | (-3,163) | |

@@ -15,6 +15,9 @@ import { TradeJob } from '../engine/trade.ts';
 import { CJ, GD } from '../engine/combat.ts';
 import { MJ } from '../engine/motion.ts';
 import { isShip, isTransport, isTrader, hasHome, canPatrol, passengerTypes } from './addon-ui.ts';
+import { t } from './i18n.ts';
+import { ringColour } from './selection-rings.ts';
+import { autoScouting, AUTO_SCOUT, EXPLORE_JOB, SCOUT } from '../engine/auto-scout.ts';
 import { researchDialogFor, researchRows, researchPrice, researchLine, type ResearchPageData, type ResearchSelection } from './research-panel.ts';
 
 export interface PageCtx {
@@ -247,6 +250,16 @@ function header(pc: PageCtx, sprite: string, title: string): void {
   sep(pc, 30);
 }
 
+/** a frame of 2 px around a widget, in a colour (0..1 per channel; our marking of an active toggle button) */
+function frame(pc: PageCtx, x: number, y: number, w: number, h: number, rgb: readonly [number, number, number]): void {
+  const g = pc.hud.g, c = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  g.save();
+  g.strokeStyle = `rgb(${c(rgb[0])},${c(rgb[1])},${c(rgb[2])})`;
+  g.lineWidth = 2;
+  g.strokeRect(pc.x0 + x - 1, pc.y0 + y - 1, w + 2, h + 2);
+  g.restore();
+}
+
 function img(pc: PageCtx, c: HTMLCanvasElement | undefined, x: number, y: number, w?: number, h?: number): void {
   if (c) pc.hud.g.drawImage(c, pc.x0 + x, pc.y0 + y, w ?? c.width, h ?? c.height);
 }
@@ -353,6 +366,16 @@ function unitInfo(pc: PageCtx, u: Entity): void {
     button(pc, 'MOVEHOME', 10, 135, { id: 'u:home', tip: pc.hud.str(3), disabled: off, onClick: () => send('home') });
     x = 40;
   }
+  if (type === SCOUT && pc.world.edition === 'enhanced') {
+    // Enhanced Edition R8: the auto-scout button, the nation's scout portrait at button size; framed in
+    // the nation's colour while the scout explores, when a click stops it (enhanced-edition.md R8)
+    const on = autoScouting(pc.world, u);
+    button(pc, pc.hud.portrait(race, SCOUT), x, 135, { id: 'u:explore', tip: on ? t('Erkunden beenden') : t('Automatisch erkunden'),
+      disabled: u.inside >= 0, w: 30, h: 30,
+      onClick: () => pc.host.command({ type: 'unit', player: pc.host.player, ids: pc.sel.map(s => s.id), action: on ? 'stopExplore' : 'explore' }) });
+    if (on) frame(pc, x, 135, 30, 30, ringColour(race));
+    x += 30;
+  }
   if (isTransport(pc.world, u)) {
     // AUSSTEIGEN (tooltip T330 "Ausladen"): send every passenger out; disabled while empty (addon.md 5.6)
     button(pc, 'AUSSTEIGEN', x, 135, { id: 'u:unload', tip: pc.hud.str(330), disabled: u.passengers.length === 0 || pc.sel.length !== 1,
@@ -429,6 +452,8 @@ function jobText(pc: PageCtx, u: Entity): string {
     // a priest without a patient: an empty line (`00481380`)
     case CJ.Heal: return d[1] ? hud.str(277, name(d[2])) : '';
     case MJ.TurnIdle: return hud.str(278);
+    // the scout job: an empty line (unit-motion.md 6); the player's auto-scout (Enhanced R8) says what it does
+    case EXPLORE_JOB: return d[4] === AUTO_SCOUT ? t('Erkundet die Gegend') : '';
     // step aside, criminal, escort, garrison fire: an empty line
     case MJ.StepAside: case CJ.Criminal: case CJ.Escort: case CJ.GarrisonFire: return '';
     default: return hud.str(308);

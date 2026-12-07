@@ -126,7 +126,7 @@ from a read-only folder, hosts lobbies, relays lockstep commands over WebSocket)
 | Gold Edition add-on (islands, ships) | add-on data, island maps and generator, AO campaigns and menus; harbours, shipyards, fishing, transport and war ships in the engine (docs/game/addon.md) and their side-panel pages (passengers, trade routes, ship info) |
 | HD UI pack | menus and side panels upscaled 4x (Real-ESRGAN animevideov3, icons xBR x4 + unsharp), shipped in `hd/`, setting "HD-Grafik" Alle / Teilweise / Aus, pack images checked against the player's pictures by pixel checksum (`ui/side-panel.md` 10; tools/hdpack) |
 | editions | Classic (the faithful rebuild) and the Enhanced Edition, chosen on the edition screen (front-end.md 3.14); `World.edition` saved, hashed and sent to multiplayer peers; saves, campaign progress and sessions per edition (docs/roadmap.md) |
-| enhanced options | Enhanced Edition only: optional comfort options that differ from the original, all off by default (= the original): selection rings, smooth movement, cursor hints, advisor queue, smooth terrain; Einstellungen -> "Erweitert" (docs/roadmap.md) |
+| enhanced options | Enhanced Edition only: optional comfort options that differ from the original, all off by default (= the original): selection rings, smooth movement, cursor hints, advisor queue, smooth terrain, unit silhouettes behind buildings and trees; Einstellungen -> "Erweitert" (docs/roadmap.md) |
 | building foundations, worn paths | buildings level and pave their ground permanently; busy routes become paths that speed units up (docs/game/units-and-jobs.md 6.6, 4.5) |
 
 ## 5. Open items

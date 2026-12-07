@@ -90,13 +90,13 @@ test('classic keeps the old storage keys; enhanced has its own progress key and 
 
 test('comfort options apply only in the Enhanced Edition', {}, () => {
   const before = edition();
-  const on = { selectionRings: true, smoothMovement: true, cursorHints: true, advisorQueue: true, smoothTerrain: true } as Settings;
-  const off = { selectionRings: false, smoothMovement: false, cursorHints: false, advisorQueue: false, smoothTerrain: false } as Settings;
+  const on = { selectionRings: true, smoothMovement: true, cursorHints: true, advisorQueue: true, smoothTerrain: true, silhouettes: true } as Settings;
+  const off = { selectionRings: false, smoothMovement: false, cursorHints: false, advisorQueue: false, smoothTerrain: false, silhouettes: false } as Settings;
   try {
     setEdition('classic');
-    for (const k of ['selectionRings', 'smoothMovement', 'cursorHints', 'advisorQueue', 'smoothTerrain'] as const) assert.equal(comfortOn(k, on), false, k);
+    for (const k of ['selectionRings', 'smoothMovement', 'cursorHints', 'advisorQueue', 'smoothTerrain', 'silhouettes'] as const) assert.equal(comfortOn(k, on), false, k);
     setEdition('enhanced');
-    for (const k of ['selectionRings', 'smoothMovement', 'cursorHints', 'advisorQueue', 'smoothTerrain'] as const) {
+    for (const k of ['selectionRings', 'smoothMovement', 'cursorHints', 'advisorQueue', 'smoothTerrain', 'silhouettes'] as const) {
       assert.equal(comfortOn(k, on), true, k);
       assert.equal(comfortOn(k, off), false, k);
     }
