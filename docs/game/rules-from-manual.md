@@ -256,7 +256,16 @@ Generic raw-material placeholder: `Rohstoff` 6:0.
 - **Motivation bonus** (money per round) reduces unhappiness a little but does not satisfy needs
   (p. 29).
 - Effects of unhappiness: slower growth (p. 28), more crime (p. 28, 34), town decay (mentor#71).
-- Newspapers make residents more motivated and keep morale in war (idb text for Zeitung).
+- Newspapers make residents more motivated and keep morale in war (idb text for Zeitung; the
+  Amazons' text says "in a crisis"). **Checked against the code (December 2026), only half true:**
+  the stand helps only as one of the need buildings (`economy.md` 5.3: the news need opens at 25
+  residents and is closed while a stand is active; an open need lowers the need term of 5.5). The
+  happiness formula (`economy.md` 5.5; AN.exe `0045a7c0`, dvge.exe `00460830` the same with moved
+  fields) reads population, criminals, food stock, the number of open needs and the motivation
+  bonus, and nothing about war, diplomacy or crises, so there is no morale in war to keep (C by
+  absence). Nothing reads the town's news-stand list (+0x31C/+0x320): the only reads in either exe
+  are text-table lookups through the global at `DAT_004b3908` (dvge.exe `DAT_004c0c30`) in the
+  options menu and the pause message. The seller's round has no effect (`units-and-jobs.md` 8.6).
 
 ### 4.3 Needs (p. 28-29, mentor#29..41, idb texts)
 Needs appear as population grows ("from a certain number of inhabitants"):
@@ -332,9 +341,9 @@ lost**. Demolishing inhabited houses creates homeless.
 | 46 | research lab (Labor) | research; one per town (p. 32-33) | scholar (23) |
 | 47 | library (Bibliothek) | speeds up research (idb) | scholar (23) |
 | 48 | market place (Marktplatz) | trade (p. 34-36) | - (merchant is mobile) |
-| 49 | bank | makes trade more lucrative (idb) | scholar (23) |
+| 49 | bank | makes trade more lucrative (idb); in the code only the tax bonus x 1.5 (12) | scholar (23) |
 | 50 | mine | produces iron (p. 9, 38); mountains only (tdb#315) | stonemason/miner (27) |
-| 51 | newspaper stand | motivation (idb) | type 20 |
+| 51 | newspaper stand | motivation (idb); in the code it closes the news need (25 residents), no war effect (4.2) | type 20 |
 | 52 | small outpost | enlarges town area; an archer can defend from it (idb) | - |
 | 53 | large outpost | taller, wider defence radius (idb) | - |
 | 54 | police station | auto-hunts criminals; jail (p. 34) | police (21) |
@@ -537,7 +546,15 @@ Amazons start with wood and must research stone; Pimmons the reverse; Sajiki res
 - Internal trade (between own towns) moves goods but earns no money; profit only with other
   nations, and only those you are at peace with (p. 35-36). Seeing foreign markets without scouts
   also requires peace (p. 37).
-- Bank improves trade profit (idb).
+- Bank improves trade profit (idb: "helps to improve trade relations and to increase profit").
+  **Checked against the code (December 2026): only the profit half, and as taxes.** The bank's one
+  effect is the tax bonus, income x 1.5 while the town's first bank is active (`economy.md` 4.2).
+  The town's bank list (+0x304/+0x308) is read only by the tax code (AN.exe `45a16c`, dvge.exe
+  `4601dc`); the two other reads in each exe are text-table lookups (the motivation page's
+  "Nahrungsproduktion:" and the "player left" message). The trade run (`0047d4d0`), the trade
+  partners (`0045de40`), the prices and the diplomacy values (`004686f0`: personality, race,
+  power) never look at it, and no code tests the type number 49 (C by absence). So "improves
+  trade relations" has no counterpart.
 
 ## 13. Diplomacy (p. 36-37)
 - Requires an embassy (with diplomat) on both sides. Embassies are visible to and clickable by all
