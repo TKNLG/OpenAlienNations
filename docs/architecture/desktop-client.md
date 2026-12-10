@@ -889,9 +889,13 @@ Smallest step first. Each phase has an exit test.
   Windows (`desktop/`), and a cross-build of the Windows backend (`build-sea.mjs --node`).
   Tested: the backend under `node --test` and in headless Chromium posing as the window; the
   host's logic under `cargo test`, its dialogs and backend handling under Wine. On Windows 10
-  (WebView2 158) with the game under `Program Files`: start, the folder lookup next to the exe,
-  the window, the page's in-game report and the window modes confirmed. Closing and a save
-  across a restart not yet confirmed there.
+  (WebView2 158) with the game under `Program Files`, test build 2: start, the folder lookup
+  next to the exe, the window, the page's in-game report, the window modes, saving and loading
+  across a restart, Export all and Import, and closing (the window and the game's own quit both
+  end the backend with code 0) confirmed. A start without the music search: the backend is
+  ready 70 ms after it starts and the window open 0.45 s after the double-click. Open from the
+  P1 exit list: Windows 11, the folder picker when unpacked outside the game folder, the
+  WebView2-missing dialog on real Windows (checked under Wine), the measurements of 4.4.
 - Done in P0 since: the versions in `hello` and `welcome` (`src/net/version.ts`), the data
   fingerprint and the cross-install sync test, the lobby limits of 5.6 (sizes, rates,
   connections per address, handshake and idle times, the hash table; multiplayer.md "Limits"),
