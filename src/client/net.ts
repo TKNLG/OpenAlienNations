@@ -134,7 +134,8 @@ export class NetClient {
           this.id = m.id;
           // a server of another build (older ones send no version): the same answer as when the
           // server refuses this page
-          if (!compatible(m)) { m = { t: 'error', code: 'version', version: m.version, message: '' }; ws.close(); settle(false); }
+          // (detached first: this is no lost connection)
+          if (!compatible(m)) { m = { t: 'error', code: 'version', version: m.version, message: '' }; this.ws = null; ws.close(); settle(false); }
           else if (to) { this.hello(name); settle(true); }
         }
         const failed = m.t === 'error' && !settled; // a host: the dial failed ('connect')

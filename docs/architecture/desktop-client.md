@@ -1,6 +1,7 @@
-# Standalone desktop client (proposal)
+# Standalone desktop client
 
-**Status: proposal of 2026-12-10. Nothing here is decided or implemented.** The browser, server
+**Status: plan of 2026-12-10, being implemented on the branch `desktop-client` (not published).
+The decisions are in section 1, the progress in "Status" under section 8.** The browser, server
 and Docker modes stay as they are; everything below is an extra way to run the same client.
 
 Related: [multiplayer.md](multiplayer.md) (lobby and lockstep today), [simulation.md](simulation.md),
@@ -689,7 +690,9 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
 ### 5.4a Contract for direct and LAN play (P2)
 
 Everything here exists only in desktop mode (`--desktop`). Without it nothing changes: `/api/info`
-has no `net` field, `/ws` takes no `to`, and `/api/net/...` answers 404.
+has no `net` field, `/ws` takes no `to`, and `/api/net/...` answers 404. One intended exception:
+pages send their data fingerprints in `hello` in every mode, so the join check also runs on
+today's server. There every page reads the server's files, so it always matches.
 
 **Ports.** The default game port is 41999; `--game-port <n>` changes it. The game listener
 (TCP) and the LAN discovery socket (UDP) use it; hole punching (5.3a) will use it as well. When
@@ -985,6 +988,9 @@ Smallest step first. Each phase has an exit test.
   delay and the desync report.
 - P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,
   the zip) is written but has not run yet: it needs a push. Open: the measurements of 4.4.
+  The joining side relies on Node's WebSocket client (no `Origin` header; a refused dial
+  reports an error but no close event), checked with Node 22.23.3 only; CI builds with Node 24,
+  where `test/direct-play.test.ts` would catch a difference.
 - P2 (backend, 5.4a): the lobby's local and remote players, the fingerprint check on `join`,
   the game listener (`src/server/direct.ts`, open while a session is hosted, `--game-port`),
   the `/ws?to=` pass-through with a 5 s dial timeout, LAN discovery and `/api/net/lan`,
@@ -998,7 +1004,9 @@ Smallest step first. Each phase has an exit test.
 - P2 (page, 5.9): the connection screen (Internet faded until the master exists, Lokales
   Netzwerk, Direkte Verbindung), the LAN list with sessions of other versions or other data
   faded and explained on a click, the address screen, the host's address line in the lobby, and
-  a message when a joined host goes away. `tools/mp_direct_browser_test.py` plays through the
+  a message when a joined host goes away. That message needs the connection to close: when the
+  host's game or PC ends, or its backend dies. A silent loss (a pulled cable, a PC going to
+  sleep) is noticed only by the stalled-player screen of 5.6, which is still open. `tools/mp_direct_browser_test.py` plays through the
   real menus with two desktop backends on one machine. It passed four ways, with every hash
   checkpoint identical and no desync:
   - a Gold host and a German GOG joiner through the LAN list (15 of 15 checkpoints), after

@@ -106,7 +106,8 @@ player's backend (desktop-client.md 5.4a):
   shows the host's fingerprint in the lists;
 - a host leaving the lobby before the start ends the session for the remote players (code
   `room`, then `left`).
-The server modes have only local connections; for them nothing changes.
+The server modes have only local connections. Their pages send fingerprints too, but every page
+reads the server's files, so the check always passes there.
 
 ## Add-on (Gold Edition)
 

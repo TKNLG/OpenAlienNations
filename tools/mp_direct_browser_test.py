@@ -8,18 +8,20 @@ the third race to "Computer" and starts; both play for a while; state hashes mus
 
 With "faded" Anna first opens an add-on session: Bert, without add-on data, must see it faded and
 be told why; Anna then leaves and opens the session to play. With "lost" Anna's backend is ended
-while both wait in the lobby: Bert must be told that the connection to the host was lost.
+while both wait in the lobby: Bert must be told that the connection to the host was lost. With
+"shared" both backends use one config folder, as two windows of one player do (`--multi`).
 
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
-                                 [addon] [direct] [faded] [lost]"""
+                                 [addon] [direct] [faded] [lost] [shared]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
 host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
-ADDON, DIRECT, FADED, LOST = 'addon' in FLAGS, 'direct' in FLAGS, 'faded' in FLAGS, 'lost' in FLAGS
+ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
+SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
 
@@ -71,7 +73,7 @@ procs = []
 
 def backend(game, name):
     """a desktop backend on `game` with its own config folder; returns its launch URL"""
-    cfg = tempfile.mkdtemp(prefix=f'oan-{name}-')
+    cfg = SHARED_CFG or tempfile.mkdtemp(prefix=f'oan-{name}-')
     env = dict(os.environ, XDG_CONFIG_HOME=cfg, APPDATA=cfg, HOME=cfg, AN_LANG='de')
     p = subprocess.Popen(['node', 'dist/server.mjs', '--desktop', '--game', game], cwd=REPO, env=env,
                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
