@@ -22,8 +22,19 @@ function walk(dir) {
   });
 }
 
+// the version is read by the server (/api/info, --version, console banner) and compiled into the
+// shared net/version module, which the lobby and the page compare (docs/architecture/desktop-client.md 5.5)
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const VERSION_FILE = join('net', 'version.ts');
+// (type stripping leaves blanks where the annotation was)
+const VERSION_LINE = /export const BUILD_VERSION\s*=\s*'dev';/;
+
 function compile(file, outFile) {
   let js = stripTypeScriptTypes(readFileSync(file, 'utf8'), { mode: 'strip' });
+  if (relative(src, file) === VERSION_FILE) {
+    if (!VERSION_LINE.test(js)) throw new Error(`${VERSION_FILE}: the BUILD_VERSION line changed; update build.mjs`);
+    js = js.replace(VERSION_LINE, `export const BUILD_VERSION = ${JSON.stringify(version)};`);
+  }
   js = js.replace(/(from\s+['"])(\.{1,2}\/[^'"]+)\.ts(['"])/g, '$1$2.js$3')
          .replace(/(import\(\s*['"])(\.{1,2}\/[^'"]+)\.ts(['"]\s*\))/g, '$1$2.js$3');
   writeIfChanged(outFile, js);
@@ -53,7 +64,5 @@ for (const f of walk(src)) {
   }
 }
 writeIfChanged(join(dist, 'server.mjs'), "import './server/main.js';\n");
-// the version is read by the server (/api/info, --version, console banner)
-const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 writeIfChanged(join(dist, 'package.json'), JSON.stringify({ type: 'module', version }) + '\n');
 console.log(`built ${n} modules into ${relative(root, dist)}/`);

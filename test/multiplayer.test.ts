@@ -22,6 +22,7 @@ import { parseOs } from '../src/formats/os.ts';
 import { animalTypeCount } from '../src/formats/addon.ts';
 import { mpMission, slotRaces } from '../src/client/frontend/freeplay.ts';
 import { DATA, GOLD, HAS_GOLD, dataReader, rulesOf, islandGenerator } from './helpers/mission.ts';
+import { BUILD_VERSION, PROTOCOL_VERSION } from '../src/net/version.ts';
 
 function flatTerrain(bits: number): Terrain {
   const n = 1 << bits;
@@ -79,7 +80,7 @@ async function startServer(): Promise<{ server: Server; url: string }> {
 async function clients(url: string, names: string[]): Promise<TestClient[]> {
   const cs = names.map(() => new TestClient(url));
   await Promise.all(cs.map(c => c.opened()));
-  cs.forEach((c, i) => c.send({ t: 'hello', name: names[i] }));
+  cs.forEach((c, i) => c.send({ t: 'hello', name: names[i], version: BUILD_VERSION, proto: PROTOCOL_VERSION }));
   return cs;
 }
 
@@ -146,6 +147,45 @@ test('two clients stay in sync through the server', { skip: typeof WebSocket ===
 // ---------------------------------------------------------------- lobby rules
 
 const RANDOM: GameSetup = { mode: 'random', seed: 77, sizeBits: 7, resources: 1, development: 2, stock: 2 };
+
+test('lobby: only the same build plays together: a hello of another version or protocol, or without one, is refused with the reason and disconnected', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
+  const { server, url } = await startServer();
+  const [ok] = await clients(url, ['Anna']);
+  const w = await ok.waitFor('welcome');
+  assert.equal(w.version, BUILD_VERSION, 'the welcome names the server build (a page refuses another)');
+  assert.equal(w.proto, PROTOCOL_VERSION);
+  const others: ClientMsg[] = [
+    { t: 'hello', name: 'Alt' }, // a page from before the version check
+    { t: 'hello', name: 'Anders', version: `${BUILD_VERSION}-x`, proto: PROTOCOL_VERSION },
+    { t: 'hello', name: 'Proto', version: BUILD_VERSION, proto: PROTOCOL_VERSION + 1 },
+  ];
+  const refused: TestClient[] = [];
+  for (const hello of others) {
+    const c = new TestClient(url);
+    await c.opened();
+    const closed = new Promise<number>(r => { c.ws.onclose = ev => r(ev.code); });
+    c.send(hello);
+    c.send({ t: 'hello', name: 'Alt' }); // older pages greet twice
+    c.send({ t: 'list' });
+    const e = await c.waitFor('error');
+    assert.equal(e.code, 'version');
+    assert.equal(e.version, BUILD_VERSION);
+    assert.ok(e.message.includes(BUILD_VERSION), 'older pages show the message as it is: it names the version');
+    assert.equal(await closed, 1008, 'and the connection ends');
+    assert.equal(c.inbox.filter(m => m.t !== 'welcome').length, 0, 'one answer only, nothing listed');
+    refused.push(c);
+  }
+  // nothing is handled before a compatible hello
+  const early = new TestClient(url);
+  await early.opened();
+  early.send({ t: 'list' });
+  early.send({ t: 'create', name: 'Früh', maxPlayers: 2, setup: RANDOM });
+  early.send({ t: 'hello', name: 'Früh', version: BUILD_VERSION, proto: PROTOCOL_VERSION });
+  early.send({ t: 'list' });
+  assert.deepEqual((await early.waitFor('rooms')).rooms, [], 'the early create was ignored');
+  assert.equal(early.inbox.filter(m => m.t === 'rooms' || m.t === 'room').length, 0, 'and the early list too');
+  await stop(server, [ok, early, ...refused]);
+});
 
 test('lobby: password-protected session', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
   const { server, url } = await startServer();

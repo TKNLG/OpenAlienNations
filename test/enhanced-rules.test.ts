@@ -27,6 +27,7 @@ import { Lobby } from '../src/server/lobby.ts';
 import { Lockstep } from '../src/net/lockstep.ts';
 import type { ServerMsg, ClientMsg } from '../src/net/protocol.ts';
 import { DATA, setupOf } from './helpers/mission.ts';
+import { BUILD_VERSION, PROTOCOL_VERSION } from '../src/net/version.ts';
 
 // ---------------------------------------------------------------- a synthetic world
 
@@ -374,7 +375,7 @@ test('multiplayer: the start message carries the peace time; a 100-unit move goe
   const url = `ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`;
   const [a, b] = [new Client(url), new Client(url)];
   await Promise.all([a.opened(), b.opened()]);
-  a.send({ t: 'hello', name: 'A' }); b.send({ t: 'hello', name: 'B' });
+  a.send({ t: 'hello', name: 'A', version: BUILD_VERSION, proto: PROTOCOL_VERSION }); b.send({ t: 'hello', name: 'B', version: BUILD_VERSION, proto: PROTOCOL_VERSION });
   a.send({ t: 'create', name: 'Frieden', maxPlayers: 2, setup: { mode: 'mission', campaign: 'test', mission: 0, edition: 'enhanced', peace: 5 } });
   const room = await a.waitFor('room');
   assert.equal(room.room.setup.peace, 5);

@@ -150,6 +150,7 @@ const en = {
     + 'Open the download page now? Install WebView2 from there, then start the game again.',
   hostBackendFailed: 'The game stopped unexpectedly. The log files are in this folder:\n{0}',
   hostOpenLogFolder: 'Open the log folder?',
+  lobbyVersion: (need: string) => `This server needs version ${need}. Please use the same version as the host.`,
 
   // starting the server
   soundtrack: (dir: string, n: number) => `soundtrack: ${dir} (${n} tracks)`,
@@ -229,6 +230,7 @@ const de: Strings = {
     + 'Jetzt die Download-Seite öffnen? Installiere WebView2 von dort und starte das Spiel dann erneut.',
   hostBackendFailed: 'Das Spiel wurde unerwartet beendet. Die Protokolldateien liegen in diesem Ordner:\n{0}',
   hostOpenLogFolder: 'Den Protokollordner öffnen?',
+  lobbyVersion: (need: string) => `Dieser Server braucht Version ${need}. Bitte dieselbe Version wie der Gastgeber verwenden.`,
 
   soundtrack: (dir: string, n: number) => `Soundtrack: ${dir} (${n} Titel)`,
   hdPack: (where: string) => `HD-Paket: ${where}`,
@@ -305,6 +307,7 @@ const fr: Strings = {
     + 'Ouvrir la page de téléchargement maintenant ? Installe WebView2 depuis cette page, puis relance le jeu.',
   hostBackendFailed: "Le jeu s'est arrêté de façon inattendue. Les fichiers journaux se trouvent dans ce dossier :\n{0}",
   hostOpenLogFolder: 'Ouvrir le dossier des journaux ?',
+  lobbyVersion: (need: string) => `Ce serveur nécessite la version ${need}. Utilisez la même version que l'hôte.`,
 
   soundtrack: (dir: string, n: number) => `bande-son : ${dir} (${n} morceaux)`,
   hdPack: (where: string) => `pack HD : ${where}`,

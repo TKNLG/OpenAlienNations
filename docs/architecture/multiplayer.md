@@ -11,7 +11,13 @@ Code: `src/net/protocol.ts` (messages), `src/server/lobby.ts` (rooms, relay),
 
 ## Flow
 
-1. The browser opens `ws://<server>/ws` and sends `hello` with a display name.
+1. The browser opens `ws://<server>/ws` and sends `hello` with a display name, its build version
+   and the protocol version (`src/net/version.ts`; `build.mjs` writes `package.json`'s version
+   there, run from the sources it is `dev`). The server answers with `welcome`, which names its
+   own versions. A server refuses a `hello` of another build, or one without versions, with
+   `error` code `version` and closes the connection; the message is in the server's language,
+   because pages from before the check show it as it is. A page refuses a `welcome` of another
+   build the same way. Nothing else is handled before a compatible `hello`.
 2. **Lobby:** `list` returns open rooms. `create` opens a room (name, max players, setup,
    optional password), and `join` enters one. Every member gets a `room` update whenever the
    room changes (members, races, computer choices).

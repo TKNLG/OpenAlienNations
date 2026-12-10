@@ -29,6 +29,7 @@ import { opinionTarget, type Factors } from '../src/engine/ai-plus/diplomacy.ts'
 import { acceptUpgrade } from '../src/server/ws.ts';
 import { Lobby } from '../src/server/lobby.ts';
 import type { ServerMsg, ClientMsg } from '../src/net/protocol.ts';
+import { BUILD_VERSION, PROTOCOL_VERSION } from '../src/net/version.ts';
 
 const skip = !existsSync(`${DATA}/dv.odb`) && 'AN_DATA not set';
 
@@ -136,7 +137,7 @@ test('difficulty: the multiplayer start message carries Leicht to every peer, wh
   const url = `ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`;
   const [a, b] = [new Client(url), new Client(url)];
   await Promise.all([a.opened(), b.opened()]);
-  a.send({ t: 'hello', name: 'A' }); b.send({ t: 'hello', name: 'B' });
+  a.send({ t: 'hello', name: 'A', version: BUILD_VERSION, proto: PROTOCOL_VERSION }); b.send({ t: 'hello', name: 'B', version: BUILD_VERSION, proto: PROTOCOL_VERSION });
   a.send({ t: 'create', name: 'Leicht', maxPlayers: 2, setup: { mode: 'random', seed: 5, edition: 'enhanced', difficulty: 0 } });
   const room = await a.waitFor('room');
   assert.equal(room.room.setup.difficulty, 0);

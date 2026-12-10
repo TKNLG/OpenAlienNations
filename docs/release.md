@@ -3,7 +3,8 @@
 Releases are built by `.github/workflows/release.yml` when a tag `v<version>` is pushed.
 
 1. Bump `"version"` in `package.json` (the server reports it in `/api/info`, `--version` and
-   the console; the workflow refuses a tag that does not match it), and add a `## <version>`
+   the console; the build compiles it into `net/version`, so only the same release plays
+   together in multiplayer; the workflow refuses a tag that does not match it), and add a `## <version>`
    section to `CHANGELOG.md` (what changed for players; the release notes include it).
 2. Commit, then tag and push:
    ```

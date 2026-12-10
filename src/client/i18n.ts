@@ -162,6 +162,8 @@ const TEXTS: Record<string, [string, string]> = {
   'Computer': ['Computer', 'Ordinateur'],
   'Leer': ['Empty', 'Vide'],
   'Keine Verbindung zum Server': ['No connection to the server', 'Pas de connexion au serveur'],
+  'Der Server hat Version {0}, dieses Spiel Version {1}. Alle Spieler brauchen dieselbe Version.': ['The server has version {0}, this game version {1}. All players need the same version.', 'Le serveur a la version {0}, ce jeu la version {1}. Tous les joueurs ont besoin de la même version.'],
+  'Der Server hat eine ältere Version, dieses Spiel Version {0}. Alle Spieler brauchen dieselbe Version.': ['The server has an older version, this game version {0}. All players need the same version.', 'Le serveur a une version plus ancienne, ce jeu la version {0}. Tous les joueurs ont besoin de la même version.'],
   // the lobby's error messages (src/server/lobby.ts sends them in German; translated on arrival)
   'Raum nicht verfügbar': ['Session not available', 'Session non disponible'],
   'Falsches Passwort': ['Wrong password', 'Mot de passe incorrect'],

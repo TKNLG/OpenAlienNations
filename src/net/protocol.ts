@@ -65,7 +65,9 @@ export type Seat =
   | { race: number; kind: 'empty' };
 
 export type ClientMsg =
-  | { t: 'hello'; name: string }
+  /** first message: `version` and `proto` (net/version.ts) must match the server's, or it
+   *  refuses with an `error` of code 'version' and closes the connection */
+  | { t: 'hello'; name: string; version?: string; proto?: number }
   /** open sessions of the client's edition (absent = classic) */
   | { t: 'list'; edition?: Edition }
   /** `password`: empty or absent = open session; the session's edition is `setup.edition` */
@@ -84,10 +86,11 @@ export type ClientMsg =
   | { t: 'chat'; text: string };
 
 /** machine-readable reason of an `error` the client reacts to */
-export type ErrorCode = 'room' | 'full' | 'password' | 'race' | 'start';
+export type ErrorCode = 'room' | 'full' | 'password' | 'race' | 'start' | 'version';
 
 export type ServerMsg =
-  | { t: 'welcome'; id: string }
+  /** `version`, `proto`: the server's build (net/version.ts); older servers send neither */
+  | { t: 'welcome'; id: string; version?: string; proto?: number }
   | { t: 'rooms'; rooms: RoomInfo[] }
   | { t: 'room'; room: RoomInfo; you: number }
   | { t: 'left' }
@@ -99,4 +102,5 @@ export type ServerMsg =
   | { t: 'desync'; tick: number; hashes: Record<number, number> }
   | { t: 'gone'; slot: number }
   | { t: 'chat'; slot: number; name: string; text: string }
-  | { t: 'error'; message: string; code?: ErrorCode };
+  /** `version`: with code 'version', the server's build version */
+  | { t: 'error'; message: string; code?: ErrorCode; version?: string };

@@ -19,7 +19,7 @@ import type { DvmFile } from '../formats/mission.ts';
 import { World, SUB, TICK_MS, Kind, peaceTicks, difficultyOf, type Entity } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
 import { Lockstep } from '../net/lockstep.ts';
-import { NetClient } from './net.ts';
+import { NetClient, versionText } from './net.ts';
 import type { GameSetup, RoomInfo, ServerMsg } from '../net/protocol.ts';
 import type { WorldSnapshot } from '../engine/world.ts';
 import { saves, requestPersistence, newSaveId, type SaveGame } from './saves.ts';
@@ -1456,7 +1456,7 @@ function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectE
     if (m.t === 'rooms') render(m.rooms);
     else if (m.t === 'room') { inRoom = m.room; you = m.you; render(null); }
     else if (m.t === 'left') { inRoom = null; render(null); net.send({ t: 'list', edition: edition() }); }
-    else if (m.t === 'error') status(t(m.message)); // the lobby's German texts are i18n keys
+    else if (m.t === 'error') status(m.code === 'version' ? versionText(m.version) : t(m.message)); // the lobby's German texts are i18n keys
     else if (m.t === 'start') {
       panel.hidden = true;
       game.startMultiplayer(m.setup, m.players, m.you, net).catch(err => status(String(err)));

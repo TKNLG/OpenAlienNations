@@ -12,7 +12,7 @@
 
 import type { GameSetup, RoomInfo, Seat, ServerMsg } from '../../net/protocol.ts';
 import { RACES } from '../../net/protocol.ts';
-import { NetClient } from '../net.ts';
+import { NetClient, versionText } from '../net.ts';
 import { format } from '../../formats/tdb.ts';
 import type { Mission } from '../../formats/mission.ts';
 import { FREEPLAY_AO, type Campaign } from '../data.ts';
@@ -109,7 +109,7 @@ export class Multiplayer {
     try {
       if (!this.net) { this.net = new NetClient(); this.net.on(m => this.onMessage(m)); }
       await this.net.connect(name);
-      this.net.send({ t: 'hello', name }); // also when the socket was already open (new name)
+      this.net.hello(name); // also when the socket was already open (new name)
     } catch {
       this.app.fe.message(this.s(99));
       return;
@@ -349,7 +349,8 @@ export class Multiplayer {
         break;
       case 'error':
         if (!this.view) break;
-        if (m.code === 'password') this.app.fe.message(t('Falsches Passwort!'));
+        if (m.code === 'version') this.app.fe.message(versionText(m.version), () => this.app.mainMenu());
+        else if (m.code === 'password') this.app.fe.message(t('Falsches Passwort!'));
         else if (m.code === 'room' || m.code === 'full') this.app.fe.message(this.s(103), () => this.sessions());
         else if (m.code === 'race') { if (this.view === 'race') this.raceScreen(); this.app.fe.message(this.s(114)); }
         else this.app.fe.message(m.message ? t(m.message) : this.s(103)); // the lobby's German texts (lobby.ts) are keys

@@ -6,11 +6,14 @@
 import type { WsConnection } from './ws.ts';
 import type { Edition } from '../engine/world.ts';
 import { RACES, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode } from '../net/protocol.ts';
+import { BUILD_VERSION, PROTOCOL_VERSION, compatible } from '../net/version.ts';
+import { tr } from './i18n.ts';
 
 /** a session's or a client's edition (docs/roadmap.md "Enhanced Edition"): absent = classic */
 const editionOf = (x: { edition?: unknown } | undefined): Edition => (x?.edition === 'enhanced' ? 'enhanced' : 'classic');
 
-interface Client { id: string; name: string; ws: WsConnection; room: Room | null; slot: number; race: number; }
+/** `greeted`: its `hello` came from a compatible build; nothing else is handled before that */
+interface Client { id: string; name: string; ws: WsConnection; room: Room | null; slot: number; race: number; greeted: boolean; }
 
 interface Room {
   id: string;
@@ -40,7 +43,7 @@ export class Lobby {
   private rooms = new Map<string, Room>();
 
   connect(ws: WsConnection): void {
-    const c: Client = { id: `p${nextId++}`, name: 'Spieler', ws, room: null, slot: -1, race: -1 };
+    const c: Client = { id: `p${nextId++}`, name: 'Spieler', ws, room: null, slot: -1, race: -1, greeted: false };
     this.clients.add(c);
     ws.onMessage = text => {
       let msg: ClientMsg;
@@ -51,7 +54,7 @@ export class Lobby {
       }
     };
     ws.onClose = () => { this.leave(c); this.clients.delete(c); };
-    this.send(c, { t: 'welcome', id: c.id });
+    this.send(c, { t: 'welcome', id: c.id, version: BUILD_VERSION, proto: PROTOCOL_VERSION });
   }
 
   private send(c: Client, m: ServerMsg): void { c.ws.send(JSON.stringify(m)); }
@@ -69,8 +72,11 @@ export class Lobby {
   private update(r: Room): void { for (const p of r.members) this.send(p, { t: 'room', room: this.info(r), you: p.slot }); }
 
   private handle(c: Client, m: ClientMsg): void {
+    if (m.t !== 'hello' && !c.greeted) return;
     switch (m.t) {
       case 'hello':
+        if (!compatible(m)) { this.refuse(c); return; }
+        c.greeted = true;
         c.name = String(m.name).slice(0, 24) || 'Spieler';
         if (c.room && !c.room.started) this.update(c.room);
         break;
@@ -162,6 +168,14 @@ export class Lobby {
         if (c.room) this.broadcast(c.room, { t: 'chat', slot: c.slot, name: c.name, text: String(m.text).slice(0, 300) });
         break;
     }
+  }
+
+  /** A client of another build (or one older than the version check) gets the reason and is
+   *  disconnected. Older pages show `message` as it is, so it is in the server's language. */
+  private refuse(c: Client): void {
+    if (c.greeted) return;
+    this.send(c, { t: 'error', code: 'version', version: BUILD_VERSION, message: tr().lobbyVersion(BUILD_VERSION) });
+    c.ws.close(1008);
   }
 
   /** who plays each race; throws unless every member has a race and at least two races play */
