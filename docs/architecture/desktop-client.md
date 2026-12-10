@@ -885,8 +885,8 @@ Smallest step first. Each phase has an exit test.
   and idle times, the hash table; multiplayer.md "Limits").
 - Open in P0: Export all and Import. Open from 5.6 for the first internet release: the stalled
   player screen, the adaptive input delay and the desync report.
-- Open in P1: the CI job and the release zip (MSVC build, which links the WebView2 loader
-  statically), `THIRD-PARTY.txt`, the measurements of 4.4.
+- P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,
+  the zip) is written but has not run yet: it needs a push. Open: the measurements of 4.4.
 
 **P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
 - Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends

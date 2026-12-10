@@ -21,6 +21,14 @@ Releases are built by `.github/workflows/release.yml` when a tag `v<version>` is
      `npx` in CI only; the project itself stays dependency-free.
    - `ghcr.io/<owner>/openaliennations:<version>` (+ `latest`), amd64 and arm64, from the
      `Dockerfile` (`LICENSE` and `NOTICE` in `/app`).
+   - `OpenAlienNations-<version>-windows-x64-desktop.zip`, the desktop window
+     (docs/architecture/desktop-client.md): `OpenAlienNations.exe` (`desktop/`, built with MSVC,
+     which links the WebView2 loader in; `tools/desktop/pe-imports.mjs` checks it needs no
+     `WebView2Loader.dll`) and `OpenAlienNations/` with `backend.exe` (the server as a single
+     executable), `LICENSE.txt`, `NOTICE.txt` and `THIRD-PARTY.txt` (`tools/desktop/third-party.mjs`:
+     the Rust crates' and the WebView2 loader's licenses). It stays a workflow artifact
+     (`desktop-windows-x64`) and is not attached to releases until the window becomes the
+     Windows download.
 4. The `release` job creates the GitHub Release with both downloads, `LICENSE.txt`,
    `NOTICE.txt` and `SHA256SUMS.txt`, with
    short download instructions, the version's section of `CHANGELOG.md` and GitHub's generated

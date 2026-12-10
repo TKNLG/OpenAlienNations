@@ -109,6 +109,52 @@ jobs:
           path: release/*
           if-no-files-found: error
 
+  desktop:
+    # The desktop window (docs/architecture/desktop-client.md): OpenAlienNations.exe (the Rust
+    # window host in desktop/; the MSVC build links the WebView2 loader in) plus
+    # OpenAlienNations/backend.exe (the server). The artifact name is outside the release job's
+    # pattern, so releases do not carry the zip until the window becomes the Windows download
+    # (desktop-client.md 6); a dry run keeps it as an artifact for testing.
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Backend (the server as a single executable)
+        run: node tools/sea/build-sea.mjs --name backend
+      - name: Window host
+        run: cargo build --release --locked --manifest-path desktop/Cargo.toml
+      - name: Checks
+        run: |
+          out=$(build/sea/backend.exe --version)
+          echo "$out"
+          [ "$out" = "$VERSION" ]
+          # the zip ships no WebView2Loader.dll: the host must not import it
+          node tools/desktop/pe-imports.mjs desktop/target/release/OpenAlienNations.exe --forbid WebView2Loader.dll
+          cargo test --locked --manifest-path desktop/Cargo.toml
+      - name: Package
+        run: |
+          mkdir -p pkg/OpenAlienNations release
+          cp desktop/target/release/OpenAlienNations.exe pkg/
+          cp build/sea/backend.exe pkg/OpenAlienNations/
+          cp LICENSE pkg/OpenAlienNations/LICENSE.txt
+          cp NOTICE pkg/OpenAlienNations/NOTICE.txt
+          node tools/desktop/third-party.mjs pkg/OpenAlienNations/THIRD-PARTY.txt
+          (cd pkg && 7z a -tzip -mx=9 "../release/OpenAlienNations-$VERSION-windows-x64-desktop.zip" *)
+          7z l "release/OpenAlienNations-$VERSION-windows-x64-desktop.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-windows-x64
+          path: release/*
+          if-no-files-found: error
+
   docker:
     needs: check
     runs-on: ubuntu-latest
