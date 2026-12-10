@@ -994,9 +994,21 @@ Smallest step first. Each phase has an exit test.
   and command batches relayed both ways, a closed port reported as `connect`, and a web page
   refused by the game listener. LAN discovery and joining also work between two network
   namespaces joined by a virtual cable (two PCs on one subnet), through 255.255.255.255 as well
-  as the subnet's broadcast address. Open: the page's screens (5.9), a test across two real
-  machines, and the Windows firewall: inbound connections and broadcast queries reach the host
-  only with a rule (the first listen may ask, 5.4).
+  as the subnet's broadcast address.
+- P2 (page, 5.9): the connection screen (Internet faded until the master exists, Lokales
+  Netzwerk, Direkte Verbindung), the LAN list with sessions of other versions or other data
+  faded and explained on a click, the address screen, the host's address line in the lobby, and
+  a message when a joined host goes away. `tools/mp_direct_browser_test.py` plays through the
+  real menus with two desktop backends on one machine. It passed four ways, with every hash
+  checkpoint identical and no desync:
+  - a Gold host and a German GOG joiner through the LAN list (15 of 15 checkpoints), after
+    the GOG side saw the host's add-on session faded with the reason;
+  - the same pair through a typed address (22 of 22);
+  - an add-on island game between two Gold installs (22 of 22);
+  - the host's backend ended in the lobby, with the joiner told and back in the list.
+  The browser build's flow is unchanged (`tools/mp_lobby_browser_test.py`). Open: a test
+  across two real machines, and the Windows firewall: inbound connections and broadcast
+  queries reach the host only with a rule (the first listen may ask, 5.4).
 
 **P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
 - Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends

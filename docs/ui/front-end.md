@@ -576,7 +576,17 @@ black text, starts empty; `#75 "Zurück"` (260,420)-(370,470) to the main menu; 
 Title `#94 "Wähle die Verbindung"`; list box (250,320)-(550,409), `dv14pt` black / red, centred,
 lines `#125 "TCP/IP Verbindung"`, `#126 "IPX Verbindung"`, `#127 "Serielle Verbindung"` (other
 providers are hidden); `#75 "Zurück"` (340,420)-(460,470) back to the name screen. Errors use OK
-boxes `#95`..`#99`, `#93` (DirectX missing). Rebuild: one entry ("Internet/LAN") or skip the screen.
+boxes `#95`..`#99`, `#93` (DirectX missing).
+
+*Our build:* the browser build skips this screen (its only connection is the page's own server).
+The desktop build shows it in this layout ([desktop-client.md](../architecture/desktop-client.md)
+5.4a, 5.9) with three lines of ours: "Internet" (faded: it comes with the master server; a click
+says so), "Lokales Netzwerk" (the LAN list, 3.13.3) and "Direkte Verbindung". The last opens an
+address screen in the 3.13.1 layout: title "Adresse des Gastgebers" in a wider box
+(200,270)-(595,299), a `dv7pts2` hint (195,305)-(605,335), `INPUT1` at (227,350) with up to 60
+characters (the last address is remembered), `#75` and "Verbinden" at the name screen's button
+places. It accepts `host`, `host:port`, `[v6]`, `[v6]:port` and a bare IPv6 address; then that
+host's session list opens. `dv7pts2` has no `[` `]` glyphs, so brackets typed there stay invisible.
 
 #### 3.13.3 Session list
 
@@ -585,6 +595,28 @@ line per open session (session name); click = join. Buttons: `#74 "Neu"` (250,42
 session; `#101 "Suchen"` (410,420)-(600,470) refresh (the list is also refreshed automatically every
 7 s while this screen is open); `#75 "Zurück"` (340,450)-(460,500) back to the connection list.
 A non-empty result plays effect `sfx_067.wav` (I for the mapping). Errors: `#102`, `#103`..`#106`.
+
+*Our build:* a line reads "name (players/maximum)", with " - Passwort" for a protected session.
+In the browser build the list is the page's own server's, and `#75` returns to the name screen.
+The desktop build has two lists:
+
+- **LAN** (`GET /api/net/lan` of the player's own backend, asked on entry, on `#101` and every
+  7 s; `#102` when the entry or `#101` request fails). Started sessions and those of the other
+  edition are hidden. Sessions the player can join come first and look as above; below them, at
+  45 % opacity, sessions of a host of another build (its version after the name), sessions whose
+  data fingerprint differs from the player's, and add-on sessions when the player has no add-on
+  data. A click on a faded line says why it cannot be joined. A click on another line connects
+  through the own backend (`/ws?to=address:port`) and joins (the password screen as before);
+  `#74` hosts on the player's own backend. `#75` returns to the connection screen.
+- **Direct**: the typed host's sessions (`list`, refreshed every 7 s), with the same fading for
+  other data, and no `#74` (remote players cannot open sessions there). `#75` returns to the
+  address screen.
+
+A host that cannot be reached returns to where the host was chosen (this list or the address
+screen); a data refusal on joining and "Der Gastgeber hat die Sitzung beendet" return to this
+list. The host's chat lobby (3.13.6) gets one dark-red system line with the addresses others
+connect to (`GET /api/net/host`): IPv4 addresses with the port; IPv6 addresses bare, and only
+while the listener runs on the default port (the font has no brackets).
 
 #### 3.13.4 New session (host)
 

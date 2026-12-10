@@ -178,7 +178,9 @@ export class Figure extends Widget {
   override release(_ui: Ui, _x: number, _y: number, over: boolean): void { if (over && !this.disabled) this.action(); }
 }
 
-export interface ListLine { text: string; value: number; marked?: boolean; }
+/** `faded` (our addition: sessions that cannot be joined, entries that do not exist yet): drawn
+ *  at reduced opacity, still clickable */
+export interface ListLine { text: string; value: number; marked?: boolean; faded?: boolean; }
 
 export interface ListOptions {
   font?: MenuFontName; color?: string; hoverColor?: string; align?: Align;
@@ -187,6 +189,9 @@ export interface ListOptions {
   /** null = lines are not clickable */
   onPick?: ((value: number, index: number) => void) | null;
 }
+
+/** opacity of a faded list line */
+const FADED_ALPHA = 0.45;
 
 /** list box (1.4): lines of text, scroll arrows at the right edge, wheel scrolls */
 export class ListBox extends Widget {
@@ -239,7 +244,9 @@ export class ListBox extends Widget {
       const color = i === this.selected ? C.yellow : l.marked ? C.darkRed : hp === i ? this.hoverColor : this.color;
       // the row box (x1, y)-(x2 - 18, y + line height - 1); centred lists are also centred
       // vertically, the others (briefing, chat) top-aligned (1.4)
+      if (l.faded) { ui.ctx.save(); ui.ctx.globalAlpha = FADED_ALPHA; }
       drawText(ui, this.font, l.text, R(this.rect.x1, y, this.textRight, y + this.lineH - 1), this.align, color, this.align === 'C' ? 'M' : 'T');
+      if (l.faded) ui.ctx.restore();
     }
     const up = ui.a.img('SIDE_PFEILOBEN'), down = ui.a.img('SIDE_PFEILUNTEN');
     if (this.top > 0 && up) ui.ctx.drawImage(hp === 'up' ? ui.a.tintedImg('SIDE_PFEILOBEN', 0, HOVER_TINT, 0.35)! : up, this.upRect().x1, this.upRect().y1);

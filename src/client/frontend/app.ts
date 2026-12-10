@@ -19,7 +19,7 @@ import { C, Figure, Image, Label, ListBox, R, ScrollRing, Slider, TextButton, Te
 import { loadSettings, saveSettings, getUiScale, setUiScale, UI_SCALES, getProgress, recordWin, type Settings, type ComfortKey } from './settings.ts';
 import { applyFreePlay, randomSeed, spDefaults, worldChoice, FREEPLAY_CAMPAIGN, PEACE_MINUTES, type FreePlayParams } from './freeplay.ts';
 import { mapTypeOf, MAP_TYPE_COUNT } from '../../world/map-types.ts';
-import { Multiplayer } from './multiplayer.ts';
+import { Multiplayer, type MpOptions } from './multiplayer.ts';
 import { setHdMode } from '../ui-assets.ts';
 import { t, type TextError } from '../i18n.ts';
 import { edition, setEdition, editionName, editionOf, rememberedEdition, rememberEdition, specialSaveId } from '../edition.ts';
@@ -94,12 +94,12 @@ export class FrontEndApp {
   private exporting = false;
   readonly mp: Multiplayer;
 
-  constructor(fe: FrontEnd, music: Music, data: GameData, ready: Promise<GameHost>, version: string) {
+  constructor(fe: FrontEnd, music: Music, data: GameData, ready: Promise<GameHost>, version: string, online: MpOptions = {}) {
     this.fe = fe; this.a = fe.a; this.music = music; this.data = data; this.version = version;
     this.ready = ready.then(g => { this.host = g; return g; });
     this.settings = loadSettings();
     this.applySettings();
-    this.mp = new Multiplayer(this);
+    this.mp = new Multiplayer(this, online);
     void data.hasAddon().then(v => { this.addon = v; });
     fe.onGameEscape = () => this.openGameMenu();
     setInterval(() => this.watch(), 300);

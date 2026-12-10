@@ -177,6 +177,24 @@ const TEXTS: Record<string, [string, string]> = {
   'Tutorials sind keine Mehrspieler-Missionen': ['Tutorials are not multiplayer missions', 'Les tutoriels ne sont pas des missions multijoueur'],
   'Der Server hat Version {0}, dieses Spiel Version {1}. Alle Spieler brauchen dieselbe Version.': ['The server has version {0}, this game version {1}. All players need the same version.', 'Le serveur a la version {0}, ce jeu la version {1}. Tous les joueurs ont besoin de la même version.'],
   'Der Server hat eine ältere Version, dieses Spiel Version {0}. Alle Spieler brauchen dieselbe Version.': ['The server has an older version, this game version {0}. All players need the same version.', 'Le serveur a une version plus ancienne, ce jeu la version {0}. Tous les joueurs ont besoin de la même version.'],
+  // desktop build: the connection screen, LAN and direct play (frontend/multiplayer.ts, net.ts)
+  'Internet': ['Internet', 'Internet'],
+  'Lokales Netzwerk': ['Local network', 'Réseau local'],
+  'Direkte Verbindung': ['Direct connection', 'Connexion directe'],
+  'Internet-Spiele kommen in einer späteren Version.': ['Internet games will come in a later version.', 'Les parties sur Internet arriveront dans une version ultérieure.'],
+  'Adresse des Gastgebers': ['Address of the host', "Adresse de l'hôte"],
+  'IP-Adresse oder Rechnername, wahlweise mit :Port': ['IP address or computer name, optionally with :port', "Adresse IP ou nom de l'ordinateur, éventuellement avec :port"],
+  'Verbinden': ['Connect', 'Connexion'],
+  'Andere Spieler verbinden sich mit {0}': ['Other players connect to {0}', 'Les autres joueurs se connectent à {0}'],
+  // sent by the desktop backend and the host's lobby in German (translated on arrival); the two
+  // data texts also explain the faded sessions of the list
+  'Der Gastgeber hat die Sitzung beendet': ['The host has ended the session', "L'hôte a mis fin à la session"],
+  'Hier kann nur der Gastgeber Sitzungen eröffnen': ['Only the host can open sessions here', "Seul l'hôte peut ouvrir des sessions ici"],
+  'Deine Spieldaten unterscheiden sich von denen des Gastgebers': ["Your game data differs from the host's", "Tes données de jeu diffèrent de celles de l'hôte"],
+  'Für diese Sitzung fehlen dir die Daten des Add-ons': ['You do not have the add-on data this session needs', "Il te manque les données de l'add-on pour cette session"],
+  'Der Gastgeber ist nicht erreichbar': ['The host cannot be reached', "L'hôte est injoignable"],
+  'Die Verbindung zum Gastgeber wurde getrennt': ['The connection to the host was lost', "La connexion avec l'hôte a été perdue"],
+  'Ungültige Adresse': ['Invalid address', 'Adresse non valide'],
   // the lobby's error messages (src/server/lobby.ts sends them in German; translated on arrival)
   'Raum nicht verfügbar': ['Session not available', 'Session non disponible'],
   'Falsches Passwort': ['Wrong password', 'Mot de passe incorrect'],

@@ -1,7 +1,11 @@
 // Multiplayer setup screens (docs/ui/front-end.md 3.13) on top of our own lobby protocol
 // (docs/architecture/multiplayer.md): player name -> session list (-> password) -> new session
-// (-> password) -> race selection -> chat lobby -> start. The connection screen (3.13.2) is
-// skipped: there is only one way to connect.
+// (-> password) -> race selection -> chat lobby -> start. In the browser build the connection
+// screen (3.13.2) is skipped: there is only one way to connect, the page's own server. The
+// desktop build shows it (docs/architecture/desktop-client.md 5.4a, 5.9): "Lokales Netzwerk" lists
+// the sessions the LAN's hosts announce (its own backend asks), "Direkte Verbindung" one host's
+// sessions from an address; joining goes through the page's own backend (`/ws?to=`), hosting
+// stays on it.
 //
 // The server keeps the race each member has claimed and the host's choice for the races nobody
 // claims (computer player or nobody); the start message carries one seat per race, from which
@@ -10,9 +14,9 @@
 // sessions per edition (a client lists and joins only sessions of the edition in use; the host's
 // edition travels in the setup, so every peer builds a world of that edition).
 
-import type { GameSetup, RoomInfo, Seat, ServerMsg } from '../../net/protocol.ts';
-import { RACES } from '../../net/protocol.ts';
-import { NetClient, versionText } from '../net.ts';
+import type { DataPrints, GameSetup, LanHost, NetHostInfo, RoomInfo, Seat, ServerMsg } from '../../net/protocol.ts';
+import { GAME_PORT, RACES } from '../../net/protocol.ts';
+import { NetClient, dataBlock, hostTarget, lanSessions, normalizeTarget, versionText, type Blocked } from '../net.ts';
 import { format } from '../../formats/tdb.ts';
 import type { Mission } from '../../formats/mission.ts';
 import { FREEPLAY_AO, type Campaign } from '../data.ts';
@@ -24,12 +28,37 @@ import { edition, editionOf } from '../edition.ts';
 import { difficultyOf, DIFFICULTY_NORMAL } from '../../engine/world.ts';
 import { store } from '../storage.ts';
 
-type View = 'name' | 'sessions' | 'join-password' | 'new' | 'new-password' | 'race' | 'chat' | null;
+type View = 'name' | 'connection' | 'address' | 'sessions' | 'join-password' | 'new' | 'new-password' | 'race' | 'chat' | null;
+
+/** where the session list comes from: the page's own server (browser build), the LAN's hosts or
+ *  one host the player typed in (desktop build) */
+type Mode = 'server' | 'lan' | 'direct';
+
+/** a line of the session list: the session, its host (LAN list) and why it cannot be joined */
+interface SessionEntry { room: RoomInfo; host: LanHost | null; blocked: Blocked }
+
+/** what the page knows for multiplayer (`/api/info`): its data fingerprints, sent with `hello`
+ *  and compared with the sessions', and the desktop build's game port (absent in the browser
+ *  build, which keeps the flow without the connection screen) */
+export interface MpOptions { data?: DataPrints | null; net?: { port: number } | null }
+
+/** most hosts' addresses the host's lobby line names */
+const HOST_LINE_ADDRESSES = 4;
 
 export class Multiplayer {
   private app: FrontEndApp;
+  private opts: MpOptions;
   private net: NetClient | null = null;
   private name = '';
+  private mode: Mode = 'server';
+  /** the LAN list's sessions (GET /api/net/lan), joinable ones first */
+  private lan: SessionEntry[] = [];
+  /** the newest LAN request; older answers are dropped */
+  private lanAsk = 0;
+  /** the session list's lines as last drawn (a click picks one of them) */
+  private entries: SessionEntry[] = [];
+  /** the address of "Direkte Verbindung" as typed (kept in an.directAddress) */
+  private address = '';
   private params: FreePlayParams = mpDefaults();
   private sessionName = '';
   private password = '';
@@ -46,10 +75,15 @@ export class Multiplayer {
    *  the start message can be answered at once */
   private bases = new Map<string, Mission[]>();
 
-  constructor(app: FrontEndApp) {
+  constructor(app: FrontEndApp, opts: MpOptions = {}) {
     this.app = app;
+    this.opts = opts;
     try { this.name = store.getItem('an.name') ?? ''; } catch { /* storage unavailable */ }
+    try { this.address = store.getItem('an.directAddress') ?? ''; } catch { /* storage unavailable */ }
   }
+
+  /** the desktop build: the connection screen, LAN and direct play */
+  private get desktop(): boolean { return !!this.opts.net; }
 
   private get s() { return (id: number) => this.app.s(id); }
 
@@ -59,6 +93,8 @@ export class Multiplayer {
     this.sessionName = this.s(107);
     this.password = '';
     this.rooms = [];   // the edition may have changed since the last list
+    this.lan = [];
+    this.mode = 'server';
     // the stored name again: an import (Export all) may have brought another one
     try { this.name = store.getItem('an.name') ?? this.name; } catch { /* storage unavailable */ }
 
@@ -80,7 +116,8 @@ export class Multiplayer {
   private setView(v: View): void {
     this.view = v;
     clearInterval(this.refresh);
-    if (v === 'sessions') this.refresh = window.setInterval(() => this.list(), 7000); // 3.13.3
+    // 3.13.3; the LAN list asks the player's own backend instead of a lobby
+    if (v === 'sessions') this.refresh = window.setInterval(() => { if (this.mode === 'lan') void this.askLan(false); else this.list(); }, 7000);
   }
 
   /** ask for the open sessions of the edition in use */
@@ -95,7 +132,10 @@ export class Multiplayer {
   private nameScreen(): void {
     this.setView('name');
     const app = this.app;
-    const go = () => void this.connect(edit.value.trim() || this.s(72));
+    const go = () => {
+      const name = edit.value.trim() || this.s(72);
+      if (this.desktop) { this.setName(name); this.connectionScreen(); } else void this.connect(name);
+    };
     const edit: TextEdit = new TextEdit(227, 350, app.fe, this.name, 20, C.black, go);
     app.show([
       app.title(this.s(91)),
@@ -105,46 +145,172 @@ export class Multiplayer {
     ], () => app.mainMenu());
   }
 
-  private async connect(name: string): Promise<void> {
+  private setName(name: string): void {
     this.name = name;
     try { store.setItem('an.name', name); } catch { /* storage unavailable */ }
+  }
+
+  /** browser build: the page's own server, then its session list */
+  private async connect(name: string): Promise<void> {
+    this.setName(name);
+    if (await this.open('')) this.sessions();
+  }
+
+  /**
+   * Connects to the page's own server ('') or, through it, to a host (`?to=` target) and
+   * introduces the player. False when that failed: a socket error shows #99, a host that cannot be
+   * reached or runs another build reports through onMessage.
+   */
+  private async open(to: string): Promise<boolean> {
     try {
-      if (!this.net) { this.net = new NetClient(); this.net.on(m => this.onMessage(m)); }
-      await this.net.connect(name);
-      this.net.hello(name); // also when the socket was already open (new name)
+      if (!this.net) { this.net = new NetClient(this.opts.data ?? null); this.net.on(m => this.onMessage(m)); }
+      if (!await this.net.connect(this.name, to)) return false;
+      this.net.hello(this.name); // also when the socket was already open (new name)
     } catch {
       this.app.fe.message(this.s(99));
-      return;
+      return false;
     }
-    this.sessions();
+    return true;
   }
+
+  // ---------------------------------------------------------------- 3.13.2 connection (desktop build)
+
+  /** the original's layout with our three ways (desktop-client.md 5.9); "Internet" waits for the
+   *  master server (5.7) and is shown faded */
+  private connectionScreen(): void {
+    this.setView('connection');
+    this.net?.close(); // each way opens its own connection
+    const app = this.app;
+    const list = new ListBox(R(250, 320, 550, 409), { font: 'dv14pt', color: C.black, onPick: v => this.pickConnection(v) }).layout(app.a);
+    list.setLines([
+      { text: t('Internet'), value: 0, faded: true },
+      { text: t('Lokales Netzwerk'), value: 1 },
+      { text: t('Direkte Verbindung'), value: 2 },
+    ]);
+    const back = () => this.nameScreen();
+    app.show([app.title(this.s(94)), list, app.back(R(340, 420, 460, 470), back)], back);
+  }
+
+  private pickConnection(v: number): void {
+    if (v === 0) this.app.fe.message(t('Internet-Spiele kommen in einer späteren Version.'));
+    else if (v === 1) { this.mode = 'lan'; this.lan = []; this.sessions(); }
+    else this.addressScreen();
+  }
+
+  /** "Direkte Verbindung": the host's address in the name-screen layout (3.13.1) */
+  private addressScreen(): void {
+    this.setView('address');
+    this.net?.close();
+    const app = this.app;
+    const go = () => {
+      const target = normalizeTarget(edit.value);
+      if (!target) { app.fe.message(t('Ungültige Adresse')); return; }
+      this.address = edit.value.trim();
+      try { store.setItem('an.directAddress', this.address); } catch { /* storage unavailable */ }
+      void this.direct(target);
+    };
+    const edit: TextEdit = new TextEdit(227, 350, app.fe, this.address, 60, C.black, go);
+    const back = () => { this.address = edit.value.trim(); this.connectionScreen(); };
+    app.show([
+      // a wider box than the other titles' (the German one is 349 px), still centred
+      app.title(t('Adresse des Gastgebers'), R(200, 270, 595, 299)),
+      app.label(R(195, 305, 605, 335), t('IP-Adresse oder Rechnername, wahlweise mit :Port'), 'C', 'dv7pts2'),
+      edit,
+      app.back(R(260, 420, 370, 470), back),
+      app.button(R(410, 420, 550, 470), t('Verbinden'), go),
+    ], back);
+  }
+
+  /** connect to the typed host, then its session list */
+  private async direct(target: string): Promise<void> {
+    this.mode = 'direct';
+    this.rooms = [];
+    if (await this.open(target) && this.view === 'address' && this.mode === 'direct') this.sessions();
+  }
+
+  /** where the player chose the host: the address screen (direct) or the LAN list */
+  private chooseAgain(): void { if (this.mode === 'direct') this.addressScreen(); else this.sessions(); }
 
   // ---------------------------------------------------------------- 3.13.3 session list
 
   private sessions(): void {
     this.setView('sessions');
-    this.list();
+    if (this.mode === 'lan') void this.askLan(true); else this.list();
     this.drawSessions();
+  }
+
+  /** the LAN list (desktop-client.md 5.4a): the player's own backend asks the network; `report`:
+   *  a failure says so (#102) on entry and "Suchen", not on the automatic refresh */
+  private async askLan(report: boolean): Promise<void> {
+    const ask = ++this.lanAsk;
+    const current = () => ask === this.lanAsk && this.view === 'sessions' && this.mode === 'lan';
+    let hosts: LanHost[];
+    try {
+      const r = await fetch('/api/net/lan', { cache: 'no-store' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      hosts = (await r.json() as { hosts?: LanHost[] }).hosts ?? [];
+    } catch {
+      if (report && current()) this.app.fe.message(this.s(102), () => { if (this.view === 'sessions') this.drawSessions(); });
+      return;
+    }
+    if (!current()) return;
+    this.lan = lanSessions(hosts, edition(), this.opts.data);
+    if (!this.app.fe.boxOpen) this.drawSessions(); // a refresh must not close a message box (its OK draws the list)
+  }
+
+  /** the lines: the LAN's sessions, or the lobby's (a direct host's faded when its data differs);
+   *  sessions that cannot be joined come last */
+  private sessionEntries(): SessionEntry[] {
+    if (this.mode === 'lan') return this.lan;
+    const all = this.rooms.map((room): SessionEntry => ({ room, host: null, blocked: this.mode === 'direct' ? dataBlock(room, this.opts.data) : null }));
+    return [...all.filter(e => !e.blocked), ...all.filter(e => e.blocked)];
   }
 
   private drawSessions(): void {
     const app = this.app;
-    const list = new ListBox(R(250, 320, 550, 400), { color: C.black, onPick: i => this.join(i) }).layout(app.a);
-    // protected sessions are marked (our addition)
-    list.setLines(this.rooms.map((r, i) => ({ text: `${r.name} (${r.players.length}/${r.maxPlayers})${r.locked ? ` - ${t('Passwort')}` : ''}`, value: i })));
-    const back = () => this.nameScreen();
-    app.show([
-      app.title(this.s(100)),
-      list,
-      app.button(R(250, 420, 340, 470), this.s(74), () => this.newSession()),
-      app.button(R(410, 420, 600, 470), this.s(101), () => this.list()),
+    const list = new ListBox(R(250, 320, 550, 400), { color: C.black, onPick: i => this.pick(i) }).layout(app.a);
+    this.entries = this.sessionEntries();
+    // protected sessions are marked (our addition); sessions that cannot be joined are faded, a
+    // host of another build with its version (desktop-client.md 5.9)
+    list.setLines(this.entries.map(({ room: r, host, blocked }, i) => ({
+      text: `${r.name} (${r.players.length}/${r.maxPlayers})${blocked === 'version' && host ? ` - ${host.version}` : r.locked ? ` - ${t('Passwort')}` : ''}`,
+      value: i, faded: blocked !== null,
+    })));
+    const back = () => { if (this.mode === 'lan') this.connectionScreen(); else if (this.mode === 'direct') this.addressScreen(); else this.nameScreen(); };
+    const w: Widget[] = [app.title(this.s(100)), list];
+    // a direct host's lobby lets others only join (5.4a)
+    if (this.mode !== 'direct') w.push(app.button(R(250, 420, 340, 470), this.s(74), () => { if (this.mode === 'lan') void this.hostLan(); else this.newSession(); }));
+    w.push(
+      app.button(R(410, 420, 600, 470), this.s(101), () => { if (this.mode === 'lan') void this.askLan(true); else this.list(); }),
       app.back(R(340, 450, 460, 500), back),
-    ], back);
+    );
+    app.show(w, back);
   }
 
-  private join(i: number): void {
-    const r = this.rooms[i];
-    if (!r) return;
+  /** a click on a line: join, or say why not */
+  private pick(i: number): void {
+    const e = this.entries[i];
+    if (!e) return;
+    if (e.blocked) {
+      const why = e.blocked === 'version' ? versionText(e.host?.version)
+        : e.blocked === 'addon' ? t('Für diese Sitzung fehlen dir die Daten des Add-ons')
+        : t('Deine Spieldaten unterscheiden sich von denen des Gastgebers');
+      this.app.fe.message(why, () => { if (this.view === 'sessions') this.drawSessions(); });
+    } else if (this.mode === 'lan' && e.host) void this.joinLan(e.host, e.room);
+    else this.join(e.room);
+  }
+
+  /** a LAN session: connect to its host through the own backend, then join */
+  private async joinLan(host: LanHost, room: RoomInfo): Promise<void> {
+    if (await this.open(hostTarget(host.address, host.port)) && this.view === 'sessions' && this.mode === 'lan') this.join(room);
+  }
+
+  /** "Neu" in the LAN list: the session is hosted on the player's own backend */
+  private async hostLan(): Promise<void> {
+    if (await this.open('') && this.view === 'sessions' && this.mode === 'lan') this.newSession();
+  }
+
+  private join(r: RoomInfo): void {
     if (r.locked) this.joinPassword(r);
     else this.net?.send({ t: 'join', room: r.id, edition: edition() });
   }
@@ -301,6 +467,29 @@ export class Multiplayer {
     return n >= 2;
   }
 
+  /**
+   * The host's lobby in the desktop build: one marked system line with the addresses others
+   * connect to (GET /api/net/host). The game listener opens with the session, so a closed one is
+   * asked again a few times; nothing is shown while it stays closed.
+   */
+  private async hostLine(room: string, tries = 3): Promise<void> {
+    let info: NetHostInfo | null = null;
+    try {
+      const r = await fetch('/api/net/host', { cache: 'no-store' });
+      if (r.ok) info = await r.json() as NetHostInfo;
+    } catch { /* no line */ }
+    if (!info || this.room?.id !== room) return;
+    const port = info.port;
+    if (port === null) { if (tries > 1) setTimeout(() => void this.hostLine(room, tries - 1), 1000); return; }
+    // dv7pts2 has no brackets: an IPv6 address is shown bare, which the address screen takes
+    // with the default port, and left out when the listener runs on another port
+    const where = (info.addresses ?? []).filter(a => !a.includes(':') || port === GAME_PORT)
+      .slice(0, HOST_LINE_ADDRESSES).map(a => (a.includes(':') ? a : hostTarget(a, port))).join(', ');
+    if (!where) return;
+    this.say(t('Andere Spieler verbinden sich mit {0}', where), true);
+    if (this.view === 'chat') this.chatScreen();
+  }
+
   private say(text: string, marked = false): void { this.chat.push({ text, value: 0, marked }); if (this.chat.length > 200) this.chat.shift(); }
 
   private playerName(slot: number): string { return this.room?.players.find(p => p.slot === slot)?.name ?? '?'; }
@@ -320,9 +509,11 @@ export class Multiplayer {
   private onMessage(m: ServerMsg): void {
     switch (m.t) {
       case 'rooms':
+        if (this.mode === 'lan') break; // the LAN list comes from the own backend
         // the server lists only our edition's sessions; an older server may send them all
         this.rooms = m.rooms.filter(r => editionOf(r.setup) === edition());
-        if (this.view === 'sessions') this.drawSessions();
+        // a refresh must not close a message box (the boxes of this screen draw the list on OK)
+        if (this.view === 'sessions' && !this.app.fe.boxOpen) this.drawSessions();
         break;
       case 'room': {
         const before = this.room?.players ?? [];
@@ -331,6 +522,7 @@ export class Multiplayer {
         if (first) {
           this.chat = []; this.announced.clear(); this.lastWaiting = -1; this.say(this.s(122));
           this.preload(m.room.setup);
+          if (this.desktop && m.you === 0 && this.net && !this.net.remote) void this.hostLine(m.room.id);
         }
         for (const p of before) if (!m.room.players.some(q => q.name === p.name)) this.say(format(this.s(120), p.name));
         for (const p of m.room.players) {
@@ -351,8 +543,19 @@ export class Multiplayer {
         break;
       case 'error':
         if (!this.view) break;
-        if (m.code === 'version') this.app.fe.message(versionText(m.version), () => this.app.mainMenu());
+        // a host of another build (desktop build): back to where the host was chosen
+        if (m.code === 'version') this.app.fe.message(versionText(m.version), () => { if (this.mode === 'server') this.app.mainMenu(); else this.chooseAgain(); });
         else if (m.code === 'password') this.app.fe.message(t('Falsches Passwort!'));
+        // the backend's and the host's German texts are keys
+        else if (m.code === 'connect') {
+          // also a host lost later (net.ts)
+          const lost = m.message === 'Die Verbindung zum Gastgeber wurde getrennt';
+          if (lost) { this.resetRoom(); this.rooms = []; this.lan = []; }
+          const text = lost ? t('Die Verbindung zum Gastgeber wurde getrennt') : m.message ? t(m.message) : t('Der Gastgeber ist nicht erreichbar');
+          this.app.fe.message(text, () => this.chooseAgain());
+        }
+        else if (m.code === 'data') this.app.fe.message(m.message ? t(m.message) : t('Deine Spieldaten unterscheiden sich von denen des Gastgebers'), () => this.sessions());
+        else if (m.code === 'room' && m.message === 'Der Gastgeber hat die Sitzung beendet') { this.resetRoom(); this.app.fe.message(t('Der Gastgeber hat die Sitzung beendet'), () => this.sessions()); }
         else if (m.code === 'room' || m.code === 'full') this.app.fe.message(this.s(103), () => this.sessions());
         else if (m.code === 'race') { if (this.view === 'race') this.raceScreen(); this.app.fe.message(this.s(114)); }
         else this.app.fe.message(m.message ? t(m.message) : this.s(103)); // the lobby's German texts (lobby.ts) are keys

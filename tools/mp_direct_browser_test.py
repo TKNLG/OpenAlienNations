@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Direct and LAN play of the desktop build (docs/architecture/desktop-client.md 5.4a) through the
+real menus: two desktop backends, each on its own game folder and config folder, as two players
+on one PC. Anna hosts on the first backend (a password-protected session, the add-on toggle
+optional); Bert finds the session in the LAN list of the second backend (or types the address with
+"direct"), fails with a wrong password, joins with the right one; both pick a race, the host sets
+the third race to "Computer" and starts; both play for a while; state hashes must agree.
+
+With "faded" Anna first opens an add-on session: Bert, without add-on data, must see it faded and
+be told why; Anna then leaves and opens the session to play. With "lost" Anna's backend is ended
+while both wait in the lobby: Bert must be told that the connection to the host was lost.
+
+Run `node build.mjs` first. German game data.
+Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
+                                 [addon] [direct] [faded] [lost]"""
+import json, os, subprocess, sys, tempfile, threading
+from playwright.sync_api import sync_playwright
+
+host_game, join_game, out = sys.argv[1:4]
+SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
+FLAGS = sys.argv[4:]
+ADDON, DIRECT, FADED, LOST = 'addon' in FLAGS, 'direct' in FLAGS, 'faded' in FLAGS, 'lost' in FLAGS
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+
+# client coordinates of a front-end widget (topmost interactive widget at that point)
+FIND = '''([kind, key]) => {
+  const fe = window.anMenu.fe, ws = (fe.box ?? fe.current).widgets;
+  const match = w => kind === 'text' ? w.text === key : kind === 'name' ? w.name === key : kind === 'list' ? w.lines !== undefined && w.onPick : kind === 'edit' ? w.maxLen !== undefined : false;
+  const w = ws.find(match);
+  if (!w) return null;
+  const top = (x, y) => { for (let i = ws.length - 1; i >= 0; i--) if (ws[i].interactive && ws[i].hit(x, y)) return ws[i]; return null; };
+  const c = document.querySelector('#frontend canvas').getBoundingClientRect(), s = c.width / 800;
+  const at = (x, y) => ({ x: c.left + (x + 0.5) * s, y: c.top + (y + 0.5) * s });
+  const r = w.rect;
+  if (kind === 'list') return at(r.x1 + 30, r.y1 + (key - w.top) * w.lineH + Math.floor(w.lineH / 2));
+  const cx = (r.x1 + r.x2) >> 1, cy = (r.y1 + r.y2) >> 1;
+  if (top(cx, cy) === w) return at(cx, cy);
+  for (let y = r.y1; y <= r.y2; y += 3) for (let x = r.x1; x <= r.x2; x += 3) if (top(x, y) === w) return at(x, y);
+  return null;
+}'''
+
+
+def click(pg, kind, key, wait=400):
+    pt = None
+    for _ in range(50):
+        pt = pg.evaluate(FIND, [kind, key])
+        if pt: break
+        pg.wait_for_timeout(100)
+    if not pt:
+        raise RuntimeError(f'widget {kind} {key!r} not found; screen: ' + str(texts(pg)))
+    pg.mouse.move(pt['x'], pt['y']); pg.wait_for_timeout(60)
+    pg.mouse.click(pt['x'], pt['y']); pg.wait_for_timeout(wait)
+
+
+def texts(pg):
+    return pg.evaluate('''() => { const fe = window.anMenu.fe, s = fe.box ?? fe.current;
+        return s ? s.widgets.map(w => w.text ?? w.name ?? (w.lines ? '[list:' + w.lines.map(l => (l.faded ? '~' : '') + l.text).join(' | ') + ']' : w.constructor.name)) : null; }''')
+
+
+def wait_texts(pg, cond, what, ms=15000):
+    for _ in range(ms // 200):
+        t = texts(pg)
+        if t and cond(t): return t
+        pg.wait_for_timeout(200)
+    raise RuntimeError(f'{what}: screen {texts(pg)}')
+
+
+procs = []
+
+
+def backend(game, name):
+    """a desktop backend on `game` with its own config folder; returns its launch URL"""
+    cfg = tempfile.mkdtemp(prefix=f'oan-{name}-')
+    env = dict(os.environ, XDG_CONFIG_HOME=cfg, APPDATA=cfg, HOME=cfg, AN_LANG='de')
+    p = subprocess.Popen(['node', 'dist/server.mjs', '--desktop', '--game', game], cwd=REPO, env=env,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    procs.append(p)
+    ready, url, lines = threading.Event(), {}, []
+    def pump():
+        for line in p.stdout:
+            lines.append(line.rstrip())
+            if line.startswith('OAN_READY '):
+                url['u'] = json.loads(line[len('OAN_READY '):])['url']; ready.set()
+            elif not line.startswith('OAN_'):
+                print(f'[{name}] {line.rstrip()}')
+    threading.Thread(target=pump, daemon=True).start()
+    if not ready.wait(60): raise SystemExit(f'{name}: no OAN_READY; output: {lines}')
+    return url['u']
+
+
+addon_on = False   # the world parameters keep the add-on toggle between sessions
+
+
+def new_session(a, addon):
+    global addon_on
+    click(a, 'text', 'Neu', 800)
+    if addon != addon_on:
+        click(a, 'text', 'Weltparameter')
+        click(a, 'text', 'Ja' if addon_on else 'Nein')  # the "Addon:" toggle
+        click(a, 'text', 'Zurück')
+        addon_on = addon
+    click(a, 'text', 'Weiter')
+    # the field keeps the password of the session before (keys clear the page's hidden input too)
+    wait_texts(a, lambda t: t[0] == 'Passwort (optional)', 'Anna: no password screen')
+    a.keyboard.press('Control+A'); a.keyboard.press('Backspace')
+    a.evaluate('() => { const e = window.anMenu.fe.current.widgets.find(w => w.maxLen !== undefined); e.value = ""; }')
+    a.keyboard.type('geheim'); a.wait_for_timeout(300)
+    a.keyboard.press('Enter'); a.wait_for_timeout(800)
+
+
+try:
+    urls = [backend(host_game, 'Anna'), backend(join_game, 'Bert')]
+    with sync_playwright() as p:
+        br = p.chromium.launch(args=ARGS)
+        logs, pages = [], []
+        for name, url in zip(('Anna', 'Bert'), urls):
+            pg = br.new_context(viewport={'width': 1000, 'height': 750}).new_page()
+            pg.on('console', lambda m, n=name: logs.append(f'{n} {m.type}: {m.text}') if m.type in ('error', 'warning') and 'Failed to load resource' not in m.text else None)
+            pg.on('pageerror', lambda e, n=name: logs.append(f'{n} pageerror: {e}'))
+            pg.goto(url)
+            pg.wait_for_function('window.anMenu && window.anMenu.fe.current', timeout=120000)
+            pg.wait_for_timeout(500)
+            click(pg, 'text', 'Klassisch')
+            click(pg, 'text', 'Mehrspielermodus')
+            pg.keyboard.type(name); pg.keyboard.press('Enter'); pg.wait_for_timeout(800)
+            pg.screenshot(path=f'{out}-{name.lower()}-connection.png')
+            pages.append(pg)
+        a, b = pages
+
+        # Anna hosts from the LAN list ("Neu" there hosts on her own backend)
+        click(a, 'list', 1, 1500)
+        if FADED:
+            new_session(a, True)
+            click(a, 'name', 'SA_B', 1000)
+            click(b, 'list', 1, 1500)
+            t = wait_texts(b, lambda t: any('~' in x for x in t if x.startswith('[list:')), 'Bert sees no faded line')
+            print('Bert LAN list with the add-on session:', t)
+            b.screenshot(path=f'{out}-faded.png')
+            click(b, 'list', 0, 600)
+            print('Bert clicks it:', texts(b))
+            b.screenshot(path=f'{out}-faded-why.png')
+            click(b, 'text', 'OK')
+            click(b, 'text', 'Zurück', 600)
+            # Anna leaves the lobby: the session ends; back in the LAN list she opens the real one
+            click(a, 'text', 'Zurück', 1000)
+            print('Anna after leaving:', texts(a))
+            if 'Neu' not in texts(a):
+                click(a, 'text', 'Zurück', 600)
+                click(a, 'list', 1, 1500)
+        new_session(a, ADDON)
+        click(a, 'name', 'SA_B', 1000)
+        a.wait_for_timeout(1500)
+        print('Anna lobby:', texts(a))
+        a.screenshot(path=f'{out}-host-lobby.png')
+
+        # Bert: the LAN list (or the address), a wrong password, then the right one
+        if DIRECT:
+            click(b, 'list', 2, 800)
+            b.evaluate('() => { const e = window.anMenu.fe.current.widgets.find(w => w.maxLen !== undefined); e.value = ""; }')
+            b.keyboard.type('127.0.0.1'); b.keyboard.press('Enter')
+            wait_texts(b, lambda t: any(x.startswith('[list:') and x != '[list:]' for x in t), 'Bert: no session from the host')
+        else:
+            click(b, 'list', 1, 1500)
+            wait_texts(b, lambda t: any(x.startswith('[list:') and x != '[list:]' for x in t), 'Bert: empty LAN list')
+        print('Bert sessions:', texts(b))
+        b.screenshot(path=f'{out}-sessions.png')
+        click(b, 'list', 0, 1500)
+        b.keyboard.type('falsch'); b.keyboard.press('Enter'); b.wait_for_timeout(1000)
+        print('Bert wrong password:', texts(b))
+        click(b, 'text', 'OK')
+        b.keyboard.press('Control+A'); b.keyboard.press('Backspace')
+        b.evaluate('() => { const e = window.anMenu.fe.current.widgets.find(w => w.maxLen !== undefined); e.value = ""; }')
+        b.keyboard.type('geheim'); b.keyboard.press('Enter'); b.wait_for_timeout(1200)
+        print('Bert after join:', texts(b))
+        click(b, 'name', 'AZ', 1000)
+
+        click(a, 'text', 'Leer', 800)
+        a.keyboard.type('Hallo Bert!'); a.keyboard.press('Enter'); a.wait_for_timeout(600)
+        print('Anna lobby:', texts(a))
+        print('Bert lobby:', texts(b))
+        b.screenshot(path=f'{out}-guest-lobby.png')
+        if LOST:
+            procs[0].kill()
+            t = wait_texts(b, lambda t: t[0] == 'MESSAGEBOX', 'Bert was not told', 10000)
+            print('Bert after the host went away:', t)
+            b.screenshot(path=f'{out}-lost.png')
+            click(b, 'text', 'OK', 600)
+            print('Bert then:', texts(b))
+            ok = 'Die Verbindung zum Gastgeber wurde getrennt' in t and texts(b)[0] == 'Wähle die Session'
+            print('PASS' if ok else 'FAIL')
+            br.close()
+            raise SystemExit(0 if ok else 1)
+        click(a, 'text', 'Spiel starten', 500)
+
+        for pg in pages:
+            pg.wait_for_function("window.anGame && window.anGame.world && window.anGame.multiplayer", timeout=180000)
+        print('started')
+        for i, pg in enumerate(pages):
+            print(pg.evaluate('''(i) => { const g = window.anGame, w = g.world;
+                const own = w.entities.filter(e => e.kind === 0 && (e.oid >>> 16) === g.player);
+                const races = [0, 1, 2].map(r => w.entities.filter(e => e.alive && e.kind !== 2 && (e.oid >>> 16) === r).length);
+                if (!own.length) return 'player ' + g.player + ' has no units';
+                const u = own[0];
+                const n = g.debugOrderAll(Math.floor(u.x/256) + 6 - i*12, Math.floor(u.y/256) + 3);
+                return 'player ' + g.player + ' (slot ' + g.lockstep.slot + ') ordered ' + n + ' units; objects per race ' + races + '; addon ' + w.addon + '; size ' + w.size; }''', i))
+        for pg in pages:
+            pg.evaluate('''() => { const g = window.anGame; window.__hashes = {}; const step = g.lockstep.step.bind(g.lockstep);
+                g.lockstep.step = () => { const r = step(); const w = g.world; if (r && w.tick % 40 === 0) window.__hashes[w.tick] = w.hash(); return r; }; }''')
+        a.wait_for_timeout(SECONDS * 1000)
+        states = [pg.evaluate('''() => { const g = window.anGame, w = g.world, ls = g.lockstep;
+            const races = [0, 1, 2].map(r => w.entities.filter(e => e.alive && e.kind !== 2 && (e.oid >>> 16) === r).length);
+            return { tick: w.tick, desync: ls.desync, races, hashes: window.__hashes }; }''') for pg in pages]
+        common = sorted(set(states[0]['hashes']) & set(states[1]['hashes']), key=int)
+        same = [t for t in common if states[0]['hashes'][t] == states[1]['hashes'][t]]
+        print('ticks', [s['tick'] for s in states], 'desync', [s['desync'] for s in states])
+        print('objects per race', [s['races'] for s in states])
+        print(f'hash checkpoints in common: {len(common)}, identical: {len(same)}, last common tick {common[-1] if common else None}')
+        a.screenshot(path=f'{out}-game-a.png'); b.screenshot(path=f'{out}-game-b.png')
+        for l in logs: print(l)
+        br.close()
+        ok = len(common) >= 3 and len(same) == len(common) and not any(s['desync'] for s in states)
+        print('PASS' if ok else 'FAIL')
+finally:
+    for p in procs:
+        try: p.stdin.close(); p.wait(5)
+        except Exception: p.kill()

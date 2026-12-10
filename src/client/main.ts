@@ -20,7 +20,7 @@ import { World, SUB, TICK_MS, Kind, peaceTicks, difficultyOf, type Entity } from
 import type { Mission } from '../formats/mission.ts';
 import { Lockstep } from '../net/lockstep.ts';
 import { NetClient, versionText } from './net.ts';
-import type { GameSetup, RoomInfo, ServerMsg } from '../net/protocol.ts';
+import type { DataPrints, GameSetup, RoomInfo, ServerMsg } from '../net/protocol.ts';
 import type { WorldSnapshot } from '../engine/world.ts';
 import { saves, requestPersistence, newSaveId, type SaveGame } from './saves.ts';
 import { Music } from './audio.ts';
@@ -1298,7 +1298,10 @@ async function useGameLanguage(): Promise<void> {
 async function main(): Promise<void> {
   localizePage(true);   // browser language until the game data is known
   installDesktopKeys(); // F11 / Alt+Enter in the desktop window
-  const info = await (await fetch('/api/info')).json() as { gameData: boolean; version?: string; exes?: string[]; desktop?: boolean };
+  // `data`: the data fingerprints (multiplayer, desktop-client.md 5.5); `net`: the desktop build's
+  // game port, present only there (5.4a)
+  const info = await (await fetch('/api/info')).json() as { gameData: boolean; version?: string; exes?: string[]; desktop?: boolean; data?: DataPrints; net?: { port: number } };
+  const online = { data: info.data ?? null, net: info.net ?? null };
   // the desktop window keeps settings and saves in files (storage.ts); before anything reads them
   await initStorage(info.desktop === true);
   // the game's own mouse cursors, from its executable (docs/ui/cursors.md 7); CSS keywords until then
@@ -1324,7 +1327,7 @@ async function main(): Promise<void> {
       win.anGame = g;
       return g;
     });
-    win.anMenu = await startFrontEnd({ music, data, game, version: info.version ?? '' });
+    win.anMenu = await startFrontEnd({ music, data, game, version: info.version ?? '', online });
     return;
   }
   // developer / tool mode (?c=..&m=.. or ?dev): load a mission directly, dev bar with ?dev; no
@@ -1349,7 +1352,7 @@ async function main(): Promise<void> {
   campSel.addEventListener('change', async () => { await fillMissions(); await load(); });
   missSel.addEventListener('change', load);
 
-  setupLobby(game, campSel, missSel);
+  setupLobby(game, campSel, missSel, online.data);
   setupSaves(game);
   const music = new Music();
   fetchBytes('Data/CDAudio.ini').then(b => music.configure(new TextDecoder('latin1').decode(b))).catch(() => {});
@@ -1417,8 +1420,8 @@ function setupSaves(game: Game): void {
   };
 }
 
-function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectElement): void {
-  const net = new NetClient();
+function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectElement, prints: DataPrints | null): void {
+  const net = new NetClient(prints);
   const panel = $('lobby'), list = $('rooms'), roomBox = $('room'), nameIn = $<HTMLInputElement>('pname');
   try { nameIn.value = store.getItem('an.name') ?? ''; } catch { /* storage unavailable */ }
   let inRoom: RoomInfo | null = null, you = -1;
