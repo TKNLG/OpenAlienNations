@@ -281,7 +281,8 @@ Online play must keep working on that alone for years.
 ### 5.3 How players reach a host
 
 1. **LAN:** discovery by UDP broadcast (`node:dgram`, no dependency). Sessions appear in the LAN
-   list without the internet.
+   list without the internet. Without the internet, a Windows host needs a firewall rule (5.4);
+   with it, LAN players also find each other through the master's mailbox and need none.
 2. **IPv6 directly**, when both sides have it (common on DS-Lite lines).
 3. **IPv4 directly**, with automatic port mapping (UPnP-IGD, NAT-PMP/PCP) or a manual forward of
    the fixed game port.
@@ -410,6 +411,45 @@ What this means:
   with a firewall.
 - The lab scripts live outside the repo.
 
+**Windows test (2026-12-10).** The setup:
+
+- host: a Go port of the test client (one 6 MB exe, same packets) on a Windows PC;
+- joiner: the Node test client on a Linux virtual machine running on that PC, behind the PC's
+  own NAT;
+- both used the real web space's script for the probe and the mailbox.
+
+Results:
+
+- Three runs, one of them with Windows Defender Firewall on. Every run connected within 0.1 to
+  0.2 s, and 200 of 200 test packets arrived each way.
+- **The firewall did not stop punching.** No rule for the exe existed and no prompt appeared,
+  yet the other side's packets arrived on every address the exe had sent to. Like a router, the
+  firewall lets in replies from an address and port the program has sent to.
+- **No firewall prompt appeared** for the UDP socket. The cause is not known yet (notifications
+  may be off on that PC), so the game must never depend on the prompt.
+- The exe also accepted packets from addresses it had not sent to. These were the PC's own
+  addresses: the virtual machine's packets reach the PC through the PC's own NAT, and the firewall
+  does not filter local traffic. So the test does not show what Windows does with truly
+  unsolicited packets; blocking them is the documented default.
+- The PC offered five addresses (virtual switch, LAN, WSL, VPN, public). The cap of 8 candidates
+  is about right. VPN addresses in 100.64.0.0/10 (the carrier-grade NAT range, used by some
+  VPNs) must count as local when choosing the path.
+- Both sides sat behind the same home router, so this is not a test across the internet. The
+  router also sent packets addressed to its own public address back inside ("hairpinning"),
+  which helps two players behind one router.
+
+What follows for the design:
+
+- **The host always sends first, in every mode.** Even when the host can be reached directly
+  (forwarded port, UPnP, IPv6), it sends to each joiner's addresses from the mailbox before
+  expecting packets. The Windows firewall then lets the joiner in without a rule.
+- **LAN games without the internet need a firewall rule on a Windows host.** A joiner's
+  broadcast query is unsolicited for the host, so the firewall drops it by default (expected,
+  not yet tested). The host screen for LAN games therefore offers "Allow LAN games in the
+  Windows firewall". It adds one inbound rule for the backend program behind a single UAC
+  prompt (`netsh advfirewall firewall add rule`). The joiner needs no rule: Windows lets
+  unicast answers to a broadcast in for a few seconds.
+
 **What it costs in our code:**
 
 - UDP loses, duplicates and reorders packets, and lockstep needs every batch, in order. The
@@ -437,7 +477,13 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
   punching and the reliable channel (5.3a), under the same rules.
 - **Optional "browser players on my network" switch:** today's feature (friends play in their
   browser from the host's files), restricted to private address ranges. Off by default.
-- The Windows firewall asks only when hosting starts; the loopback listener never triggers it.
+- The loopback listener never touches the Windows firewall. The game listener's UDP socket did
+  not trigger a firewall prompt in the Windows test (5.3a), so nothing may depend on the prompt:
+  online play works without a rule because the host sends first, and LAN play without the
+  internet uses the explicit "Allow LAN games" rule. Direct joins over the TCP WebSocket (the
+  browser-players switch, or a joiner whose UDP is blocked) need the same rule on the host,
+  because sending first opens the firewall only for UDP; without the rule such joiners use the
+  relay, where every side connects outward.
 
 ### 5.5 Compatibility checks (first multiplayer release)
 
@@ -613,7 +659,7 @@ Smallest step first. Each phase has an exit test.
 
 **P2: LAN and direct multiplayer between desktop clients.**
 - LAN discovery, joining by address, the connection screen, the backend pass-through, the game
-  listener, and the firewall question only when hosting.
+  listener, and the "Allow LAN games" firewall rule (5.3a, 5.4).
 
 *Exit:*
 - two desktop clients on two LAN machines play 30 minutes with a computer player without desync;
