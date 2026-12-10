@@ -10,7 +10,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import { tr } from './i18n.ts';
-import { findGameRoot, findMusic, detectInstalls, loadConfig, saveConfig, migrateConfig } from './launcher.ts';
+import { findGameRoot, findMusic, detectInstalls, loadConfig, saveConfig, migrateConfig, configPath } from './launcher.ts';
 
 export type HostEvent = 'READY' | 'NEED_GAME' | 'FATAL';
 
@@ -149,6 +149,23 @@ export function needGameTexts(): Record<string, string> {
  * config; else ask the host (OAN_NEED_GAME) until it names a valid folder. A folder chosen there
  * is saved like the launcher's choice. Quitting ends the process (HostInput).
  */
+/** The music for the game folder next to the host: its own, else another install's. Finding
+ *  other installs reads the registry and probes every drive, about a second on Windows before
+ *  the window can appear, so it runs once per game folder and config.json remembers the result
+ *  (a found folder as `music`, the search itself as `musicSearched`). */
+export function nearMusic(root: string, file = configPath()): string {
+  const own = findMusic(root, []);
+  if (own) return own;
+  migrateConfig(file);
+  const cfg = loadConfig(file);
+  if (cfg.music && existsSync(cfg.music)) return cfg.music;
+  const same = (a: string) => (process.platform === 'win32' ? a.toLowerCase() === root.toLowerCase() : a === root);
+  if (cfg.musicSearched && same(cfg.musicSearched)) return '';
+  const music = findMusic(root, detectInstalls());
+  try { saveConfig({ ...cfg, ...(music ? { music } : {}), musicSearched: root }, file); } catch { /* searched again next time */ }
+  return music;
+}
+
 export async function desktopGameFolder(given: string | null, near: string, input: HostInput): Promise<{ game: string; music: string }> {
   let invalid: string | null = null;
   if (given) {
@@ -157,9 +174,7 @@ export async function desktopGameFolder(given: string | null, near: string, inpu
     invalid = given;
   } else {
     const root = near ? findGameRoot(near) : null;
-    // the game's own music first: detecting other installs scans the registry and the drives,
-    // which would delay every start before the window appears
-    if (root) return { game: root, music: findMusic(root, []) || findMusic(root, detectInstalls()) };
+    if (root) return { game: root, music: nearMusic(root) };
     migrateConfig();
     const cfg = loadConfig();
     const saved = cfg.game ? findGameRoot(cfg.game) : null;

@@ -266,7 +266,20 @@ the client's own error plus a hint to update the graphics driver.
   the desktop build uses backend endpoints (`/api/saves`, `/api/settings`). Settings are read
   synchronously today, so the desktop build loads them once at start and writes them through.
 - Migration: the browser build gets **Export all** (saves, progress and settings in one file),
-  and the desktop build's **Import** accepts that file as well as `.ansave` files.
+  and the desktop build's **Import** accepts that file as well as `.ansave` files. Done
+  (`src/client/backup.ts`), the same in both builds:
+  - "Alles exportieren" sits on the load menu's export list (`docs/ui/front-end.md` 3.10) and
+    downloads `OpenAlienNations-<date>-<time>.anbackup`: gzip JSON `{magic: "an-rebuild-backup",
+    v: 1, exportedAt, version, settings, saves}`, with every save of both editions and every
+    stored key of the game (the `an.` keys; other keys of the browser origin stay out). `v` goes
+    up only for a change older builds cannot read; they refuse such a file with a message.
+  - "Importieren" takes `.ansave` and `.anbackup` in one picker. From a backup, saves are only
+    added: one already there (same id and time, or same time, name, mission and edition) is
+    skipped, so a repeated import adds nothing; a save whose id is taken by another save (an
+    autosave or quicksave slot in use) gets a new id and becomes an ordinary save. Settings:
+    the imported value wins, except campaign progress, which only grows, and the options object,
+    merged field by field. The page applies the options and the UI scale at once; the
+    multiplayer name screen shows an imported name only after a restart.
 - Security of the loopback listener:
   - the Host header must be `127.0.0.1:<port>`, which stops DNS rebinding;
   - the page's `/ws` must come from the app's own origin, so other local web pages cannot use it;
@@ -881,10 +894,15 @@ Smallest step first. Each phase has an exit test.
   across a restart not yet confirmed there.
 - Done in P0 since: the versions in `hello` and `welcome` (`src/net/version.ts`), the data
   fingerprint and the cross-install sync test.
+- Found in the Windows test: a game folder without its own music (a CD or Gold install) made
+  every start search the registry and the drives for another install's music, about 1.3 s
+  before the window appeared. The search now runs once per game folder and `config.json`
+  remembers its result (`musicSearched`, `music`).
 - Done in P0 since: the lobby limits of 5.6 (sizes, rates, connections per address, handshake
   and idle times, the hash table; multiplayer.md "Limits").
-- Open in P0: Export all and Import. Open from 5.6 for the first internet release: the stalled
-  player screen, the adaptive input delay and the desync report.
+- Done in P0 since: Export all and Import (4.3).
+- Open from 5.6 for the first internet release: the stalled player screen, the adaptive input
+  delay and the desync report.
 - P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,
   the zip) is written but has not run yet: it needs a push. Open: the measurements of 4.4.
 

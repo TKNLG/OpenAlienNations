@@ -17,7 +17,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { tr } from './i18n.ts';
 
-export interface LauncherConfig { game?: string; music?: string; }
+/** `musicSearched`: the game folder for which other installs were searched for music (desktop
+ *  mode, a game folder without its own music: the search runs once, not on every start) */
+export interface LauncherConfig { game?: string; music?: string; musicSearched?: string; }
 
 const WIN = process.platform === 'win32';
 
@@ -55,6 +57,7 @@ export function loadConfig(file = configPath()): LauncherConfig {
     return {
       game: typeof c.game === 'string' ? c.game : undefined,
       music: typeof c.music === 'string' ? c.music : undefined,
+      ...(typeof c.musicSearched === 'string' ? { musicSearched: c.musicSearched } : {}),
     };
   } catch { return {}; }
 }

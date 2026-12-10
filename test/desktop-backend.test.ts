@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
-import { eventLine, lineSplitter, hostAllowed, cookieValue, cookieName, type HostMessage } from '../src/server/desktop.ts';
+import { eventLine, lineSplitter, hostAllowed, cookieValue, cookieName, nearMusic, type HostMessage } from '../src/server/desktop.ts';
+import { findGameRoot, loadConfig, saveConfig } from '../src/server/launcher.ts';
 import { Storage, validSaveId, idOfFile, storageFolder } from '../src/server/storage.ts';
 
 test('event lines and stdin JSON lines', {}, () => {
@@ -86,6 +87,35 @@ test('settings and saves as files', {}, () => {
     assert.ok(!st.remove('b-1'));
     assert.ok(!existsSync(join(dir, 'saves', 'b-1.ansave')));
     assert.deepEqual(st.list().map(s => s.name), ['Copied again', 'Auto']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('music for the game next to the window: its own; else a configured folder; else searched once per game folder and remembered', {}, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'oan-music-'));
+  try {
+    const fakeGame = (name: string) => { const g = join(dir, name); mkdirSync(join(g, 'Data'), { recursive: true }); writeFileSync(join(g, 'Data', 'dv.gd'), ''); return findGameRoot(g)!; };
+    const cfg = join(dir, 'cfg', 'config.json');
+    // its own Bin/music: no config touched
+    const own = fakeGame('own');
+    mkdirSync(join(own, 'Bin', 'music'), { recursive: true });
+    writeFileSync(join(own, 'Bin', 'music', 'Track02.ogg'), '');
+    assert.equal(nearMusic(own, cfg), join(own, 'Bin', 'music'));
+    assert.equal(existsSync(cfg), false);
+    // none of its own: the search runs and is remembered for this folder
+    const none = fakeGame('none');
+    const first = nearMusic(none, cfg);
+    assert.equal(loadConfig(cfg).musicSearched, none);
+    assert.equal(nearMusic(none, cfg), first, 'the next start gives the same answer from the config');
+    // a music folder in the config (an earlier setup or search) is used as it is
+    const tracks = join(dir, 'tracks');
+    mkdirSync(tracks);
+    saveConfig({ music: tracks, musicSearched: none }, cfg);
+    assert.equal(nearMusic(none, cfg), tracks);
+    // another game folder is searched again
+    saveConfig({ musicSearched: none }, cfg);
+    const other = fakeGame('other');
+    nearMusic(other, cfg);
+    assert.equal(loadConfig(cfg).musicSearched, other);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
