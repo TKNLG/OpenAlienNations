@@ -9,7 +9,7 @@
 // start. The server modes have only local connections and behave as before.
 
 import type { Edition } from '../engine/world.ts';
-import { RACES, HASH_INTERVAL, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode, type DataPrints } from '../net/protocol.ts';
+import { RACES, HASH_INTERVAL, INPUT_DELAY_TICKS, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode, type DataPrints } from '../net/protocol.ts';
 import { BUILD_VERSION, PROTOCOL_VERSION, compatible } from '../net/version.ts';
 import { tr } from './i18n.ts';
 
@@ -61,11 +61,16 @@ export interface LobbyLimits {
   /** state hashes older than this many ticks behind the newest are dropped (a player who stops
    *  reporting must not make the table grow) */
   hashWindow: number;
+  /** a player may ask to drop another (`drop`) who sent no batch for this long, the game
+   *  waiting for it; `dropFirstMs` before its first batch (a slow PC may still be loading) */
+  dropMs: number;
+  dropFirstMs: number;
 }
 
 export const LOBBY_LIMITS: LobbyLimits = {
   messagesPerSecond: 120, burst: 600, connectionsPerAddress: 16,
   handshakeMs: 10_000, pingMs: 30_000, idleMs: 90_000, hashWindow: 10 * HASH_INTERVAL,
+  dropMs: 8_000, dropFirstMs: 40_000,
 };
 
 /** `greeted`: its `hello` came from a compatible build; nothing else is handled before that.
@@ -76,6 +81,10 @@ interface Client {
   role: Role;
   /** the data prints its `hello` carried */
   data?: DataPrints;
+  /** in a running game: the last tick up to which its batches arrived without a gap, and when
+   *  that last grew (who the game waits for, `drop`) */
+  sentTick: number;
+  sentAt: number;
 }
 
 interface Room {
@@ -127,7 +136,7 @@ export class Lobby {
     this.perAddress.set(address, open + 1);
     const c: Client = {
       id: `p${nextId++}`, name: 'Spieler', ws, room: null, slot: -1, race: -1, greeted: false,
-      address, tokens: L.burst, filled: Date.now(), role,
+      address, tokens: L.burst, filled: Date.now(), role, sentTick: 0, sentAt: 0,
     };
     this.clients.add(c);
     const handshake = setTimeout(() => { if (!c.greeted) ws.close(1008); }, L.handshakeMs);
@@ -285,7 +294,8 @@ export class Lobby {
         if (!r || r.host !== c || r.started) return;
         const seats = r.setup.mode === 'random' ? this.seats(r) : [];
         r.started = true;
-        r.members.forEach((p, i) => { p.slot = i; });
+        // the ticks up to the input delay have implicit empty batches (lockstep.ts)
+        r.members.forEach((p, i) => { p.slot = i; p.sentTick = INPUT_DELAY_TICKS; p.sentAt = Date.now(); });
         for (const s of seats) if (s.kind === 'human') s.slot = r.members.findIndex(p => p.race === s.race);
         for (const p of r.members) this.send(p, { t: 'start', setup: r.setup, players: r.members.length, you: p.slot, seats });
         break;
@@ -293,7 +303,26 @@ export class Lobby {
       case 'cmds': {
         const r = c.room;
         if (!r || !r.started) return;
-        this.broadcast(r, { t: 'cmds', slot: c.slot, tick: m.tick | 0, cmds: Array.isArray(m.cmds) ? m.cmds : [] });
+        const tick = m.tick | 0;
+        // clients send every tick in order; only that counts, so no made-up tick puts others behind
+        if (tick === c.sentTick + 1) { c.sentTick = tick; c.sentAt = Date.now(); }
+        this.broadcast(r, { t: 'cmds', slot: c.slot, tick, cmds: Array.isArray(m.cmds) ? m.cmds : [] });
+        break;
+      }
+      case 'drop': {
+        // any player of a running game may ask; the server drops only a player the game waits
+        // for: the furthest behind, behind the asker, silent for dropMs (dropFirstMs before its
+        // first batch). Then it is handled as leaving (`gone`) and its connection closed.
+        const r = c.room;
+        if (!r || !r.started) return;
+        const v = r.members.find(x => x.slot === (m.slot | 0));
+        if (!v || v === c) return;
+        const low = Math.min(...r.members.map(x => x.sentTick));
+        const quiet = Date.now() - v.sentAt;
+        const need = v.sentTick <= INPUT_DELAY_TICKS ? this.limits.dropFirstMs : this.limits.dropMs;
+        if (v.sentTick !== low || c.sentTick <= v.sentTick || quiet < need) return;
+        this.leave(v);
+        v.ws.close(1000);
         break;
       }
       case 'hash': {

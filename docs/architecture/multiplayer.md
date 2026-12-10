@@ -117,7 +117,17 @@ message box over the running game, which goes on behind it:
   comes back if the wait goes on). Missing own commands mean that this page's connection
   stalls, because the server echoes every batch: "Warte auf den Server", or "... den
   Gastgeber" when a desktop host is the server. This covers a connection that stays open but
-  carries nothing (a pulled cable, a PC asleep, a frozen page). The server closes a connection
+  carries nothing (a pulled cable, a PC asleep, a frozen page).
+- **Removing someone:** after 10 s of waiting the box also offers "Entfernen" (45 s while the
+  missing player has sent no batch yet: a slow PC may still be loading). Any waiting player may
+  press it; it sends `drop` with the slot, and the server decides (`lobby.ts`): it drops only
+  the player furthest behind (the last tick up to which its batches arrived without a gap),
+  behind the asker, and silent for 8 s (40 s before its first batch). Made-up ticks neither put
+  others behind nor count as a sign of life. The dropped player then leaves as with `gone`
+  (the others see #194 and play on; a dropped desktop host ends the session), and its
+  connection is closed, so if its page still runs it shows #195. A page only knows whether it
+  created the session, and the server hands that role on silently in the server modes, so the
+  server's check replaces a host-only button. The server closes a connection
   silent for 90 s (pings every 30 s), which then counts as leaving; a frozen page whose
   browser still answers the pings is not caught that way.
 

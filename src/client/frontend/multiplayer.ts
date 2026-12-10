@@ -41,6 +41,10 @@ interface Notice { text: string; then?: () => void }
 
 /** the waiting box shows after this long without all players' commands (desktop-client.md 5.6) */
 const STALL_BOX_MS = 3000;
+/** "Entfernen" shows after this long (a little longer than the server's limits, LOBBY_LIMITS),
+ *  `DROP_FIRST_MS` while a missing player has sent nothing yet */
+const DROP_MS = 10_000;
+const DROP_FIRST_MS = 45_000;
 
 interface SessionEntry { room: RoomInfo; host: LanHost | null; blocked: Blocked }
 
@@ -79,6 +83,8 @@ export class Multiplayer {
   /** the running game: this player's slot, the waiting box and the timer that watches for it */
   private mySlot = -1;
   private stallBox: Panel | null = null;
+  /** the waiting box's buttons: Spiel beenden alone, or Entfernen as well */
+  private stallDrop = false;
   private stallTimer: ReturnType<typeof setInterval> | null = null;
   private params: FreePlayParams = mpDefaults();
   private sessionName = '';
@@ -559,9 +565,12 @@ export class Multiplayer {
 
   /**
    * The waiting box (desktop-client.md 5.6): after 3 s without the commands of every player for
-   * the next tick, who is missing and for how long, with "Spiel beenden". It closes when the
-   * game goes on; notices come first. Missing own commands mean that the connection to the
-   * server (or the desktop host) stalls: the server echoes every batch.
+   * the next tick, who is missing and for how long, with "Spiel beenden"; after 10 s (45 s for a
+   * player who has sent nothing yet, perhaps still loading) also "Entfernen", which asks the
+   * server to drop them (it decides, lobby.ts `drop`; they then leave as with `gone`). It closes
+   * when the game goes on; notices come first. Missing own commands mean that the connection to
+   * the server (or the desktop host) stalls: the server echoes every batch, and nobody can be
+   * removed from here.
    */
   private checkStall(): void {
     // a notice's box replaced without its OK: show it again
@@ -574,10 +583,17 @@ export class Multiplayer {
       : t('Warte auf {0}', s.slots.map(x => this.slotNames.get(x) ?? '?').join(', '));
     const sec = Math.floor(s.ms / 1000);
     const text = `${who} (${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')})`;
-    if (this.stallBox?.open) { this.stallBox.setText(text); return; }
-    if (this.app.fe.boxOpen) return;
-    const end = () => this.app.fe.ask(this.s(203), () => this.app.endMultiplayerGame());
-    this.stallBox = this.app.fe.panel(text, [{ label: this.s(69), run: end }]);
+    const drop = !own && s.ms >= (s.unheard.length ? DROP_FIRST_MS : DROP_MS);
+    if (this.stallBox?.open && this.stallDrop === drop) { this.stallBox.setText(text); return; }
+    if (!this.stallBox?.open && this.app.fe.boxOpen) return;
+    this.stallBox?.close();
+    const end = { label: this.s(69), run: () => this.app.fe.ask(this.s(203), () => this.app.endMultiplayerGame()) };
+    const remove = {
+      label: t('Entfernen'),
+      run: () => { for (const x of this.app.hostNow()?.stall()?.slots ?? []) if (x !== this.mySlot) this.net?.send({ t: 'drop', slot: x }); },
+    };
+    this.stallBox = this.app.fe.panel(text, drop ? [remove, end] : [end]);
+    this.stallDrop = drop;
   }
 
   /**

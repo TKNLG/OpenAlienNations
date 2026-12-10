@@ -43,6 +43,9 @@ export class WsConnection {
     p[0] = code >> 8; p[1] = code & 0xff;
     this.sendFrame(0x8, p);
     this.socket.end();
+    // a dead line (a pulled cable, a PC asleep) never completes the close: free the socket
+    const t = setTimeout(() => this.socket.destroy(), 5000);
+    (t as unknown as { unref?: () => void }).unref?.();
     this.finish();
   }
 

@@ -188,3 +188,44 @@ test('lobby limits: state hashes of a player who stops reporting are dropped aft
   assert.equal(lobby.pendingHashes(), before - 1, 'a complete tick leaves the table (and the window moved on by one)');
   closeAll(all);
 });
+
+test('lobby limits: a player the game waits for can be dropped by another, after the drop time; nobody else, and made-up ticks do not count', {}, async () => {
+  const { open, all } = lobbyWith({ dropMs: 60, dropFirstMs: 200 });
+  const [a, b, c] = [open(), open('10.0.0.2'), open('10.0.0.3')];
+  a.hello('A'); b.hello('B'); c.hello('C');
+  a.say({ t: 'create', name: 'S', maxPlayers: 3, setup: { mode: 'mission', campaign: 'pimmons', mission: 1 } });
+  const room = JSON.parse(a.sent.find(s => s.includes('"t":"room"'))!).room.id as string;
+  b.say({ t: 'join', room }); c.say({ t: 'join', room });
+  a.say({ t: 'start' });
+  const gone = (f: FakeWs) => f.sent.filter(s => s.includes('"t":"gone"')).map(s => JSON.parse(s).slot as number);
+  const batch = (f: FakeWs, from: number, to: number) => { for (let t = from; t <= to; t++) f.say({ t: 'cmds', tick: t, cmds: [] }); };
+
+  // nobody has sent a batch yet: C may still be loading, so the shorter time does not apply
+  batch(a, 4, 10); batch(b, 4, 10);
+  await sleep(100);
+  a.say({ t: 'drop', slot: 2 });
+  assert.equal(c.closedWith, 0, 'before its first batch a player gets dropFirstMs');
+
+  // C sends up to tick 6, then stops; A and B are at 10
+  batch(c, 4, 6);
+  a.say({ t: 'drop', slot: 2 });
+  assert.equal(c.closedWith, 0, 'not silent long enough');
+  await sleep(80);
+  c.say({ t: 'cmds', tick: 1_000_000, cmds: [] });   // a made-up tick neither moves C ahead nor counts as a sign of life
+  b.say({ t: 'drop', slot: 0 });
+  assert.equal(a.closedWith, 0, 'A is not the one the game waits for');
+  c.say({ t: 'drop', slot: 1 });
+  assert.equal(b.closedWith, 0, 'C cannot drop someone ahead of it');
+  b.say({ t: 'drop', slot: 2 });
+  assert.equal(c.closedWith, 1000, 'any waiting player may ask, not only the host');
+  assert.deepEqual(gone(a), [2]);
+  assert.deepEqual(gone(b), [2]);
+
+  // with C gone, B stops: A drops B after the drop time
+  batch(a, 11, 14);
+  await sleep(80);
+  a.say({ t: 'drop', slot: 1 });
+  assert.equal(b.closedWith, 1000);
+  assert.deepEqual(gone(a), [2, 1]);
+  closeAll(all);
+});

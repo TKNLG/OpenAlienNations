@@ -102,7 +102,9 @@ export type ClientMsg =
   /** this player's commands for one tick (possibly empty) */
   | { t: 'cmds'; tick: number; cmds: Command[] }
   | { t: 'hash'; tick: number; hash: number }
-  | { t: 'chat'; text: string };
+  | { t: 'chat'; text: string }
+  /** a running game waits for this player: drop it (the server decides, lobby.ts `drop`) */
+  | { t: 'drop'; slot: number };
 
 /** machine-readable reason of an `error` the client reacts to. 'data': the joiner's data
  *  fingerprint differs from the host's (or the add-on data is missing); 'connect': the player's

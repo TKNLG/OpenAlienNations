@@ -19,12 +19,14 @@ The waiting box (a page that stops sending while its connection stays open): "st
 for 8 s, both see who they wait for, then Bert sends again and the game goes on in sync;
 "stallgone" Bert stops, then leaves through the box (Anna's box gives way to #194);
 "stalllost" Anna stops, then her backend ends (Bert's box gives way to #195); "stallnotice"
-Anna's desync box is open when Bert stops, and the waiting box comes only after its OK.
+Anna's desync box is open when Bert stops, and the waiting box comes only after its OK;
+"stalldrop" Bert stops, after 10 s Anna's box offers Entfernen: Bert is dropped (Anna #194,
+plays on; Bert #195, main menu).
 
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
                                  [addon] [direct] [faded] [lost] [shared]
-                                 [guestquit|hostquit|hostkill|desync|hidden|stall|stallgone|stalllost|stallnotice]"""
+                                 [guestquit|hostquit|hostkill|desync|hidden|stall|stallgone|stalllost|stallnotice|stalldrop]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -32,7 +34,7 @@ host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
 ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
-ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice')), None)
+ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice', 'stalldrop')), None)
 SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
@@ -270,6 +272,17 @@ try:
                     t0 = tick(a); a.wait_for_timeout(2000); t1 = tick(a)
                     print('Anna plays on:', t0, '->', t1, '; box:', boxtext(a), '; Bert:', (texts(b) or [])[:2])
                     ok = 'Spieler Bert hat das Spiel verlassen!' in t and t1 > t0 and boxtext(a) is None and 'Mehrspielermodus' in texts(b)
+                elif ENDING == 'stalldrop':
+                    stop(b); a.wait_for_timeout(6000); t6 = texts(a); print('Anna after 6 s:', t6)
+                    a.wait_for_timeout(5500); t11 = texts(a); print('Anna after 11.5 s:', t11, '; Bert:', texts(b)); a.screenshot(path=f'{out}-stalldrop.png')
+                    click(a, 'text', 'Entfernen', 500)
+                    t = wait_texts(a, lambda t: t[0] == 'MESSAGEBOX' and 'verlassen' in t[1], 'Anna was not told', 15000)
+                    print('Anna told:', t); click(a, 'text', 'OK', 500)
+                    t0 = tick(a); a.wait_for_timeout(2000); t1 = tick(a); print('Anna plays on:', t0, '->', t1)
+                    tb = wait_texts(b, lambda t: t[0] == 'MESSAGEBOX' and 'Session' in t[1], 'Bert was not told', 15000)
+                    print('Bert told:', tb); click(b, 'text', 'OK', 800)
+                    ok = 'Entfernen' not in t6 and t11[2:4] == ['Entfernen', 'Spiel beenden'] and 'Spieler Bert hat das Spiel verlassen!' in t and t1 > t0 \
+                        and 'Der Server hat die Session beendet!' in tb and 'Mehrspielermodus' in texts(b)
                 elif ENDING == 'stalllost':
                     stop(a); b.wait_for_timeout(5000); tb = boxtext(b); print('Bert:', tb)
                     procs[0].kill()

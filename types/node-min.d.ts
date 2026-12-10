@@ -134,6 +134,7 @@ declare module 'node:net' {
     on(ev: 'close' | 'error', cb: () => void): void;
     write(d: Uint8Array | string): void;
     end(d?: string): void;
+    destroy(): void;
   }
   export function connect(port: number, host: string): Socket;
 }

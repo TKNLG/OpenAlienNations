@@ -818,8 +818,11 @@ First multiplayer release:
 - The per-tick hash map drops entries older than a few hash intervals, so it cannot grow when a
   peer stops reporting. *Done.*
 - **Stalled player:** after a few seconds without a batch, everyone sees "waiting for <name>"
-  with a timer, and the host can drop that player (then handled like `gone`). *The box is done
-  (multiplayer.md "Leaving, lost connections, desyncs").*
+  with a timer, and the host can drop that player (then handled like `gone`). *Done
+  (multiplayer.md "Leaving, lost connections, desyncs"), with one change: any waiting player
+  may ask to drop, and the server drops only the player the game waits for, after 8 s of
+  silence (40 s before its first batch). A page cannot know who holds the host role after the
+  server handed it on. A hidden or minimised window no longer stalls the others either.*
 - **Adaptive input delay:**
   - the start message carries the delay in ticks;
   - the host chooses it from the round trips measured in the lobby, and chooses again when the
@@ -990,8 +993,13 @@ Smallest step first. Each phase has an exit test.
   every start search the registry and the drives for another install's music, about 1.3 s
   before the window appeared. The search now runs once per game folder and `config.json`
   remembers its result (`musicSearched`, `music`).
-- Open from 5.6 for the first internet release: the stalled player screen, the adaptive input
-  delay and the desync report. Players already see a desync, a player who left and a session
+- Open from 5.6 for the first internet release: the adaptive input delay and the desync
+  report. The stalled player screen is done: a box names who the game waits for, and after
+  10 s any waiting player can remove them; checked with two desktop backends through the menus
+  and with three players in the browser build (the two left kept identical hashes). A network
+  game also keeps running in a hidden tab or a minimised window (a worker's timer), which
+  matters for the released browser build too: before, one player looking at another tab made
+  the others wait. Players already see a desync, a player who left and a session
   that ended, in the original's message box (multiplayer.md "Leaving, lost connections,
   desyncs"); a desktop host leaving a running game ends it for the others. Found in the third
   Windows test: before that, a joiner whose host closed the window got no message, and the

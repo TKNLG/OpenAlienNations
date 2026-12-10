@@ -198,6 +198,7 @@ const TEXTS: Record<string, [string, string]> = {
   'Warte auf {0}': ['Waiting for {0}', 'En attente de {0}'],
   'Warte auf den Server': ['Waiting for the server', 'En attente du serveur'],
   'Warte auf den Gastgeber': ['Waiting for the host', "En attente de l'hôte"],
+  'Entfernen': ['Remove', 'Retirer'],
   'Ungültige Adresse': ['Invalid address', 'Adresse non valide'],
   // the lobby's error messages (src/server/lobby.ts sends them in German; translated on arrival)
   'Raum nicht verfügbar': ['Session not available', 'Session non disponible'],
