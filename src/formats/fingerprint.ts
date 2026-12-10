@@ -11,9 +11,12 @@
 //
 // Known differences between editions that the simulation does not see are left out, so the
 // German, English and French GOG data and the Gold Edition give the same base fingerprint
-// (desktop-client.md 2.2): the add-on flag bits 0x10, 0x40 and 0x80, which base games do not
-// read; bit 0x20 ("market-like") on the market places, which count as market-like by their type
-// anyway; and the map size of the free-play record, which the host always sends.
+// (desktop-client.md 2.2; formats/addon.ts goldBaseFlags): the flag bits 0x10 (adds capacity)
+// and 0x80 (wears paths), which only add-on worlds read; bit 0x40 (trader) on the trader, which
+// counts as one by its type anyway (naval.ts isTrader); bit 0x20 ("market-like") on the market
+// places, which count as market-like by their type anyway (ai-plus/sight.ts); and the map size
+// of the free-play record, which the host always sends. On any other record those two bits
+// still count, so a changed file that sets them there gets another fingerprint.
 // test/data-fingerprint.test.ts checks that equal fingerprints build equal worlds.
 
 import { loadRules, type ReadFile } from './addon.ts';
@@ -27,10 +30,12 @@ import { AO_CLASS_TILESET } from '../world/addon-terrain.ts';
 export const BASE_CAMPAIGN_FILES = ['Infinite.mdb', 'Pimmons.mdb', 'Amazons.mdb', 'Sajikis.mdb'];
 export const ADDON_CAMPAIGN_FILES = ['InfiniteAO.mdb', 'AmazonsAO.mdb', 'PimmonsAO.mdb', 'SajikisAO.mdb'];
 
-/** record flags base games never read (economy.ts reads 0x10 only in add-on worlds) */
-const ADDON_ONLY_FLAGS = 0x10 | 0x40 | 0x80;
-/** "market-like" (ai-plus/sight.ts), which counts a market place by its type as well */
-const MARKET_LIKE = 0x20, MARKET = 48;
+/** record flags base worlds never read (economy.ts reads 0x10, World.wearPath 0x80 only with
+ *  the add-on's rules) */
+const ADDON_ONLY_FLAGS = 0x10 | 0x80;
+/** bits that a type counts as by itself: the trader (naval.ts isTrader), the market place
+ *  (ai-plus/sight.ts) */
+const TRADER = 0x40, TRADER_TYPE = 28, MARKET_LIKE = 0x20, MARKET = 48;
 
 /** keys holding names and texts, which differ between languages and never reach the simulation */
 const TEXT_KEYS = new Set(['name', 'description', 'title', 'briefing']);
@@ -47,6 +52,7 @@ export function dataFingerprint(read: ReadFile, addon: boolean): string | null {
       let flags = r.flags;
       if (!addon) {
         flags &= ~ADDON_ONLY_FLAGS;
+        if (r.type === TRADER_TYPE) flags &= ~TRADER;
         if (r.type === MARKET) flags &= ~MARKET_LIKE;
       }
       return { ...r, flags };

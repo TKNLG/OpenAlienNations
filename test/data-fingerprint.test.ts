@@ -47,6 +47,15 @@ test('data fingerprint: names, texts and tutorial maps do not count; a rule valu
   const name = (b: Uint8Array) => { b[ODB_RECORD + 0x14c] ^= 0x20; };
   assert.notEqual(dataFingerprint(patched(read, 'dv.odb', hp), false), fp, 'a changed rule value');
   assert.equal(dataFingerprint(patched(read, 'dv.odb', name), false), fp, 'a changed name');
+  // the trader bit 0x40: ignored on the trader (type 28 counts as one anyway), not on another unit
+  const flagOn = (type: number) => (b: Uint8Array) => {
+    for (let o = 0; o + ODB_RECORD <= b.length; o += ODB_RECORD) {
+      const v = new DataView(b.buffer, b.byteOffset + o);
+      if (v.getInt32(0xa0, true) === 1 && v.getInt32(0xa8, true) === type) v.setUint32(0xb8, v.getUint32(0xb8, true) | 0x40, true);
+    }
+  };
+  assert.equal(dataFingerprint(patched(read, 'dv.odb', flagOn(28)), false), fp, 'the trader bit on the trader');
+  assert.notEqual(dataFingerprint(patched(read, 'dv.odb', flagOn(9)), false), fp, 'the trader bit on the porter');
   const map = parseMdb(read('Pimmons.mdb')!).find(m => m.mapFile)!.mapFile;
   const mid = (b: Uint8Array) => { b[b.length >> 1] ^= 0xff; };
   assert.notEqual(dataFingerprint(patched(read, map, mid), false), fp, 'a changed campaign map');

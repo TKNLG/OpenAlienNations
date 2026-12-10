@@ -84,7 +84,9 @@ The lobby may face strangers (docs/architecture/desktop-client.md 5.6), so it li
   fastest speed sends about 45 (a batch per tick, the hashes, chat), and the client never runs
   more than 250 ms of ticks per frame, so the limit is only reached on purpose (code 1008).
   Tests that step lockstep without the game's pacing turn it off.
-- **Connections per address:** 16.
+- **Connections per address:** 16. The limits hold in every mode, also for today's server
+  (`--host 0.0.0.0`, Docker). Behind a reverse proxy every player comes from the proxy's address,
+  so there the 16 are the total.
 - **Handshake:** a compatible `hello` within 10 s, otherwise the connection ends.
 - **Dead connections:** every connection is pinged every 30 s; one that sends nothing for 90 s,
   not even the browser's automatic pong, is closed, which frees its seat as a leave would.
