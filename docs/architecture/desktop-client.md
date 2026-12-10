@@ -273,6 +273,75 @@ the client's own error plus a hint to update the graphics driver.
   - write endpoints need the per-launch token;
   - no endpoint takes a file path from the client, only save ids.
 
+### 4.5 Contract between host, backend and page
+
+The three parts talk only through what this section lists. It is the reference for the code and
+the tests.
+
+**Host → backend.** The host starts `OpenAlienNations/backend.exe --desktop --near <host folder>`
+with no console and pipes on stdin and stdout. Further flags: `--game <folder>` (skip the
+lookup), `--multi` (passed through for local tests).
+
+**Backend → host: one event per line on stdout**, `OAN_<KIND> <json>`. Every other line is log
+output, which the host appends to its log.
+
+- `OAN_READY {"url":"http://127.0.0.1:<port>/launch?t=<token>","version":"x.y.z","texts":{...}}`:
+  the server listens; the host opens the URL. `texts` holds the host's own dialog texts in the
+  player's language (closing during a game, missing WebView2, backend failure). The host never
+  writes this line to its log, because it carries the token.
+- `OAN_NEED_GAME {"detected":[...],"invalid":"<folder>","texts":{...}}`: no game folder was
+  found (`invalid`: the folder just tried, when there was one). With `detected` entries the
+  host asks "Use <folder>?" first; otherwise, or on "No", it shows a native folder picker.
+- `OAN_FATAL {"message":"..."}`: the host shows the message; the backend exits non-zero.
+
+**Host → backend: JSON lines on stdin.** `{"game":"<folder>"}` answers `OAN_NEED_GAME`;
+`{"quit":true}` ends the backend. End of stdin means the host is gone: the backend exits.
+
+**Folder lookup in desktop mode:** `--game`; the `--near` folder, or its parent when it is a
+`Bin` folder; the saved config; then `OAN_NEED_GAME`. A folder picked there is saved as today.
+
+**Loopback listener (desktop mode only):**
+
+- bound to `127.0.0.1` on a random port; the Host header must be `127.0.0.1:<port>` or
+  `localhost:<port>`;
+- `GET /launch?t=<token>` sets the cookie `oan_<port>=<token>` (`HttpOnly`, `SameSite=Strict`,
+  `Path=/`) and redirects to `/client/`. The port in the name keeps instances apart: cookies
+  ignore ports, and all instances share one web view profile;
+- every other request needs the cookie (403 without it); `/ws` also needs
+  `Origin: http://127.0.0.1:<port>`;
+- `GET /api/info` adds `"desktop": true`;
+- `GET` and `PUT /api/settings`: one JSON object of string keys and values, today's
+  `localStorage` entries;
+- `GET /api/saves` (the list), `GET`, `PUT` and `DELETE /api/saves/<id>` (`id` matches
+  `[A-Za-z0-9-]{1,64}`; the body is the save as JSON). Each save is stored as
+  `saves/<id>.ansave` in the export format of `saves.ts`.
+
+**Storage folder:** `%APPDATA%\OpenAlienNations` on Windows, `$XDG_CONFIG_HOME/openaliennations`
+(else `~/.config/openaliennations`) on Linux, as `config.json` today. With a `portable` file
+next to `backend.exe`: the folder `data` next to it. The host keeps `window.json` (window mode,
+size, position) in the same folder. Logs and the web view profile go to the local app data
+folder (`%LOCALAPPDATA%\OpenAlienNations`), never next to the exe.
+
+**Page ↔ host.** Before the page's scripts run, the host defines
+`window.__oanDesktop = { display: "<mode>" }`. Its presence is how the page knows it runs in
+the window. The page sends JSON with `window.ipc.postMessage`:
+
+- `{"t":"display","mode":"maximized"|"window"|"fullscreen"}`: change and remember the mode;
+- `{"t":"toggleFullscreen"}`: F11 and Alt+Enter;
+- `{"t":"inGame","on":true|false}`: the host asks before closing while a game runs;
+- `{"t":"quit"}`: the game's own quit button;
+- `{"t":"open","url":"https://..."}`: open a link in the system browser.
+
+The host updates `window.__oanDesktop.display` when the mode changes by key.
+
+**Window modes:** `maximized` (a framed window, maximised), `window` (framed, size and
+position remembered) and `fullscreen` (borderless, covering the monitor; a web view has no
+exclusive fullscreen). The default is one constant in the host. The maintainer asked for a
+full window by default and a borderless option in the settings (2026-12-10).
+
+**Instances:** one by default; a second start brings the first window to the front. `--multi`
+allows more (each gets its own port, cookie and log).
+
 ### 4.4 Efficiency in the window
 
 - The menus redraw only when something changes. A frame cap option (30, 60 or the display's
