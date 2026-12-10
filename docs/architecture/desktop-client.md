@@ -866,8 +866,10 @@ Smallest step first. Each phase has an exit test.
   file storage), the page's storage interface and window integration, the window host for
   Windows (`desktop/`), and a cross-build of the Windows backend (`build-sea.mjs --node`).
   Tested: the backend under `node --test` and in headless Chromium posing as the window; the
-  host's logic under `cargo test`, its dialogs and backend handling under Wine. Not yet run on
-  Windows with WebView2.
+  host's logic under `cargo test`, its dialogs and backend handling under Wine. On Windows 10
+  (WebView2 158) with the game under `Program Files`: start, the folder lookup next to the exe,
+  the window, the page's in-game report and the window modes confirmed. Closing and a save
+  across a restart not yet confirmed there.
 - Open in P0: Export all and Import, the protocol version in `hello`, the data fingerprint,
   the lobby hardening and the cross-install sync test.
 - Open in P1: the CI job and the release zip (MSVC build, which links the WebView2 loader
