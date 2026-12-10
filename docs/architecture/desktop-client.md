@@ -1,0 +1,499 @@
+# Standalone desktop client (proposal)
+
+**Status: proposal of 2026-12-10. Nothing here is decided or implemented.** The browser, server
+and Docker modes stay as they are; everything below is an extra way to run the same client.
+
+Related: [multiplayer.md](multiplayer.md) (lobby and lockstep today), [simulation.md](simulation.md),
+[../server.md](../server.md), [../release.md](../release.md), `docs/ui/front-end.md` 3.13 (the
+original's multiplayer screens).
+
+## 1. Goal
+
+A desktop client that "just works":
+
+- one download; unpack it into the game folder (or anywhere) and double-click;
+- its own window, with no browser UI, no console window, and no port or URL to know;
+- no administrator rights, also when the game folder is read-only (`Program Files`);
+- saves and settings stored as files that survive restarts and can be copied;
+- multiplayer on a LAN and over the internet, with friends and in public sessions with
+  strangers, without port forwarding wherever possible;
+- small and light, and it ends cleanly when the window closes.
+
+"Without a browser" can mean two things: (a) no browser UI and no dependence on the browser the
+player has installed, or (b) no web engine at all. Section 3 says which option meets which.
+
+## 2. What the code and the measurements say
+
+### 2.1 What ties the client to a browser and a server
+
+| Area | Today | Bound to |
+|---|---|---|
+| World view | WebGL2 (`main.ts`, `gl.ts`, terrain/sprite renderers) | any current web engine |
+| Side panel, menus, minimap, overlay | Canvas 2D (`hud.ts`, `frontend/layer.ts`, `minimap.ts`, `overlay.ts`) | any web engine |
+| Sound | WebAudio for effects, `Audio` elements for music (`.ogg`), voices, clicks | any web engine |
+| Game files | `fetch('/game/...')` with HTTP range requests (`data.ts`, `cursors.ts`) | the server, same origin |
+| Saves | IndexedDB (`saves.ts`); export/import via `CompressionStream` | the page's origin |
+| Settings, campaign progress, name, UI scale | `localStorage` (6 files) | the page's origin |
+| Multiplayer | `WebSocket` to `location.host/ws` (`net.ts`) | the server that served the page |
+| Input | DOM events, a hidden text input, CSS cursors read from the game's exe | any web engine |
+
+Nothing needs a particular browser. What ties the client to today's setup are same-origin game
+files and multiplayer, and storage scoped to an origin.
+
+### 2.2 Measurements (2026-12-10, this machine, no GPU)
+
+**Simulation cost.** One hour of game time (36,000 ticks; free-play map at the menu defaults;
+three computer players), run headless with `tools/ai-bench.ts --mode ai3`, takes 2.3 s in
+Classic and 3.6 s in the Enhanced Edition, plus 0.2 s of start-up. That is about 0.06 to 0.1 ms
+per tick on average; even at 4x speed (40 ticks per second) the simulation uses under 1 % of one
+core. The JavaScript engine is not the bottleneck. Rendering and the web engine's memory are.
+Two consequences: a native port would not make the game meaningfully faster, and catching up
+by replaying a whole game's commands from the start is cheap (used for reconnects, 5.6).
+
+**Size of today's release (0.6.1).** The Windows `.exe` is 141 MB, of which the embedded files
+are 47 MB (HD pack 45 MB, client 1.9 MB) and the rest is the Node runtime. The Linux `.tar.gz`
+is 89 MB. The server process uses 74 MB of resident memory at idle and 91 MB after serving
+large files (Linux build). The web engine's memory was not measured here (no Windows, no GPU);
+phase 1 measures it (section 7).
+
+**Data compatibility between installs.** The same multiplayer start message was built into a
+world from the German, English and French GOG data and from the Gold Edition data (one human
+founder with a scripted order, two computer players, base game, both editions, two seeds). The
+world hashes were identical on all four after 20,000 ticks. The parsed rule tables, weapons,
+inventions, every `.mdb` record (texts left out) and the terrain tables are identical across the
+three GOG languages. Gold differs only in add-on flag bits: 0x10, 0x40 and 0x80 on 45 records,
+and 0x20 on the three market places. Base games do not read the first three. Bit 0x20
+("market-like") is read in every Enhanced world, by the sight code behind auto-scout and the
+computer player's vision rule. That code already counts a market place as market-like by its
+type, though, so the missing bit changes nothing. `Infinite.mdb` record 0 differs in `sizeBits` (9 against 7), but the host
+always sends the size. Add-on sessions need the Gold add-on files on every peer. So mixed
+installs can play base games together today. A data check is still needed (5.5): rules may
+start reading those bits, and other editions and modified files exist.
+
+### 2.3 What a standalone client breaks
+
+- **Joiners load everything from the host today.** The client and the game files come from the
+  host's server, so every peer has the same build and the same data. That is why the protocol
+  has no version number and no data check, and why `NetClient` connects to `location.host`.
+  With a standalone client, each player runs their own build with their own files. A version
+  check, a data check (including "has the add-on data") and an explicit target address are
+  therefore needed in the first multiplayer release, not later.
+- **One port serves `/game/` and `/ws` to everyone** (default `0.0.0.0`). A desktop client
+  reachable from the internet would publish the player's game files (ground rule 2). This must
+  be split (5.4).
+- **Saves live in IndexedDB per origin, and a busy port moves to the next one**, so saves can
+  "vanish" (`docs/faq.md`). Standalone needs file saves, and it cannot assume a writable game
+  folder.
+- **The server only answers GET.** File saves are its first write endpoints, so they need a
+  Host check, an Origin check and a per-launch token (4.3).
+- **`lobby.ts` assumes friends:** anyone may create rooms; messages may be 16 MB; the per-tick
+  hash map grows when a peer stops reporting; a stalled peer freezes everyone and nobody can
+  drop it; there is no reconnect and no rate limit (5.6). The lobby hands the host role to the
+  next member, but the relay runs in the host's process, so the game ends when that process
+  stops.
+- **The input delay is 3 ticks**: 300 ms at normal speed (`TICK_MS` 100; multiplayer.md still
+  says 150 ms) but 75 ms at 4x, and the host can change the speed in a network game. Over the
+  internet that causes stalls (5.6).
+
+## 3. Options for the window
+
+| | Option | (a) no browser UI / no installed-browser dependence | (b) no web engine | Download | Work |
+|---|---|---|---|---|---|
+| A | Today: console window and the player's browser | no / no | no | 141 MB | none |
+| B | Today's exe opens installed Edge or Chrome in app mode (`--app=<url>`, own profile folder) | yes / **no** | no | 141 MB | days, no native code |
+| C | Small native window host with the system web view (WebView2, WebKitGTK, WKWebView); today's server runs hidden as its backend | yes / yes (Windows) | no | about 145 MB (host estimated at a few MB) | weeks |
+| D | Like C, but the native host also does the backend's work (files, saves, lobby); no Node | yes / yes | no | about 50 MB (HD pack 45 MB) | C plus a rewrite of the file server, launcher and storage |
+| E | Electron | yes / yes | no | larger than C (bundles its own Chromium on top of Node) | weeks |
+| F | Native client: renderer, UI, sound and input rewritten on SDL/OpenGL/wgpu, engine in an embedded JS engine or ported | yes / yes | **yes** | small | months; two clients to keep in step |
+
+**Recommendation: C now, with D as a later slimming step decided by measurement; B only as the
+fallback inside C when no web view is available. Not E, not F.**
+
+- C keeps the client and the server code exactly as tested, removes the console and the browser,
+  and runs at the browser's speed. Everything hard in this proposal (storage, the folder
+  rule, multiplayer, the compatibility checks) is the same work for C and D.
+- D saves about 90 MB of download and the Node process (74 to 91 MB measured). It costs a
+  second implementation of the file server, the launcher and the storage in the host's
+  language. The lobby must then either be ported, kept in step by shared contract tests, or run
+  in the host's page (the lobby only needs an object to send, receive and close with) while the
+  native host bridges the sockets. Worth it once the backend API has settled.
+- E brings nothing C lacks here and is heavier.
+- F is the only option for reading (b). It means rewriting the 12,000-line client (WebGL2
+  renderer, Canvas 2D UI, sound, input, text entry, cursors) and keeping it identical to the
+  browser client, which Docker and NAS users still need. It would save memory but not
+  simulation time (2.2). Not worth it unless C's measured footprint proves unacceptable.
+
+**Platform facts this depends on:**
+
+- Windows 11 includes the WebView2 runtime. Windows 10 received it through Windows Update on
+  most devices but not all, and Microsoft recommends checking for it and offering its small
+  bootstrapper installer ([distribution](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution),
+  [Windows 10 rollout](https://blogs.windows.com/msedgedev/2022/06/27/delivering-the-microsoft-edge-webview2-runtime-to-windows-10-consumers/)).
+  The host checks at start and, if WebView2 is missing, offers the Microsoft installer or play in
+  the browser (B, then A).
+- Linux WebKitGTK uses ANGLE for WebGL2 since the 2.40 series
+  ([2.39.1](https://webkitgtk.org/2022/11/11/webkitgtk2.39.1-released.html),
+  [2.40.0](https://webkitgtk.org/2023/03/17/webkitgtk2.40.0-released.html)). WebRTC is
+  missing in many distribution builds ([bug 274711](https://bugs.webkit.org/show_bug.cgi?id=274711)).
+  **Not tested here:** this machine has no WebKit engine. Until the client is tried on a few
+  distributions, the Linux window is experimental, the browser stays the Linux default or
+  fallback, and nothing may depend on WebRTC.
+- A Node single executable is always a Windows console program; Node has no option for a windowed
+  program ([SEA docs](https://nodejs.org/api/single-executable-applications.html)).
+  So the native host must be the parent process and start the backend without a console.
+- macOS is not built today. WKWebView would serve C and D, but releases need signing and
+  notarisation, so macOS comes later.
+
+## 4. Desktop architecture (option C)
+
+### 4.1 Files and processes
+
+```
+OpenAlienNations.exe           native window host (a windowed program, no console)
+OpenAlienNations/
+  backend.exe                  today's server executable (client and HD pack inside)
+  LICENSE.txt  NOTICE.txt  THIRD-PARTY.txt
+```
+
+The player unpacks this into the game folder (or anywhere else). Linux uses the same layout plus
+a small launcher script: it starts the window host and falls back to the backend's browser mode
+when the host cannot start (for example, WebKitGTK is missing).
+
+Start:
+
+1. The host starts. If an instance is already running it brings that window to the front
+   (`--multi` allows a second instance, for local multiplayer tests).
+2. The host starts `backend.exe --desktop` with no console, inside a Windows job object, so the
+   backend ends with the host even after a crash. On Linux the backend ends when its parent
+   goes away.
+3. The backend finds the game folder, in this order. **New:** the host's own folder, or its
+   parent when the host sits in `Bin/`. Then, as `launcher.ts` does today: the saved config
+   and the detected installs. The music lookup runs in every case, because Gold installs have
+   no music folder (`findMusic`).
+   **The native host shows all dialogs.** The backend has no console, so today's PowerShell,
+   zenity and terminal prompts and `waitForEnter` cannot work there. When no folder is found,
+   the backend reports that in a line on its output; the host shows a native folder picker and
+   passes the choice back. Fatal errors also arrive as a line, and the host shows them in a
+   message box.
+4. The backend listens on loopback only (random port) and prints one line,
+   `OAN_READY {"url":..., "token":...}`. The host opens its window at that URL; the token stays
+   in memory and is never written to a file.
+5. Closing the window ends the backend. If the backend dies, the host shows the error and a
+   button that opens the log folder.
+
+Failures: no WebView2 → install link or browser (3); no game folder → folder picker; no WebGL2 →
+the client's own error plus a hint to update the graphics driver.
+
+### 4.2 Window behaviour
+
+- WebView2's profile goes to the per-user local app-data folder, never next to the exe (the game
+  folder may be read-only).
+- Off in release builds: browser shortcuts (reload, find, print, zoom, Ctrl + wheel), the context
+  menu, developer tools, the status bar and swipe navigation. The mouse's back and forward
+  buttons never navigate. Navigation away from the app is blocked, and external links (the
+  wiki) open in the system browser.
+- Sound may start without a click (autoplay allowed), so the menu music plays at once.
+- The client's fullscreen toggle (`requestFullscreen`) becomes borderless fullscreen; Alt+Enter
+  and F11 toggle it.
+- The window's size, position and maximised state are remembered.
+- Closing during a game asks first: the client tells the host when there is unsaved progress.
+- Window title and icon are our own; game art in the icon only if the maintainer decides so
+  (`NOTICE`).
+
+### 4.3 Storage
+
+- Per-user folder: `%APPDATA%\OpenAlienNations` on Windows (where `config.json` already lives),
+  the XDG config folder on Linux. It holds:
+  - `saves/*.ansave`, one file per save in today's export format (gzip JSON), so saves can be
+    copied;
+  - `settings.json`, today's `localStorage` keys, including campaign progress, player name, UI
+    scale and music;
+  - `config.json`.
+- Portable mode: a writable `OpenAlienNations/portable` marker file puts all of this under
+  `OpenAlienNations/data/` instead.
+- The client gets one storage interface. The browser build keeps IndexedDB and `localStorage`;
+  the desktop build uses backend endpoints (`/api/saves`, `/api/settings`). Settings are read
+  synchronously today, so the desktop build loads them once at start and writes them through.
+- Migration: the browser build gets **Export all** (saves, progress and settings in one file),
+  and the desktop build's **Import** accepts that file as well as `.ansave` files.
+- Security of the loopback listener:
+  - the Host header must be `127.0.0.1:<port>`, which stops DNS rebinding;
+  - the page's `/ws` must come from the app's own origin, so other local web pages cannot use it;
+  - write endpoints need the per-launch token;
+  - no endpoint takes a file path from the client, only save ids.
+
+### 4.4 Efficiency in the window
+
+- The menus redraw only when something changes. A frame cap option (30, 60 or the display's
+  rate). Rendering stops when the window is minimised or hidden (the host reports visibility).
+- Phase 1 measures, against the same game in a browser: memory of the web view plus the backend,
+  and CPU at idle in the menu and in a late three-player game. The results go into this file.
+
+## 5. Multiplayer
+
+### 5.1 Is a PHP master server a good idea?
+
+**Yes, for the directory and for bringing players together. No, for the game traffic.**
+
+- A PHP master **can**:
+  - list public sessions, keep them alive by heartbeat and drop dead ones;
+  - filter sessions by version, edition and add-on;
+  - hand out invite codes for private sessions and tell clients the latest version;
+  - check from outside whether a host can be reached, if the web space allows outgoing
+    connections.
+
+  It never needs a password: the host's server keeps checking passwords as it does today.
+- A PHP master **cannot**:
+  - **carry the per-tick traffic.** Every player sends a batch every tick (10 per second at
+    normal speed, 40 at 4x). PHP requests are short-lived, shared plans limit concurrent workers
+    and request rates, and most shared plans allow no WebSockets and no long-running processes
+    (check what yours allows);
+  - **make two machines behind NAT reach each other** on its own.
+- "Ensures people can connect" therefore needs a ladder of ways to reach a host (5.3). Without
+  some relay, a share of hosts stays unreachable: carrier-grade NAT or DS-Lite without IPv6 at
+  both ends, or routers with port mapping off. How large that share is cannot be said without
+  data from real players.
+- LAN and direct play must keep working when the master is down.
+
+### 5.2 Topology and where networking lives
+
+- **Keep the star through the host's relay, as today.** With at most three human players, only
+  the host must be reachable. The relay is today's lobby. It runs either in the hosting desktop
+  client's backend (direct), or on a relay server (today's server or Docker image in a relay
+  mode, 5.8) when the host cannot be reached.
+- **Networking lives in the local backend.** The page only talks to its own backend over `/ws`,
+  so `NetClient` stays unchanged and same-origin. When hosting, the backend runs the lobby as
+  today. When joining, it connects to the target (the host's game listener, a relay or a LAN
+  host) and passes the lobby protocol through both ways, reconnects included. Reasons:
+  - all transports sit in one place;
+  - the page stays on `http://127.0.0.1`, so there are no mixed-content problems;
+  - no WebRTC is needed (unreliable in WebKitGTK, 3);
+  - the browser mode runs the same page code.
+
+  LAN discovery, port mapping and master requests also run in the backend.
+
+### 5.3 How players reach a host
+
+1. **LAN:** discovery by UDP broadcast (`node:dgram`, no dependency). Sessions appear in the LAN
+   list without the internet.
+2. **IPv6 directly**, when both sides have it (common on DS-Lite lines).
+3. **IPv4 directly**, with automatic port mapping (UPnP-IGD, NAT-PMP/PCP) or a manual forward of
+   the fixed game port.
+4. **Relay** over `wss`. Every player connects outward only, which works through carrier-grade
+   NAT and firewalls.
+
+When a public session registers, the master tests rungs 2 and 3 and tells the host which one
+works. The client then picks on its own: direct if the host can be reached, else a relay if one
+is configured, else it tells the host that from this line only LAN, VPN or a direct address
+works. TCP hole punching is not planned (unreliable). UDP hole punching could become a later
+rung, but it needs a reliable UDP transport in the backend.
+
+### 5.4 Two listeners
+
+- **Loopback listener:** serves the client, the HD pack, the game files, the saves API and the
+  page's `/ws`. In desktop mode it is never bound to a LAN or public address.
+- **Game listener:** open only while hosting, on all addresses with a fixed, configurable
+  default port. It accepts only the WebSocket upgrade on `/ws` and speaks only the lobby
+  protocol; every plain HTTP request gets a 404. Strangers may only join the host's own session,
+  never create rooms, and the 5.6 limits apply.
+- **Optional "browser players on my network" switch:** today's feature (friends play in their
+  browser from the host's files), restricted to private address ranges. Off by default.
+- The Windows firewall asks only when hosting starts; the loopback listener never triggers it.
+
+### 5.5 Compatibility checks (first multiplayer release)
+
+- **Versions:** `hello` carries the protocol version and the build version. A mismatch is refused
+  with a clear message ("needs version X"). The master lists only sessions of the player's own
+  version and says when a newer one exists.
+- **Data fingerprint:** the backend computes it from the game folder at start. It is a hash of
+  what the world is built from in the session's mode: the rule tables without names and texts,
+  weapons, inventions, the `.mdb` record fields, the terrain tables, and the campaign maps for
+  mission rooms. There is one fingerprint for base games and one for add-on games. Sessions
+  carry it, and a joiner with a different fingerprint, or without add-on data, sees the
+  session greyed out with the reason.
+- **What the fingerprint covers:** the fields the mode actually reads. By 2.2, that gives the
+  three GOG languages and Gold the same base fingerprint.
+- **Test:** builds the same start message from every available install and compares the world
+  hashes (the 2.2 method). It catches a later rule change that starts reading a field the
+  fingerprint leaves out.
+- Editions are already checked (multiplayer.md "Editions").
+
+### 5.6 Making `lobby.ts` safe for strangers
+
+First multiplayer release:
+
+- Limits on message size (for example 64 KB; a selection of 100 units fits), messages per
+  second, connections per address, and idle and handshake time.
+- The per-tick hash map drops entries older than a few hash intervals, so it cannot grow when a
+  peer stops reporting.
+- **Stalled player:** after a few seconds without a batch, everyone sees "waiting for <name>"
+  with a timer, and the host can drop that player (then handled like `gone`).
+- **Adaptive input delay:**
+  - the start message carries the delay in ticks;
+  - the host chooses it from the round trips measured in the lobby, and chooses again when the
+    game speed changes;
+  - changing it in a running game needs a protocol step (filling the implicit empty batches),
+    so the protocol defines that step now.
+- **Who may create rooms:** on a desktop host, only the host's own session; on a relay, a capped
+  number of rooms per address.
+- **Host leaving:** in a direct game it ends the game (documented). On a relay the host is just
+  a member, so the lobby's existing hand-over to the next member applies.
+- **Desync:** a message plus "save a desync report" (start message, command log, hashes) for bug
+  reports.
+
+Later:
+
+- **Reconnect:** the relay keeps the command log. A returning player rebuilds the world from the
+  start message, replays the log (an hour of play replays in seconds, 2.2) and takes back their
+  slot.
+- Host hand-over for direct games, the original's network pause, and saving network games
+  (start message plus command log; multiplayer.md "Later").
+- Kicking, banning and muting chat.
+
+### 5.7 Master server sketch (PHP)
+
+- PHP 8 with PDO SQLite (or MySQL): one table of sessions and one of rate limits, JSON over
+  HTTPS.
+- `POST /v1/sessions` (from the host's backend) registers a session. It sends the name, edition,
+  add-on flag, world parameters, player count and maximum, the password flag (never the
+  password), version, data fingerprint, language, and the ways to connect (public addresses and
+  port, or relay and room). It returns an id, a secret, an invite code and the reachability
+  result.
+- `PUT /v1/sessions/{id}`: heartbeat every 20 s with the secret (player count, started). A session
+  expires 60 s after its last heartbeat. `DELETE` when the session closes.
+- `GET /v1/sessions?version=&edition=&addon=`: the public list, without addresses.
+- `POST /v1/sessions/{id}/join` returns where to connect, which makes scraping addresses
+  harder. `GET /v1/invite/{code}` does the same for private sessions.
+- `GET /v1/relays`: relays register like sessions.
+- IP addresses are stored only while a session lives; nothing is logged beyond that.
+- Clients ask only while the internet list is open (the original refreshes every 7 s,
+  front-end.md 3.13.3), with ETags. No master is contacted unless the player opens the internet
+  list or hosts a public session. The master address can be changed (`config.json`,
+  `--master`).
+- A public service in Germany that stores IP addresses needs a privacy notice (GDPR) and
+  probably an Impressum. This is not legal advice; check before going live.
+- The code lives in the repo (for example `master/`, GPL), with a contract test under
+  `node --test` that runs against `php -S` when PHP is installed.
+
+### 5.8 Relay mode
+
+`OpenAlienNations --relay` (in Docker, an environment variable) serves no client and no game
+files: only `/ws` on one port, with the 5.6 limits. It registers at the master. The traffic is
+small: an empty batch is about 40 bytes, so a three-player game is roughly 4 KB/s outgoing at
+normal speed and 15 KB/s at 4x (estimate; measure in phase 3). It runs on any small VPS or NAS,
+and community relays are possible.
+
+### 5.9 Menus
+
+Today the client skips the original's connection screen (front-end.md 3.13.2, three lines:
+"TCP/IP", "IPX", "Serielle Verbindung"). The desktop build brings it back in the same layout,
+with three lines:
+
+- "Internet"
+- "Lokales Netzwerk"
+- "Direkte Verbindung" (address or invite code)
+
+These are new texts through `t()`. The session list follows 3.13.3 with a state per line
+(version or data mismatch greyed out, "Passwort", players). The new-session screen gets
+"Öffentlich" (listed at the master) versus private (invite code). Classic keeps the look of the
+original otherwise.
+
+## 6. Packaging and release
+
+- A new CI job builds the window host and packs the zip; the backend is today's single-executable
+  build, unchanged. The host is written in Rust with `wry`/`tao`, MIT or Apache licensed, so the
+  Rust toolchain is needed in CI only; `THIRD-PARTY.txt` lists the licences.
+- Releases get a desktop `...-windows-x64.zip` next to today's exe (server and browser mode),
+  and the Linux archive gets the launcher script.
+- The release is unsigned, so SmartScreen warns as it does today. Signing needs a certificate
+  (decision 7).
+- **Updates:** at first only "new version available" (from the master or GitHub's latest
+  release, and only when the player uses an online feature), with a link. Self-update later; the
+  game folder may be read-only.
+- The release check keeps refusing game files; the zip contains no game data.
+
+## 7. Phases
+
+Smallest step first. Each phase has an exit test.
+
+**P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
+- Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends
+  when its parent goes away.
+- Storage API and the client's storage interface; Export all and Import.
+- The own-folder rule for finding the game folder.
+- Protocol version in `hello`; data fingerprint in `/api/info`.
+- The first-release lobby hardening (5.6).
+- A cross-install sync test in `test/` (the 2.2 method).
+
+*Exit:*
+- the full suite is green;
+- in desktop mode, a request from a non-loopback address to `/game/` is refused;
+- saves survive a restart on another port;
+- a `hello` with a wrong version is refused;
+- the de, en, fr and Gold base fingerprints are equal, and the add-on fingerprint is Gold only.
+
+**P1: Windows window (option C).**
+
+*Exit, on clean Windows 10 and 11 machines:*
+- as a standard user, unzip into a game folder under `Program Files` and double-click: the menu
+  appears in a window, music plays, and no console shows;
+- saves land in `%APPDATA%`;
+- closing the window ends both processes;
+- unpacked outside the game folder, the folder picker appears and the game then starts;
+- a missing WebView2 runtime leads to the install dialog;
+- memory and CPU against the browser are recorded here (4.4).
+
+**P2: LAN and direct multiplayer between desktop clients.**
+- LAN discovery, joining by address, the connection screen, the backend pass-through, the game
+  listener, and the firewall question only when hosting.
+
+*Exit:*
+- two desktop clients on two LAN machines play 30 minutes with a computer player without desync;
+- the browser lobby test (`tools/mp_lobby_browser_test.py`) passes in a two-backend variant.
+
+**P3: internet play.**
+- The PHP master and its contract test; registration, the list, invite codes and the
+  reachability test; UPnP and NAT-PMP; the relay mode; the client picks direct or relay.
+
+*Exit:*
+- three players on three home lines (one behind carrier-grade NAT or DS-Lite) find a public
+  session and play;
+- with the master down, LAN and direct play still work.
+
+**P4: robustness with strangers.** Reconnect by replaying the log, the stalled-player screen,
+desync reports, and tuning the input delay.
+
+**P5: later.** The Linux window after tests on a few distributions; option D (slimming); macOS.
+
+## 8. Risks
+
+| Risk | Answer |
+|---|---|
+| WebView2 missing on some Windows 10 machines | install dialog, else browser (3) |
+| WebKitGTK quality differs by distribution | Linux window stays experimental; browser fallback |
+| Antivirus distrusts an unsigned exe that starts another exe | signing (decision 7); clear release notes |
+| A host's line cannot be reached and there is no relay | joining still works; hosting only on LAN, VPN or by direct address |
+| Duties of running a public master (privacy notice, Impressum) | settle before going live (5.7) |
+| Different builds or data in one session | version and fingerprint checks (5.5) |
+| Cheating in public games (every client holds the full world, so fog of war can be lifted) | not preventable in lockstep, same as the original; not a goal |
+
+## 9. Decisions for the maintainer
+
+Each decision has a recommendation.
+
+1. **Window:** option C now, D later if the measurements call for it (recommended).
+   Alternatives: D at once (smaller, more work up front), or B (no native code, depends on
+   Edge or Chrome).
+2. **Native host language:** Rust with `wry`/`tao` (recommended): one code base for WebView2,
+   WebKitGTK and WKWebView, permissive licences, toolchain in CI only. Alternative: the
+   C/C++ `webview` library (smaller, fewer window controls).
+3. **Master server on the existing PHP web space:** yes, as directory, invite codes and
+   reachability test (recommended). To settle: the domain, and who covers the privacy duties.
+4. **Relay:** run at least one (today's server in relay mode on a small VPS or NAS), so every
+   host can be reached (recommended). Without one, some players can join internet games but not
+   host them.
+5. **Saves location:** per-user folder with a portable switch (recommended), instead of inside
+   the game folder.
+6. **Mixed installs in one session:** allowed when the fingerprints match; today that covers
+   the GOG languages and Gold in base games (recommended).
+7. **Code signing certificate:** optional; it reduces SmartScreen and antivirus warnings.
