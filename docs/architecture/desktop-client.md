@@ -990,11 +990,12 @@ Smallest step first. Each phase has an exit test.
   desyncs"); a desktop host leaving a running game ends it for the others. Found in the third
   Windows test: before that, a joiner whose host closed the window got no message, and the
   desync warning was only in the hidden developer bar.
-- P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,
-  the zip) is written but has not run yet: it needs a push. Open: the measurements of 4.4.
-  The joining side relies on Node's WebSocket client (no `Origin` header; a refused dial
-  reports an error but no close event), checked with Node 22.23.3 only; CI builds with Node 24,
-  where `test/direct-play.test.ts` would catch a difference.
+- P1: the release workflow's `desktop` job ran in a dry run on 2026-12-10 (workflow_dispatch on
+  `desktop-client`, nothing published): the MSVC host imports only system DLLs (no
+  `WebView2Loader.dll`), its 42 tests pass, the backend reports the package version,
+  `THIRD-PARTY.txt` lists 75 crates, and the zip is 76 MB. The suite passed on Node 24
+  (`test/direct-play.test.ts` included, so Node 24's WebSocket client behaves as 22's). Open:
+  the MSVC zip on real Windows, the measurements of 4.4.
 - P2 (backend, 5.4a): the lobby's local and remote players, the fingerprint check on `join`,
   the game listener (`src/server/direct.ts`, open while a session is hosted, `--game-port`),
   the `/ws?to=` pass-through with a 5 s dial timeout, LAN discovery and `/api/net/lan`,
