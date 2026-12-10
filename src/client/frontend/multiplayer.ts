@@ -583,7 +583,11 @@ export class Multiplayer {
       : t('Warte auf {0}', s.slots.map(x => this.slotNames.get(x) ?? '?').join(', '));
     const sec = Math.floor(s.ms / 1000);
     const text = `${who} (${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')})`;
-    const drop = !own && s.ms >= (s.unheard.length ? DROP_FIRST_MS : DROP_MS);
+    // a desktop host (slot 0 in the LAN and direct modes: remote players never create sessions,
+    // and a desktop host's session ends with it) is not offered: dropping it would end the
+    // session for everyone, which "Spiel beenden" already does for this player
+    const hostMissing = this.mode !== 'server' && s.slots.includes(0);
+    const drop = !own && !hostMissing && s.ms >= (s.unheard.length ? DROP_FIRST_MS : DROP_MS);
     if (this.stallBox?.open && this.stallDrop === drop) { this.stallBox.setText(text); return; }
     if (!this.stallBox?.open && this.app.fe.boxOpen) return;
     this.stallBox?.close();

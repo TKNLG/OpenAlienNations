@@ -140,7 +140,8 @@ effects of that time are dropped, and advisor lines older than 5 s too, so they 
 in a burst. A single-player game still stands still in a hidden page.
 `tools/mp_direct_browser_test.py ... hidden` takes one page's frames away for 20 s: without
 the fallback that page stops and the other waits, with it both keep the full pace and every
-hash checkpoint agrees.
+hash checkpoint agrees. (Headless Chromium here never hides a page, so the real trigger, a
+hidden tab or a minimised window, is checked on Windows.)
 
 ## Direct and LAN play (desktop build)
 

@@ -21,12 +21,13 @@ for 8 s, both see who they wait for, then Bert sends again and the game goes on 
 "stalllost" Anna stops, then her backend ends (Bert's box gives way to #195); "stallnotice"
 Anna's desync box is open when Bert stops, and the waiting box comes only after its OK;
 "stalldrop" Bert stops, after 10 s Anna's box offers Entfernen: Bert is dropped (Anna #194,
-plays on; Bert #195, main menu).
+plays on; Bert #195, main menu); "stallhost" Anna (the desktop host) stops for 12 s: Bert is
+not offered Entfernen, and the game goes on when she sends again.
 
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
                                  [addon] [direct] [faded] [lost] [shared]
-                                 [guestquit|hostquit|hostkill|desync|hidden|stall|stallgone|stalllost|stallnotice|stalldrop]"""
+                                 [guestquit|hostquit|hostkill|desync|hidden|stall|stallgone|stalllost|stallnotice|stalldrop|stallhost]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -34,7 +35,7 @@ host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
 ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
-ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice', 'stalldrop')), None)
+ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice', 'stalldrop', 'stallhost')), None)
 SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
@@ -283,6 +284,10 @@ try:
                     print('Bert told:', tb); click(b, 'text', 'OK', 800)
                     ok = 'Entfernen' not in t6 and t11[2:4] == ['Entfernen', 'Spiel beenden'] and 'Spieler Bert hat das Spiel verlassen!' in t and t1 > t0 \
                         and 'Der Server hat die Session beendet!' in tb and 'Mehrspielermodus' in texts(b)
+                elif ENDING == 'stallhost':
+                    stop(a); b.wait_for_timeout(12000); tb = texts(b); print('Bert after 12 s:', tb)
+                    resume(a); b.wait_for_timeout(2500); after = [boxtext(a), boxtext(b)]; print('after Anna sends again:', after)
+                    ok = tb and tb[1].startswith('Warte auf Anna (0:1') and tb[2:] == ['Spiel beenden'] and after == [None, None]
                 elif ENDING == 'stalllost':
                     stop(a); b.wait_for_timeout(5000); tb = boxtext(b); print('Bert:', tb)
                     procs[0].kill()

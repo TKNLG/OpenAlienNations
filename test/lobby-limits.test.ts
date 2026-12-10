@@ -20,6 +20,8 @@ class FakeSocket {
   on(ev: string, cb: (x: Uint8Array) => void): void { this.handlers.set(ev, cb); }
   write(d: Uint8Array): void { this.written.push(d); }
   end(): void { this.ended = true; }
+  destroyed = false;
+  destroy(): void { this.destroyed = true; }
   feed(d: Uint8Array): void { this.handlers.get('data')?.(d); }
   /** the code of the close frame the connection sent, 0 if none */
   closeCode(): number {

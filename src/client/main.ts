@@ -719,7 +719,12 @@ class Game implements HudHost {
 
   private frame(t: number): void {
     requestAnimationFrame(tt => this.frame(tt));
+    // stamped before and after: one long frame is no sign of a hidden page (`pump`)
     this.lastFrame = performance.now();
+    try { this.drawFrame(t); } finally { this.lastFrame = performance.now(); }
+  }
+
+  private drawFrame(t: number): void {
     if (!this.paused && !this.hidden) this.scroll();
     const w = this.world;
     this.advance(t, 250);

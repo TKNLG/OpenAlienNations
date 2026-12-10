@@ -822,7 +822,7 @@ First multiplayer release:
   (multiplayer.md "Leaving, lost connections, desyncs"), with one change: any waiting player
   may ask to drop, and the server drops only the player the game waits for, after 8 s of
   silence (40 s before its first batch). A page cannot know who holds the host role after the
-  server handed it on. A hidden or minimised window no longer stalls the others either.*
+  server handed it on. A desktop host is not offered: dropping it ends the session anyway.*
 - **Adaptive input delay:**
   - the start message carries the delay in ticks;
   - the host chooses it from the round trips measured in the lobby, and chooses again when the
@@ -995,11 +995,17 @@ Smallest step first. Each phase has an exit test.
   remembers its result (`musicSearched`, `music`).
 - Open from 5.6 for the first internet release: the adaptive input delay and the desync
   report. The stalled player screen is done: a box names who the game waits for, and after
-  10 s any waiting player can remove them; checked with two desktop backends through the menus
-  and with three players in the browser build (the two left kept identical hashes). A network
-  game also keeps running in a hidden tab or a minimised window (a worker's timer), which
-  matters for the released browser build too: before, one player looking at another tab made
-  the others wait. Players already see a desync, a player who left and a session
+  10 s any waiting player can remove them. Checked with two desktop backends through the menus
+  (`tools/mp_direct_browser_test.py`, the `stall...` scenarios), once with three players in the
+  browser build (a scratch script: the two left kept identical hashes), and on a dead line in
+  the two-namespace lab: with the joiner's link down, the host dropped it at once (the close
+  does not wait for the peer), and the joiner learned that the session ended within a second
+  of the link coming back; with the link staying down it waits until "Spiel beenden" (TCP
+  gives up only after many minutes). A network game also keeps running without frames (a
+  worker's timer), checked by switching the page's frame callback off; that a hidden tab or a
+  minimised WebView2 window really stops the frames, and that the worker keeps its pace there,
+  is for the Windows test. It matters for the released browser build too: before, one player
+  looking at another tab would have made the others wait. Players already see a desync, a player who left and a session
   that ended, in the original's message box (multiplayer.md "Leaving, lost connections,
   desyncs"); a desktop host leaving a running game ends it for the others. Found in the third
   Windows test: before that, a joiner whose host closed the window got no message, and the
