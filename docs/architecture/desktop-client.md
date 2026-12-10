@@ -291,7 +291,9 @@ Online play must keep working on that alone for years.
    NAT and firewalls.
 
 When a public session registers, the master tests rungs 2 and 3 and tells the host which one
-works. For every joiner, the client then tries on its own: direct if the host can be reached,
+works; it can test rung 2 only if the web space has IPv6 (the tested one has IPv4 only, 2026-12-10).
+Without that, IPv6 addresses still travel as punching candidates (5.3a), since each player knows
+its own IPv6 addresses without asking anyone. For every joiner, the client then tries on its own: direct if the host can be reached,
 else hole punching, else a relay if one is configured, else it says that this pair can only
 play over LAN, VPN or a direct address.
 
