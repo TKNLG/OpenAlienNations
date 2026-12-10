@@ -567,6 +567,21 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
   hashes (the 2.2 method). It catches a later rule change that starts reading a field the
   fingerprint leaves out.
 - Editions are already checked (multiplayer.md "Editions").
+- **The version comes from the page.** Today `hello` carries only the name, and only the server
+  knows the version (`build.mjs` reads it from `package.json`). The build also compiles it into
+  the client, so a page an old build left in a browser cache is refused too, not only an old
+  backend.
+- **What does not count:** pictures, sounds, music, the HD pack, the language and the UI scale.
+  A player with changed art can still join. This holds only while the simulation reads nothing
+  from those files; the fingerprint test above checks that.
+- **Changed code with the same version number** (a self-built or edited client): the check
+  trusts what the client reports, so it catches accidents, not intent. A difference then shows
+  up as the desync message the game already has (the lobby compares per-tick state hashes).
+  Deliberate cheating cannot be prevented in lockstep (section 8).
+- **Later, optional:** compare a simulation hash from the build (every source file the
+  simulation imports, plus the protocol constants) instead of the version, so releases that
+  change only the interface stay compatible. The plain version is simpler and enough for the
+  first release (recommended).
 
 ### 5.6 Making `lobby.ts` safe for strangers
 
