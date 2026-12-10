@@ -329,7 +329,18 @@ try:
             else:
                 b.evaluate('() => window.anGame.world.rand.next()')
                 ta, tb = box(a, 'Anna'), box(b, 'Bert'); print('told:', ta, tb); a.screenshot(path=f'{out}-desync.png')
-                ok = all('Spielstände weichen ab' in x[1] for x in (ta, tb))
+                # both save a report (it waits for the agreed snapshot), then the reports are compared
+                files = []
+                for pg, who in ((a, 'anna'), (b, 'bert')):
+                    with pg.expect_download(timeout=40000) as dl:
+                        click(pg, 'text', 'Bericht speichern', 300)
+                    path = f'{out}-{who}-{dl.value.suggested_filename}'; dl.value.save_as(path); files.append(path)
+                    print(who, 'saved', dl.value.suggested_filename, '; box:', (texts(pg) or [None, ''])[1].split(chr(10))[-1])
+                a.screenshot(path=f'{out}-desync-saved.png')
+                diff = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', 'tools/desync-diff.ts', *files, '12'], cwd=REPO, capture_output=True, text=True).stdout
+                print(diff)
+                ok = all('Spielstände weichen ab' in x[1] for x in (ta, tb)) and 'FIRST DIFFERENT HASH' in diff and 'agreed)' in diff \
+                    and 'commands: identical' in diff and 'differing parts: rand' in diff
             for l in logs: print(l)
             print('PASS' if ok else 'FAIL')
             br.close()

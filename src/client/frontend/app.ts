@@ -8,6 +8,7 @@ import type { Mission } from '../../formats/mission.ts';
 import type { Edition, WorldSnapshot } from '../../engine/world.ts';
 import { difficultyOf, DIFFICULTY_EASY, DIFFICULTY_HARD } from '../../engine/world.ts';
 import type { GameSetup } from '../../net/protocol.ts';
+import type { DesyncReport, ReportMeta } from '../../net/desync-report.ts';
 import type { NetClient } from '../net.ts';
 import type { Music } from '../audio.ts';
 import { saves, requestPersistence, type SaveGame, type SaveInfo } from '../saves.ts';
@@ -37,6 +38,9 @@ export interface GameHost {
   loadSave(save: SaveGame): Promise<void>;
   /** stop the running game (world dropped, lockstep detached) */
   endGame(): void;
+  /** network games: the desync report, and whether its agreed snapshot exists */
+  desyncReport(meta: Omit<ReportMeta, 'slot' | 'edition'>): DesyncReport | null;
+  readonly desyncReady: boolean;
   /** network games: how long the game has waited for other players' commands, and for whom */
   stall(): { ms: number; slots: number[]; unheard: number[] } | null;
   /** simulation stopped (single-player options menu, result box) */

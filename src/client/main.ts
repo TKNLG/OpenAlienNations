@@ -19,6 +19,7 @@ import type { DvmFile } from '../formats/mission.ts';
 import { World, SUB, TICK_MS, Kind, peaceTicks, difficultyOf, type Entity } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
 import { Lockstep } from '../net/lockstep.ts';
+import type { DesyncReport, ReportMeta } from '../net/desync-report.ts';
 import { NetClient, versionText } from './net.ts';
 import type { DataPrints, GameSetup, RoomInfo, ServerMsg } from '../net/protocol.ts';
 import type { WorldSnapshot } from '../engine/world.ts';
@@ -708,6 +709,15 @@ class Game implements HudHost {
       w.events.push(...recent);
     }
   }
+
+  /** network games: the desync report (desync-report.ts); null outside a network game */
+  desyncReport(meta: Omit<ReportMeta, 'slot' | 'edition'>): DesyncReport | null {
+    const l = this.lockstep, w = this.world;
+    return l && w ? l.log.report({ ...meta, slot: l.slot, edition: w.edition }, w) : null;
+  }
+
+  /** the report's snapshot at the agreed tick (or its stand-in) exists */
+  get desyncReady(): boolean { return !!this.lockstep?.log.ready; }
 
   /** network games: how long this page has been waiting for other players' commands, and for
    *  whom (slots; this page's own slot = its connection to the server stalls); null = not waiting */

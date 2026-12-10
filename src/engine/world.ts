@@ -1765,18 +1765,7 @@ export class World {
     if (this.ai.plus.sight) { mix(0x5167); this.ai.plus.sight.digest(mix); }
     // the human nations' knowledge for the auto-scout (version 33, Enhanced worlds with a human nation)
     if (this.scouting) { mix(0x5c0a7); this.scouting.digest(mix); }
-    for (const e of this.entities) {
-      mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
-      mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);
-      mix(e.path ? e.path.length : -1); mix(e.stepStart); mix(e.stepTicks); mix(e.moveAt);
-      mix(e.plans); mix(e.walkState); mix(e.squeeze); mix(e.walkResult); mix(e.walkMask);
-      if (e.walks.length) { mix(-9); for (const k of e.walks) { mix(k.job); mix(k.path ? k.path.length : -1); mix(k.plans); mix(k.goalX); mix(k.goalY); mix(k.walkState); } }
-      mix(e.job); mix(e.goTarget); mix(e.idle); mix(e.alive ? 1 : 0); mix(e.carryGood); mix(e.cooldownUntil); mix(e.exp); mix(e.suspended.length); mix(e.carryAmount); mix(e.amount); mix(e.reserved);
-      mix(e.needed.length); mix(e.outputs.length); mix(e.doorQueue.length); mix(e.door); mix(e.entering); mix(e.enterStep); mix(e.queue.length); mix(e.trainProgress);
-      for (const v of e.local) mix(v);
-      if (e.order) mix(e.order.placed ?? 0);
-      if (e.passengers.length) { mix(-7); for (const v of e.passengers) mix(v); }
-    }
+    for (const e of this.entities) mixEntity(e, mix);
     this.sched.digest(mix);
     this.economy.digest(mix);
     this.trade.digest(mix);
@@ -1784,14 +1773,55 @@ export class World {
     this.ai.digest(mix);
     this.naval.digest(mix);
     this.territory.digest(mix);
+    this.mixGround(mix);
+    return h >>> 0;
+  }
+
+  private mixGround(mix: (v: number) => void): void {
     mix(this.groundEdits.size); mix(this.groundRand.state);
     mix(this.islandEdits.length); for (const [i, v] of this.islandEdits) { mix(i); mix(v); }
     // order-independent (a restored world lists the edits sorted)
     let g = 0;
     for (const i of this.groundEdits) g = (g + Math.imul(i + 1, 0x9e3779b1) + Math.imul(this.terrain.height[i] * 16 + this.terrain.cls[i] * 2 + this.pathFlag[i] + 1, 0x85ebca6b)) | 0;
     mix(g);
-    return h >>> 0;
   }
+
+  /**
+   * The parts of `hash` hashed one by one (desync reports, src/net/desync-report.ts): at the
+   * first checkpoint where two players differ, they show which part went its own way.
+   */
+  digests(): Record<string, number> {
+    const part = (f: (mix: (v: number) => void) => void): number => {
+      let h = 0x811c9dc5;
+      f(v => { for (let k = 0; k < 4; k++) { h ^= (v >>> (k * 8)) & 0xff; h = Math.imul(h, 0x01000193); } });
+      return h >>> 0;
+    };
+    const sight = this.ai.plus.sight, scouting = this.scouting;
+    return {
+      rand: this.rand.state >>> 0, objects: this.entities.length, enters: this.enters,
+      entities: part(mix => { for (const e of this.entities) mixEntity(e, mix); }),
+      sched: part(m => this.sched.digest(m)), economy: part(m => this.economy.digest(m)),
+      trade: part(m => this.trade.digest(m)), diplomacy: part(m => this.diplomacy.digest(m)),
+      ai: part(m => this.ai.digest(m)), naval: part(m => this.naval.digest(m)),
+      territory: part(m => this.territory.digest(m)), ground: part(m => this.mixGround(m)),
+      ...(sight ? { sight: part(m => sight.digest(m)) } : {}),
+      ...(scouting ? { scouting: part(m => scouting.digest(m)) } : {}),
+    };
+  }
+}
+
+/** one object's part of `World.hash` */
+function mixEntity(e: Entity, mix: (v: number) => void): void {
+  mix(e.id); mix(e.oid); mix(e.owner); mix(e.town); mix(e.home); mix(e.inside); mix(e.enterSeq); mix(e.hp); mix(e.occupancy);
+  mix(e.x); mix(e.y); mix(e.dir); mix(e.action); mix(e.actionTick); mix(e.idleTick);
+  mix(e.path ? e.path.length : -1); mix(e.stepStart); mix(e.stepTicks); mix(e.moveAt);
+  mix(e.plans); mix(e.walkState); mix(e.squeeze); mix(e.walkResult); mix(e.walkMask);
+  if (e.walks.length) { mix(-9); for (const k of e.walks) { mix(k.job); mix(k.path ? k.path.length : -1); mix(k.plans); mix(k.goalX); mix(k.goalY); mix(k.walkState); } }
+  mix(e.job); mix(e.goTarget); mix(e.idle); mix(e.alive ? 1 : 0); mix(e.carryGood); mix(e.cooldownUntil); mix(e.exp); mix(e.suspended.length); mix(e.carryAmount); mix(e.amount); mix(e.reserved);
+  mix(e.needed.length); mix(e.outputs.length); mix(e.doorQueue.length); mix(e.door); mix(e.entering); mix(e.enterStep); mix(e.queue.length); mix(e.trainProgress);
+  for (const v of e.local) mix(v);
+  if (e.order) mix(e.order.placed ?? 0);
+  if (e.passengers.length) { mix(-7); for (const v of e.passengers) mix(v); }
 }
 
 /** step times when an object has no record (all base-game units share 5/6/7/8, odb.md 2.3) */

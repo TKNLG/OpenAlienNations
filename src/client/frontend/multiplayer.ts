@@ -28,6 +28,9 @@ import { t } from '../i18n.ts';
 import { edition, editionOf } from '../edition.ts';
 import { difficultyOf, DIFFICULTY_NORMAL } from '../../engine/world.ts';
 import { store } from '../storage.ts';
+import { download, packGzip } from '../saves.ts';
+import { BUILD_VERSION } from '../../net/version.ts';
+import type { ReportMeta } from '../../net/desync-report.ts';
 
 type View = 'name' | 'connection' | 'address' | 'sessions' | 'join-password' | 'new' | 'new-password' | 'race' | 'chat' | null;
 
@@ -36,8 +39,13 @@ type View = 'name' | 'connection' | 'address' | 'sessions' | 'join-password' | '
 type Mode = 'server' | 'lan' | 'direct';
 
 /** a line of the session list: the session, its host (LAN list) and why it cannot be joined */
-/** a box over the running game: a player left, the session ended, the states differ */
-interface Notice { text: string; then?: () => void }
+/** a box over the running game: a player left, the session ended, the states differ (`save`:
+ *  with "Bericht speichern", the desync report) */
+interface Notice { text: string; then?: () => void; save?: boolean }
+
+/** "Bericht speichern" waits this long at most for the report's agreed snapshot (about 10 s
+ *  after the desync at normal speed); then it takes one of the current tick */
+const REPORT_WAIT_MS = 30_000;
 
 /** the waiting box shows after this long without all players' commands (desktop-client.md 5.6) */
 const STALL_BOX_MS = 3000;
@@ -86,6 +94,9 @@ export class Multiplayer {
   /** the waiting box's buttons: Spiel beenden alone, or Entfernen as well */
   private stallDrop = false;
   private stallTimer: ReturnType<typeof setInterval> | null = null;
+  /** what a desync report adds about this machine and the start (no player names) */
+  private reportMeta: Omit<ReportMeta, 'slot' | 'edition'> | null = null;
+  private saving = false;
   private params: FreePlayParams = mpDefaults();
   private sessionName = '';
   private password = '';
@@ -541,8 +552,8 @@ export class Multiplayer {
   // ---------------------------------------------------------------- messages
 
   /** a box over the running game (the game goes on behind it); one at a time, in order */
-  private notice(text: string, then?: () => void): void {
-    this.notices.push({ text, then });
+  private notice(text: string, then?: () => void, save = false): void {
+    this.notices.push({ text, then, save });
     this.nextNotice();
   }
 
@@ -555,12 +566,38 @@ export class Multiplayer {
     this.stallBox?.close();
     if (this.app.fe.boxOpen) { this.noticeRetry = setTimeout(() => { this.noticeRetry = null; this.nextNotice(); }, 300); return; }
     this.shown = n;
-    this.app.fe.message(n.text, () => {
+    const done = () => {
       this.shown = null;
       this.notices = this.notices.filter(x => x !== n);
       n.then?.();
       this.nextNotice();
-    });
+    };
+    if (!n.save) { this.app.fe.message(n.text, done); return; }
+    const box: Panel = this.app.fe.panel(n.text, [
+      { label: t('Bericht speichern'), run: () => this.saveReport(box, n.text) },
+      { label: this.s(181), run: () => { box.close(); done(); } },
+    ]);
+  }
+
+  /** "Bericht speichern": the desync report as a download, once its agreed snapshot exists */
+  private saveReport(box: Panel, text: string): void {
+    const g = this.app.hostNow();
+    if (this.saving || !g || !this.reportMeta) return;
+    this.saving = true;
+    const since = Date.now(), meta = this.reportMeta;
+    const write = () => {
+      this.saving = false;
+      const r = g.desyncReport({ ...meta, created: new Date().toISOString() });
+      if (!r) { box.setText(`${text}\n${t('Kein Bericht: das Spiel ist schon beendet')}`); return; }
+      const name = `oan-desync-tick${r.desync?.tick ?? r.snapshot?.tick ?? 0}-slot${r.slot}.json.gz`;
+      void packGzip([JSON.stringify(r)]).then(b => { download(b, name); box.setText(`${text}\n${t('Gespeichert: {0}', name)}`); });
+    };
+    const wait = () => {
+      if (g.desyncReady || !this.playing || Date.now() - since > REPORT_WAIT_MS) { write(); return; }
+      box.setText(`${text}\n${t('Der Bericht wird erstellt …')}`);
+      setTimeout(wait, 250);
+    };
+    wait();
   }
 
   /**
@@ -610,7 +647,10 @@ export class Multiplayer {
     if (!this.playing) return false;
     if (m.t === 'gone') { this.notice(format(this.s(194), this.slotNames.get(m.slot) ?? '?')); return true; }
     if (m.t === 'desync') {
-      if (!this.desyncShown) { this.desyncShown = true; this.notice(t('Achtung: Spielstände weichen ab (Tick {0})', m.tick)); }
+      if (!this.desyncShown) {
+        this.desyncShown = true;
+        this.notice(`${t('Achtung: Spielstände weichen ab (Tick {0})', m.tick)}\n${t('Bitte speichert beide einen Bericht.')}`, undefined, true);
+      }
       return true;
     }
     if (m.t === 'error' && m.code === 'connect' && (m.message === LOST_HOST || m.message === LOST_SERVER)) {
@@ -718,6 +758,11 @@ export class Multiplayer {
       : (this.room?.players ?? []).map((p, i) => [i, p.name] as [number, string]));
     this.playing = true;
     this.desyncShown = false;
+    this.saving = false;
+    this.reportMeta = {
+      build: BUILD_VERSION, data: this.opts.data ?? null, engine: navigator.userAgent, created: '', slotRaces: slotRaces(seats),
+      start: { setup, seats: seats.map(x => ({ race: x.race, kind: x.kind, ...(x.kind === 'human' ? { slot: x.slot } : {}) })) },
+    };
     this.notices = [];
     this.shown = null;
     this.mySlot = you;

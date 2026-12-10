@@ -109,7 +109,20 @@ message box over the running game, which goes on behind it:
   On today's server the player who created the session is one player among others: when that
   player leaves, the rest play on.
 - **The states differ** (`desync`): a box with the tick, once per game; the game goes on
-  (it cannot be repaired).
+  (it cannot be repaired). The box asks both players to save a report ("Bericht speichern",
+  a `.json.gz` download; `src/net/desync-report.ts`). Lockstep records every batch with
+  commands as it applies it, and at each hash checkpoint the hash and its parts
+  (`World.digests`: random state, objects, scheduler, economy, trade, diplomacy, computer
+  players, ships, territory, ground). After the server's first desync message every player
+  takes a world snapshot at the same agreed tick, 100 ticks after the diverging checkpoint;
+  "Bericht speichern" waits for it (about 10 s at normal speed, at most 30 s, else it takes
+  the current tick and says so). The report names no players (slots and races only) and adds
+  the build, the data fingerprints and the browser engine. `tools/desync-diff.ts A B` compares
+  two reports: the machines, the first command that differs, the first checkpoint whose hash
+  differs with the parts behind it, and the snapshot fields. A real divergence spreads within
+  a few hundred ticks (a shifted random number gave 1,674 differing fields 100 ticks later),
+  so the checkpoint parts and "commands identical" are the main pointers; replaying the start
+  and the command log on two installs, tick by tick, is the step after that.
 - **Waiting for someone:** after 3 s without every player's commands for the next tick, a box
   names who is missing and counts the time ("Warte auf Bert (0:12)"), with the original's
   "Spiel beenden" (#69, behind the question #203). It closes when the game goes on, and gives

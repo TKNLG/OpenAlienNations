@@ -199,6 +199,10 @@ const TEXTS: Record<string, [string, string]> = {
   'Warte auf den Server': ['Waiting for the server', 'En attente du serveur'],
   'Warte auf den Gastgeber': ['Waiting for the host', "En attente de l'hôte"],
   'Entfernen': ['Remove', 'Retirer'],
+  'Bitte speichert beide einen Bericht.': ['Both players, please save a report.', 'Chaque joueur doit enregistrer un rapport.'],
+  'Bericht speichern': ['Save report', 'Enregistrer le rapport'],
+  'Der Bericht wird erstellt …': ['Creating the report …', 'Création du rapport …'],
+  'Kein Bericht: das Spiel ist schon beendet': ['No report: the game has already ended', 'Pas de rapport : la partie est déjà terminée'],
   'Ungültige Adresse': ['Invalid address', 'Adresse non valide'],
   // the lobby's error messages (src/server/lobby.ts sends them in German; translated on arrival)
   'Raum nicht verfügbar': ['Session not available', 'Session non disponible'],

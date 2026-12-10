@@ -6,6 +6,7 @@
 
 import type { World, Command } from '../engine/world.ts';
 import { INPUT_DELAY_TICKS, HASH_INTERVAL, type ClientMsg, type ServerMsg } from './protocol.ts';
+import { NetLog } from './desync-report.ts';
 
 export class Lockstep {
   readonly world: World;
@@ -18,8 +19,10 @@ export class Lockstep {
   private heard = new Set<number>();
   private local: Command[] = [];
   private sentUpTo: number;
-  /** set when the server reports diverging state hashes */
+  /** set when the server reports diverging state hashes (the latest report) */
   desync: { tick: number; hashes: Record<number, number> } | null = null;
+  /** what the game received and the checkpoints, for a desync report (desync-report.ts) */
+  readonly log = new NetLog();
 
   /** race controlled by each slot (commands carry the race as player id) */
   private slotRace: number[];
@@ -46,6 +49,7 @@ export class Lockstep {
       this.gone.add(m.slot);
     } else if (m.t === 'desync') {
       this.desync = { tick: m.tick, hashes: m.hashes };
+      this.log.desync(m, this.world);
     }
   }
 
@@ -90,12 +94,16 @@ export class Lockstep {
     const at = this.batches.get(t);
     if (at) {
       for (let s = 0; s < this.players; s++) {
-        for (const c of at.get(s) ?? []) this.world.schedule({ ...c, player: this.slotRace[s] }, t);
+        const cmds = at.get(s) ?? [];
+        this.log.applied(t, s, cmds);
+        for (const c of cmds) this.world.schedule({ ...c, player: this.slotRace[s] }, t);
       }
       this.batches.delete(t);
     }
     this.world.step();
-    if (this.world.tick % HASH_INTERVAL === 0) this.send({ t: 'hash', tick: this.world.tick, hash: this.world.hash() });
+    let hash: number | null = null;
+    if (this.world.tick % HASH_INTERVAL === 0) { hash = this.world.hash(); this.send({ t: 'hash', tick: this.world.tick, hash }); }
+    this.log.stepped(this.world, hash);
     return true;
   }
 }

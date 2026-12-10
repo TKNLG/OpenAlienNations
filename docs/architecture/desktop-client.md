@@ -834,7 +834,9 @@ First multiplayer release:
 - **Host leaving:** in a direct game it ends the game (documented). On a relay the host is just
   a member, so the lobby's existing hand-over to the next member applies.
 - **Desync:** a message plus "save a desync report" (start message, command log, hashes) for bug
-  reports.
+  reports. *Done (multiplayer.md "Leaving, lost connections, desyncs"), with a world snapshot
+  at a tick agreed by all players and the hash's parts at every checkpoint;
+  `tools/desync-diff.ts` compares two reports.*
 
 Later:
 
@@ -993,8 +995,8 @@ Smallest step first. Each phase has an exit test.
   every start search the registry and the drives for another install's music, about 1.3 s
   before the window appeared. The search now runs once per game folder and `config.json`
   remembers its result (`musicSearched`, `music`).
-- Open from 5.6 for the first internet release: the adaptive input delay and the desync
-  report. The stalled player screen is done: a box names who the game waits for, and after
+- Open from 5.6 for the first internet release: the adaptive input delay. The desync report
+  is done (the box's "Bericht speichern", `tools/desync-diff.ts`). The stalled player screen is done: a box names who the game waits for, and after
   10 s any waiting player can remove them. Checked with two desktop backends through the menus
   (`tools/mp_direct_browser_test.py`, the `stall...` scenarios), once with three players in the
   browser build (a scratch script: the two left kept identical hashes), and on a dead line in
