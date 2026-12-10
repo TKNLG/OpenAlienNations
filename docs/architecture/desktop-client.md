@@ -317,13 +317,19 @@ from. There are two ways:
   also send a UDP packet back. Tested 2026-12-10 against PHP 8.4 on loopback: it works,
   including the reply. On a shared plan it works only if the host lets inbound UDP reach PHP
   on those ports. Many plans block everything but TCP 80/443, or put a proxy or load balancer
-  in front of PHP that does not pass UDP on. Many also disable the socket functions. **This
-  needs one test on the actual web space** (a probe script and a small Node test client exist
-  as a test kit, outside the repo).
+  in front of PHP that does not pass UDP on. Many also disable the socket functions.
+  **Tested on the maintainer's web space (2026-12-10, PHP 8.4):** inbound UDP reached the script
+  on every port tried in the 40000..40099 range, with no proxy in front. The script saw the same
+  public port as Google's STUN server, and its UDP reply arrived. Each probe took 100 to 300 ms;
+  three probes at once all worked, and two probes on one port at once survived as well. The test
+  ran from one network only. That is enough for the web-space side, which is what was tested;
+  players' NATs are a separate question (above). The test kit (a probe script and a Node
+  client) lives outside the repo.
 - **Public STUN servers** (for example Google's and Cloudflare's): free, operated for WebRTC
   worldwide, used by every browser video call. The master hands out the current list
   (`GET /v1/config`), so a server that shuts down over the years is replaced on the web space
-  without a client release.
+  without a client release. They are the fallback: if the master later moves to a host that
+  blocks UDP, `GET /v1/config` reports the probe as unavailable and clients use the list.
 
 Tested 2026-12-10: a STUN client with `node:dgram` and no dependency is under 40 lines. Asking
 two servers from the same socket also tells the NAT's class (two ports on the web space are
@@ -461,6 +467,11 @@ Later:
 - `GET /v1/config`: the STUN server list, the latest version and the master's capabilities
   (whether its UDP probe works), so they can change without a client release.
 - `GET /v1/probe` (only if the web space passes the UDP test): the STUN replacement of 5.3a.
+  The client picks a random port in a fixed range and tries another on failure. The server
+  listens at most 3 s, keeps to a limit of probes per address and of probes at once (each one
+  holds a PHP worker for its duration), and sends its UDP reply only to the address a packet
+  with the nonce came from. The reply is no larger than that packet, so the probe cannot be
+  used to amplify traffic.
 - IP addresses and punch candidates are stored only while a session lives; nothing is logged
   beyond that.
 - Clients ask only while the internet list is open (the original refreshes every 7 s,
@@ -616,6 +627,6 @@ Each decision has a recommendation.
 6. **Mixed installs in one session:** allowed when the fingerprints match; today that covers
    the GOG languages and Gold in base games (recommended).
 7. **Code signing certificate:** optional; it reduces SmartScreen and antivirus warnings.
-8. **STUN:** the web space's own UDP probe if it passes the test (5.3a), otherwise public STUN
-   servers from a list the master hands out (recommended). Public servers mean their operators
-   see players' addresses during online play.
+8. **STUN:** the web space's own UDP probe, which passed the test on 2026-12-10 (5.3a), with
+   public STUN servers from the master's list as the fallback (recommended). Players' addresses
+   then reach third parties only when the fallback is used.
