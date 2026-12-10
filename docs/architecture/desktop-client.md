@@ -465,6 +465,34 @@ Results:
   therefore needs a relay, unless the host has a firewall rule and a router that does not
   filter by port.
 
+**Browser test on mobile data (2026-12-10).** Browsers cannot send plain UDP, but WebRTC makes
+the same STUN requests and punches holes the same way, so a test page stood in for the client on
+a phone. The setup:
+
+- host: an iPhone in Safari on mobile data (Wi-Fi, VPN and the system's private relay off);
+- joiner: Chrome on the Windows PC from the Windows test, behind the home router;
+- no relay (TURN) server configured, so a connection always means a direct path;
+- the page offered only public IPv4 addresses, as the game client would;
+- NAT class from two public STUN servers at different addresses.
+
+Results:
+
+- **Connected in 0.3 to 0.4 s**, round trip 45 ms, 20 of 20 test messages answered, over public
+  IPv4 on both sides.
+- **The mobile network's NAT was the easy kind:** both STUN servers saw the same outside port.
+  The phone had a public IPv4 address through the carrier's NAT (the browser hides the phone's
+  own address, so the number of NAT layers is unknown) and an IPv6 address as well.
+- The home router was easy as before and kept the port.
+
+What this means:
+
+- This was the browser's connection logic, not ours: both sides send checks at once and keep
+  retrying. How a NAT maps and filters belongs to the network, not the program, so the main
+  result carries over: this carrier's NAT does not stop punching to an easy home line.
+- It is one carrier at one moment; other carriers may use the hard kind. A laptop on a phone's
+  hotspot adds the phone's own NAT, which was not tested. The IPv6 path was not tried.
+- The test page lives outside the repo, like the lab scripts.
+
 What follows for the design:
 
 - **The host always sends first, in every mode.** Even when the host can be reached directly
