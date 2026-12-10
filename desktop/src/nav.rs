@@ -42,6 +42,11 @@ pub fn is_app_url(url: &str, port: u16) -> bool {
     url.starts_with(&app_prefix(port))
 }
 
+/// True for a `blob:` URL the page made itself: a file it offers as a download (a save export).
+pub fn is_app_blob(url: &str, port: u16) -> bool {
+    url.strip_prefix("blob:").is_some_and(|rest| is_app_url(rest, port))
+}
+
 /// True for `http`/`https` URLs that may be handed to the system browser.
 pub fn is_external_http(url: &str) -> bool {
     let lower_scheme = url.get(..8).map(str::to_ascii_lowercase).unwrap_or_default();
@@ -63,7 +68,7 @@ pub fn is_external_http(url: &str) -> bool {
 pub fn decide_navigation(url: &str, port: u16, back_or_forward: bool) -> NavDecision {
     if back_or_forward {
         NavDecision::Block
-    } else if is_app_url(url, port) {
+    } else if is_app_url(url, port) || is_app_blob(url, port) {
         NavDecision::Allow
     } else if is_external_http(url) {
         NavDecision::OpenExternal
@@ -174,6 +179,10 @@ mod tests {
         assert_eq!(decide_navigation("about:blank", port, false), NavDecision::Block);
         assert_eq!(decide_navigation("file:///C:/", port, false), NavDecision::Block);
         assert_eq!(decide_navigation("data:text/html,hi", port, false), NavDecision::Block);
+        // downloads of the page's own files (save export, Export all)
+        assert_eq!(decide_navigation("blob:http://127.0.0.1:40000/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed", port, false), NavDecision::Allow);
+        assert_eq!(decide_navigation("blob:http://127.0.0.1:40001/x", port, false), NavDecision::Block);
+        assert_eq!(decide_navigation("blob:https://example.org/x", port, false), NavDecision::Block);
     }
 
     #[test]

@@ -119,23 +119,48 @@ export const saves = {
 
   /** download a save as a .ansave file (gzip-compressed JSON) */
   async exportFile(save: SaveGame): Promise<void> {
-    const json = JSON.stringify({ magic: FILE_MAGIC, save });
-    const gz = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
-    const blob = await new Response(gz).blob();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${save.name.replace(/[^\p{L}\p{N} _-]+/gu, '_')}.ansave`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    download(await packGzip([JSON.stringify({ magic: FILE_MAGIC, save })]), `${save.name.replace(/[^\p{L}\p{N} _-]+/gu, '_')}.ansave`);
   },
 
   /** read a .ansave file and store it (its edition kept); returns the stored save */
   async importFile(file: File): Promise<SaveGame> {
-    const text = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    const data = JSON.parse(text) as { magic?: string; save?: SaveGame };
-    if (data.magic !== FILE_MAGIC || !data.save) throw new Error(t('Keine gültige Spielstand-Datei'));
-    const save = { ...data.save, id: newSaveId() };
-    await this.put(save);
-    return save;
+    const save = saveOfFile(await readGzipJson(file));
+    if (!save) throw new Error(t('Keine gültige Spielstand-Datei'));
+    return this.importSave(save);
+  },
+
+  /** store a save read from a .ansave file under a new id (its edition kept); returns the stored save */
+  async importSave(save: SaveGame): Promise<SaveGame> {
+    const copy = { ...save, id: newSaveId() };
+    await this.put(copy);
+    return copy;
   },
 };
+
+// ---------------------------------------------------------------- files (export, import, backup.ts)
+
+/** text parts gzip-compressed into one blob (the parts need not be one string: a backup's saves
+ *  stay separate strings) */
+export async function packGzip(parts: BlobPart[]): Promise<Blob> {
+  return new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+}
+
+/** offer a blob as a file download (the desktop window saves it to the user's Downloads folder) */
+export function download(blob: Blob, fileName: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/** the JSON inside a gzip-compressed file; throws when the file is not gzip or not JSON */
+export async function readGzipJson(file: Blob): Promise<unknown> {
+  return JSON.parse(await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text()) as unknown;
+}
+
+/** the save of a decoded .ansave file ({ magic, save }), or null when the data is not one */
+export function saveOfFile(data: unknown): SaveGame | null {
+  const d = data as { magic?: unknown; save?: unknown } | null;
+  return d && typeof d === 'object' && d.magic === FILE_MAGIC && d.save && typeof d.save === 'object' && !Array.isArray(d.save) ? d.save as SaveGame : null;
+}

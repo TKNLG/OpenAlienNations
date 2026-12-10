@@ -44,4 +44,11 @@ export const store = {
   removeItem(key: string): void {
     if (files) { files.delete(key); schedule(); } else localStorage.removeItem(key);
   },
+  /** every stored key (in the browser: all of the origin's localStorage, not only the game's) */
+  keys(): string[] {
+    if (files) return [...files.keys()];
+    const out: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== null) out.push(k); }
+    return out;
+  },
 };

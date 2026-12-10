@@ -6,7 +6,8 @@
 import { edition, type Edition } from '../edition.ts';
 import { store } from '../storage.ts';
 
-const KEY = 'an.settings';
+/** the stored options (one JSON object) */
+export const SETTINGS_KEY = 'an.settings';
 export const UI_SCALE_KEY = 'an.uiScale';
 export const UI_SCALES = [0, 1, 1.25, 1.5, 2, 3];
 
@@ -67,14 +68,14 @@ export function migrate(s: Settings): Settings {
 
 export function loadSettings(): Settings {
   try {
-    const raw = store.getItem(KEY);
+    const raw = store.getItem(SETTINGS_KEY);
     if (raw) return migrate({ ...DEFAULTS, ...JSON.parse(raw) as Partial<Settings> });
   } catch { /* storage unavailable or broken */ }
   return { ...DEFAULTS };
 }
 
 export function saveSettings(s: Settings): void {
-  try { store.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
+  try { store.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
 }
 
 /** the comfort options of the "Erweitert" menu (docs/roadmap.md "Enhanced Edition") */

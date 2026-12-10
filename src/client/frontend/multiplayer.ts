@@ -59,6 +59,8 @@ export class Multiplayer {
     this.sessionName = this.s(107);
     this.password = '';
     this.rooms = [];   // the edition may have changed since the last list
+    // the stored name again: an import (Export all) may have brought another one
+    try { this.name = store.getItem('an.name') ?? this.name; } catch { /* storage unavailable */ }
 
     this.nameScreen();
   }

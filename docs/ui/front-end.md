@@ -486,6 +486,22 @@ success the game returns to the options menu, on failure it shows the OK box
 **Quicksave (F12, single player only):** shows `#188` as an on-screen message for 5 s and saves
 to slot 001 without any dialog.
 
+**Import and export (our addition, not in the original):** browser storage is not permanent, so
+the load list has two more buttons in its bottom row: "Importieren" (190,505)-(395,525) and
+"Exportieren" (405,505)-(610,525), dv14pt brown / red, centred. "Importieren" opens one file
+picker for a single save (`.ansave`, stored under a new id) or a backup (`.anbackup`), then shows
+the list again; an OK box says when an imported save belongs to the other edition, and after a
+backup how many saves were added (and how many of them only the other edition lists), how many
+were already there, and whether settings and campaign progress were taken over.
+"Exportieren" turns the list into the export list (title "Spielstand exportieren" in
+(200,270)-(600,299)): a click on a line downloads that save as `.ansave`; the row then holds
+"Alles exportieren" (192,505)-(406,525), which downloads every save of both editions with the
+stored settings and campaign progress as one `.anbackup` file and confirms it in an OK box, and
+`#67 "Spiel laden"` (406,505)-(610,525), back to the load list (as "Zurück" there). The row is
+split a little differently from the load list's so that the German "Alles exportieren" (212 px)
+and the French "Charger la partie" (202 px) both fit. File format and import rules:
+`docs/architecture/desktop-client.md` 4.3.
+
 ### 3.11 In-game options menu (C)
 
 Opened with ESC or the disk icon of the side panel. The game is paused, the display switches to

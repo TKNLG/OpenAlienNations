@@ -278,8 +278,8 @@ the client's own error plus a hint to update the graphics driver.
     skipped, so a repeated import adds nothing; a save whose id is taken by another save (an
     autosave or quicksave slot in use) gets a new id and becomes an ordinary save. Settings:
     the imported value wins, except campaign progress, which only grows, and the options object,
-    merged field by field. The page applies the options and the UI scale at once; the
-    multiplayer name screen shows an imported name only after a restart.
+    merged field by field. The page applies the options, the UI scale and the player name
+    at once.
 - Security of the loopback listener:
   - the Host header must be `127.0.0.1:<port>`, which stops DNS rebinding;
   - the page's `/ws` must come from the app's own origin, so other local web pages cannot use it;
@@ -893,14 +893,13 @@ Smallest step first. Each phase has an exit test.
   the window, the page's in-game report and the window modes confirmed. Closing and a save
   across a restart not yet confirmed there.
 - Done in P0 since: the versions in `hello` and `welcome` (`src/net/version.ts`), the data
-  fingerprint and the cross-install sync test.
+  fingerprint and the cross-install sync test, the lobby limits of 5.6 (sizes, rates,
+  connections per address, handshake and idle times, the hash table; multiplayer.md "Limits"),
+  and Export all and Import (4.3). P0 is complete.
 - Found in the Windows test: a game folder without its own music (a CD or Gold install) made
   every start search the registry and the drives for another install's music, about 1.3 s
   before the window appeared. The search now runs once per game folder and `config.json`
   remembers its result (`musicSearched`, `music`).
-- Done in P0 since: the lobby limits of 5.6 (sizes, rates, connections per address, handshake
-  and idle times, the hash table; multiplayer.md "Limits").
-- Done in P0 since: Export all and Import (4.3).
 - Open from 5.6 for the first internet release: the stalled player screen, the adaptive input
   delay and the desync report.
 - P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,

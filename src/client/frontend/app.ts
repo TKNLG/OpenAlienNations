@@ -11,6 +11,7 @@ import type { GameSetup } from '../../net/protocol.ts';
 import type { NetClient } from '../net.ts';
 import type { Music } from '../audio.ts';
 import { saves, requestPersistence, type SaveGame, type SaveInfo } from '../saves.ts';
+import { exportAll, importSaveOrBackup, BACKUP_EXT } from '../backup.ts';
 import { describeGoal } from '../briefing.ts';
 import type { MenuAssets } from './assets.ts';
 import { FrontEnd, type Screen } from './layer.ts';
@@ -89,6 +90,8 @@ export class FrontEndApp {
   private speech: HTMLAudioElement | null = null;
   /** map files without a speech file (asked once) */
   private noSpeech = new Set<string>();
+  /** "Alles exportieren" is running (a second click meanwhile is ignored) */
+  private exporting = false;
   readonly mp: Multiplayer;
 
   constructor(fe: FrontEnd, music: Music, data: GameData, ready: Promise<GameHost>, version: string) {
@@ -756,31 +759,69 @@ export class FrontEndApp {
       else void this.loadSave(info.id, from);
     });
     list.setLines(infos.map((i, k) => ({ text: this.saveLine(i), value: k })));
-    // browser storage is not permanent: export / import .ansave files (our addition)
+    // browser storage is not permanent: export / import .ansave files (our addition); the export
+    // list's "Alles exportieren" writes every save and the settings into one backup (backup.ts)
     this.show([
       this.title(exportMode ? t('Spielstand exportieren') : this.s(67), exportMode ? R(200, 270, 600, 299) : undefined),
       list,
       this.back(R(340, 470, 460, 490), exportMode ? () => void this.loadList(from) : back),
-      this.button(R(190, 505, 395, 525), t('Importieren'), () => this.importSave(from)),
-      this.button(R(405, 505, 610, 525), exportMode ? this.s(67) : t('Exportieren'), () => void this.loadList(from, !exportMode)),
+      // the export list's row is split a little differently so that the German "Alles exportieren"
+      // (212 px in dv14pt) and the French "Charger la partie" (202 px) both fit unclipped
+      exportMode
+        ? this.button(R(192, 505, 406, 525), t('Alles exportieren'), () => void this.exportAll())
+        : this.button(R(190, 505, 395, 525), t('Importieren'), () => this.importSave(from)),
+      this.button(exportMode ? R(406, 505, 610, 525) : R(405, 505, 610, 525), exportMode ? this.s(67) : t('Exportieren'), () => void this.loadList(from, !exportMode)),
     ], back);
+  }
+
+  /** "Alles exportieren": every save of both editions plus settings and progress as one file */
+  private async exportAll(): Promise<void> {
+    if (this.exporting) return;
+    this.exporting = true;
+    try {
+      const r = await exportAll(this.version);
+      this.fe.message([t('Sicherung erstellt:'), r.file, t('Spielstände: {0}', r.saves), t('Einstellungen und Kampagnenfortschritt sind enthalten.')].join('\n'));
+    } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); } finally { this.exporting = false; }
   }
 
   private importSave(from: From): void {
     const inp = document.createElement('input');
     inp.type = 'file';
-    inp.accept = '.ansave';
+    inp.accept = `.ansave,${BACKUP_EXT}`;
     inp.onchange = async () => {
       const f = inp.files?.[0];
       if (!f) return;
       try {
-        const save = await saves.importFile(f);
+        const r = await importSaveOrBackup(f);
+        if (r.kind === 'backup' && r.settings > 0) this.reloadSettings();
         await this.loadList(from);
-        // a save of the other edition is kept but listed only there
-        if (editionOf(save) !== edition()) this.fe.message(t('Der Spielstand gehört zur Edition „{0}“ und erscheint nur dort.', editionName(editionOf(save))));
-      } catch (err) { this.fe.message(t('Fehler: {0}', errText(err))); }
+        const ed = edition(), other: Edition = ed === 'classic' ? 'enhanced' : 'classic';
+        if (r.kind === 'save') {
+          // a save of the other edition is kept but listed only there
+          if (editionOf(r.save) !== ed) this.fe.message(t('Der Spielstand gehört zur Edition „{0}“ und erscheint nur dort.', editionName(editionOf(r.save))));
+          return;
+        }
+        const lines = [t('Sicherung eingelesen.'), t('Spielstände hinzugefügt: {0}', r.added.length)];
+        const elsewhere = r.added.filter(s => editionOf(s) !== ed).length;
+        if (elsewhere) lines.push(t('Davon nur in der Edition „{0}“ sichtbar: {1}', editionName(other), elsewhere));
+        if (r.skipped) lines.push(t('Schon vorhanden: {0}', r.skipped));
+        if (r.settings) lines.push(t('Einstellungen und Kampagnenfortschritt übernommen.'));
+        this.fe.message(lines.join('\n'));
+      } catch (err) {
+        // a backup's settings are written before its saves: they may be in even when a save failed
+        this.reloadSettings();
+        this.fe.message(t('Fehler: {0}', errText(err)));
+      }
     };
     inp.click();
+  }
+
+  /** after an import replaced stored settings: use the options object and the side-panel scale
+   *  now (otherwise the next option change would write the old object back) */
+  private reloadSettings(): void {
+    this.settings = loadSettings();
+    this.applySettings();
+    window.dispatchEvent(new Event('resize'));
   }
 
   private async loadSave(id: string, from: From): Promise<void> {

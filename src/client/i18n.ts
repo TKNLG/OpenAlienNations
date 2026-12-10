@@ -114,6 +114,18 @@ const TEXTS: Record<string, [string, string]> = {
   'Spielstand exportieren': ['Export save game', 'Exporter une partie'],
   'Importieren': ['Import', 'Importer'],
   'Exportieren': ['Export', 'Exporter'],
+  // "Alles exportieren" and the import of its backup file (backup.ts)
+  'Alles exportieren': ['Export all', 'Tout exporter'],
+  'Sicherung erstellt:': ['Backup created:', 'Copie de sauvegarde créée :'],
+  'Spielstände: {0}': ['Save games: {0}', 'Parties : {0}'],
+  'Einstellungen und Kampagnenfortschritt sind enthalten.': ['Settings and campaign progress are included.', 'Options et progression des campagnes incluses.'],
+  'Sicherung eingelesen.': ['Backup imported.', 'Copie de sauvegarde importée.'],
+  'Spielstände hinzugefügt: {0}': ['Save games added: {0}', 'Parties ajoutées : {0}'],
+  'Davon nur in der Edition „{0}“ sichtbar: {1}': ['Of these, listed only in the edition “{0}”: {1}', 'Dont, visibles dans « {0} » seulement : {1}'],
+  'Schon vorhanden: {0}': ['Already there: {0}', 'Déjà présentes : {0}'],
+  'Einstellungen und Kampagnenfortschritt übernommen.': ['Settings and campaign progress taken over.', 'Options et progression des campagnes reprises.'],
+  'Die Sicherung stammt aus einer neueren Version des Spiels.': ['The backup comes from a newer version of the game.', "La copie de sauvegarde provient d'une version plus récente du jeu."],
+  'Keine gültige Spielstand- oder Sicherungsdatei': ['Not a valid save game or backup file', 'Fichier de partie ou de copie de sauvegarde non valide'],
 
   // briefing: the decoded mission goals (frontend/app.ts, briefing.ts)
   'Missionsziele:': ['Mission goals:', 'Objectifs de la mission :'],
