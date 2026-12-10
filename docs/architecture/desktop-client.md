@@ -861,6 +861,18 @@ original otherwise.
 
 Smallest step first. Each phase has an exit test.
 
+**Status (2026-12-10, branch `desktop-client`):**
+- Done: the backend's desktop mode (4.5: events, stdin answers, folder lookup, loopback gate,
+  file storage), the page's storage interface and window integration, the window host for
+  Windows (`desktop/`), and a cross-build of the Windows backend (`build-sea.mjs --node`).
+  Tested: the backend under `node --test` and in headless Chromium posing as the window; the
+  host's logic under `cargo test`, its dialogs and backend handling under Wine. Not yet run on
+  Windows with WebView2.
+- Open in P0: Export all and Import, the protocol version in `hello`, the data fingerprint,
+  the lobby hardening and the cross-install sync test.
+- Open in P1: the CI job and the release zip (MSVC build, which links the WebView2 loader
+  statically), `THIRD-PARTY.txt`, the measurements of 4.4.
+
 **P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
 - Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends
   when its parent goes away.
