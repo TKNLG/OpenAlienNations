@@ -58,6 +58,8 @@ import { Slot, cursorCss, selectionHasFighters, selectionHasHunters, worldCursor
 import type { Command as WorldCommand } from '../engine/world.ts';
 import { UiImages, loadFonts, type BitmapFont, type FontName } from './ui-assets.ts';
 import { startFrontEnd, openGameMenu, openRenameDialog, FREEPLAY_CAMPAIGN, applyFreePlay } from './frontend/index.ts';
+import { store, initStorage } from './storage.ts';
+import { installDesktopKeys } from './desktop.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const status = (msg: string) => { $('status').textContent = msg; };
@@ -1295,7 +1297,10 @@ async function useGameLanguage(): Promise<void> {
 
 async function main(): Promise<void> {
   localizePage(true);   // browser language until the game data is known
-  const info = await (await fetch('/api/info')).json() as { gameData: boolean; version?: string; exes?: string[] };
+  installDesktopKeys(); // F11 / Alt+Enter in the desktop window
+  const info = await (await fetch('/api/info')).json() as { gameData: boolean; version?: string; exes?: string[]; desktop?: boolean };
+  // the desktop window keeps settings and saves in files (storage.ts); before anything reads them
+  await initStorage(info.desktop === true);
   // the game's own mouse cursors, from its executable (docs/ui/cursors.md 7); CSS keywords until then
   void loadCursors(info.exes ?? EXE_CANDIDATES);
   if (!info.gameData) {
@@ -1415,7 +1420,7 @@ function setupSaves(game: Game): void {
 function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectElement): void {
   const net = new NetClient();
   const panel = $('lobby'), list = $('rooms'), roomBox = $('room'), nameIn = $<HTMLInputElement>('pname');
-  try { nameIn.value = localStorage.getItem('an.name') ?? ''; } catch { /* storage unavailable */ }
+  try { nameIn.value = store.getItem('an.name') ?? ''; } catch { /* storage unavailable */ }
   let inRoom: RoomInfo | null = null, you = -1;
   const render = (rooms: RoomInfo[] | null) => {
     if (inRoom) {
@@ -1459,7 +1464,7 @@ function setupLobby(game: Game, campSel: HTMLSelectElement, missSel: HTMLSelectE
   });
   const connect = async () => {
     const name = nameIn.value.trim() || t('Spieler');
-    try { localStorage.setItem('an.name', name); } catch { /* storage unavailable */ }
+    try { store.setItem('an.name', name); } catch { /* storage unavailable */ }
     await net.connect(name);
   };
   $('mp').onclick = async () => {

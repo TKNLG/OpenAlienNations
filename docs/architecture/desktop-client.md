@@ -315,9 +315,9 @@ output, which the host appends to its log.
 - `GET /api/info` adds `"desktop": true`;
 - `GET` and `PUT /api/settings`: one JSON object of string keys and values, today's
   `localStorage` entries;
-- `GET /api/saves` (the list), `GET`, `PUT` and `DELETE /api/saves/<id>` (`id` matches
-  `[A-Za-z0-9-]{1,64}`; the body is the save as JSON). Each save is stored as
-  `saves/<id>.ansave` in the export format of `saves.ts`.
+- `GET /api/saves` (the list), `GET`, `PUT` and `DELETE /api/saves/<id>` (`id`: up to 64
+  letters, digits, `-` and `.`, no `..` and no Windows device name; the body is the save as
+  JSON). Each save is stored as `saves/<id>.ansave` in the export format of `saves.ts`.
 
 **Storage folder:** `%APPDATA%\OpenAlienNations` on Windows, `$XDG_CONFIG_HOME/openaliennations`
 (else `~/.config/openaliennations`) on Linux, as `config.json` today. With a `portable` file

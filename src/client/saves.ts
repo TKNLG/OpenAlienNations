@@ -1,9 +1,11 @@
 // Savegames in the browser: IndexedDB (large, async, binary-friendly) with export/import as
-// gzip-compressed files so players can keep backups outside the browser.
+// gzip-compressed files so players can keep backups outside the browser. In the desktop window
+// the backend keeps them as .ansave files instead (storage.ts, /api/saves).
 
 import type { Edition, WorldSnapshot } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
 import { t } from './i18n.ts';
+import { usesFiles } from './storage.ts';
 
 export interface SaveGame {
   id: string;
@@ -76,20 +78,44 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
   }));
 }
 
+/** the desktop backend's save files (docs/architecture/desktop-client.md 4.5) */
+async function api<T>(method: string, id?: string, body?: unknown): Promise<T> {
+  const what = method === 'GET' ? t('Lesen fehlgeschlagen') : t('Speichern fehlgeschlagen');
+  let r: Response;
+  try {
+    r = await fetch(`/api/saves${id === undefined ? '' : `/${encodeURIComponent(id)}`}`,
+      { method, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (err) { throw storageError(what, err); }
+  if (method === 'GET' && r.status === 404) return undefined as T;
+  if (!r.ok) throw storageError(what, new Error(`HTTP ${r.status}`));
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
 /** ask the browser not to evict our storage under disk pressure (best effort) */
 export async function requestPersistence(): Promise<boolean> {
+  if (usesFiles()) return true;
   try { return await navigator.storage?.persist?.() ?? false; } catch { return false; }
 }
 
 export const saves = {
   async list(): Promise<SaveInfo[]> {
+    if (usesFiles()) return api<SaveInfo[]>('GET');
     const all = await run<SaveGame[]>('readonly', s => s.getAll() as IDBRequest<SaveGame[]>);
     return all.map(({ id, name, savedAt, mission, edition }) => ({ id, name, savedAt, mission, edition }))
       .sort((a, b) => b.savedAt - a.savedAt);
   },
-  async put(save: SaveGame): Promise<void> { await run('readwrite', s => s.put(save)); },
-  async get(id: string): Promise<SaveGame | undefined> { return run<SaveGame | undefined>('readonly', s => s.get(id) as IDBRequest<SaveGame | undefined>); },
-  async remove(id: string): Promise<void> { await run('readwrite', s => s.delete(id)); },
+  async put(save: SaveGame): Promise<void> {
+    if (usesFiles()) { await api('PUT', save.id, save); return; }
+    await run('readwrite', s => s.put(save));
+  },
+  async get(id: string): Promise<SaveGame | undefined> {
+    if (usesFiles()) return api<SaveGame | undefined>('GET', id);
+    return run<SaveGame | undefined>('readonly', s => s.get(id) as IDBRequest<SaveGame | undefined>);
+  },
+  async remove(id: string): Promise<void> {
+    if (usesFiles()) { await api('DELETE', id); return; }
+    await run('readwrite', s => s.delete(id));
+  },
 
   /** download a save as a .ansave file (gzip-compressed JSON) */
   async exportFile(save: SaveGame): Promise<void> {

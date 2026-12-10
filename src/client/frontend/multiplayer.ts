@@ -22,6 +22,7 @@ import { errText, type FrontEndApp, type GameHost } from './app.ts';
 import { t } from '../i18n.ts';
 import { edition, editionOf } from '../edition.ts';
 import { difficultyOf, DIFFICULTY_NORMAL } from '../../engine/world.ts';
+import { store } from '../storage.ts';
 
 type View = 'name' | 'sessions' | 'join-password' | 'new' | 'new-password' | 'race' | 'chat' | null;
 
@@ -47,7 +48,7 @@ export class Multiplayer {
 
   constructor(app: FrontEndApp) {
     this.app = app;
-    try { this.name = localStorage.getItem('an.name') ?? ''; } catch { /* storage unavailable */ }
+    try { this.name = store.getItem('an.name') ?? ''; } catch { /* storage unavailable */ }
   }
 
   private get s() { return (id: number) => this.app.s(id); }
@@ -104,7 +105,7 @@ export class Multiplayer {
 
   private async connect(name: string): Promise<void> {
     this.name = name;
-    try { localStorage.setItem('an.name', name); } catch { /* storage unavailable */ }
+    try { store.setItem('an.name', name); } catch { /* storage unavailable */ }
     try {
       if (!this.net) { this.net = new NetClient(); this.net.on(m => this.onMessage(m)); }
       await this.net.connect(name);

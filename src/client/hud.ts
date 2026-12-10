@@ -18,6 +18,7 @@ import { marketPagesAllowed } from './hud-pages-trade.ts';
 import { isTransport, isTrader, isMarketLike } from './addon-ui.ts';
 import { generatedPortrait, requestHdPortrait, requestHdUiIcon } from './hd-icons.ts';
 import { tintRgba, lookOf, type Tint } from './ui-tint.ts';
+import { store } from './storage.ts';
 
 export const PANEL_W = 192;
 export const PANEL_H = 768;
@@ -185,16 +186,16 @@ export class Hud {
     try {
       const q = new URLSearchParams(location.search).get('ui');
       if (q) return Number(q) || 0;
-      return Number(localStorage.getItem(UI_SCALE_KEY) ?? 0) || 0;
+      return Number(store.getItem(UI_SCALE_KEY) ?? 0) || 0;
     } catch { return 0; }
   }
-  static set userScale(v: number) { try { localStorage.setItem(UI_SCALE_KEY, String(v)); } catch { /* storage unavailable */ } }
+  static set userScale(v: number) { try { store.setItem(UI_SCALE_KEY, String(v)); } catch { /* storage unavailable */ } }
 
   /** crisp mode: whole-number UI scale, no smoothing (pixel-exact original art) */
   static get crisp(): boolean {
-    try { return new URLSearchParams(location.search).has('crisp') || localStorage.getItem('an.uiCrisp') === '1'; } catch { return false; }
+    try { return new URLSearchParams(location.search).has('crisp') || store.getItem('an.uiCrisp') === '1'; } catch { return false; }
   }
-  static set crisp(v: boolean) { try { localStorage.setItem('an.uiCrisp', v ? '1' : '0'); } catch { /* storage unavailable */ } }
+  static set crisp(v: boolean) { try { store.setItem('an.uiCrisp', v ? '1' : '0'); } catch { /* storage unavailable */ } }
 
   /** css width taken by the panel */
   get width(): number { return Math.round(PANEL_W * this.scale); }

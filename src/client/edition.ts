@@ -6,6 +6,7 @@
 
 import type { Edition } from '../engine/world.ts';
 import { t, type Lang } from './i18n.ts';
+import { store } from './storage.ts';
 
 export type { Edition } from '../engine/world.ts';
 
@@ -38,13 +39,13 @@ const KEY = 'an.edition';
 /** the edition chosen last time, to mark it on the edition screen; null = never chosen */
 export function rememberedEdition(): Edition | null {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = store.getItem(KEY);
     return v === 'classic' || v === 'enhanced' ? v : null;
   } catch { return null; }
 }
 
 export function rememberEdition(e: Edition): void {
-  try { localStorage.setItem(KEY, e); } catch { /* storage unavailable */ }
+  try { store.setItem(KEY, e); } catch { /* storage unavailable */ }
 }
 
 // ---------------------------------------------------------------- saves

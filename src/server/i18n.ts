@@ -143,6 +143,13 @@ const en = {
   saveFailed: (file: string, err: string) => `! could not save ${file}: ${err}`,
   noFolder: 'No game folder chosen, so the game cannot start. Run it again to choose the folder.',
 
+  // the desktop window's own dialogs (desktop.ts; `{0}` is filled in by the window host)
+  hostUseFolder: 'Found Alien Nations here:\n{0}\n\nUse this folder?',
+  hostCloseInGame: 'A game is running. Quit anyway? Everything since your last save will be lost.',
+  hostWebview2Missing: 'The game window needs Microsoft Edge WebView2, which is missing on this computer.\n\n'
+    + 'Open the download page now? Install WebView2 from there, then start the game again.',
+  hostBackendFailed: 'The game stopped unexpectedly. The log files are in this folder:\n{0}',
+
   // starting the server
   soundtrack: (dir: string, n: number) => `soundtrack: ${dir} (${n} tracks)`,
   hdPack: (where: string) => `HD pack: ${where}`,
@@ -215,6 +222,12 @@ const de: Strings = {
   saveFailed: (file: string, err: string) => `! Konnte ${file} nicht speichern: ${err}`,
   noFolder: 'Kein Spielordner gewählt, daher kann das Spiel nicht starten. Starte es erneut, um den Ordner zu wählen.',
 
+  hostUseFolder: 'Alien Nations wurde hier gefunden:\n{0}\n\nDiesen Ordner verwenden?',
+  hostCloseInGame: 'Ein Spiel läuft. Trotzdem beenden? Alles seit dem letzten Speichern geht verloren.',
+  hostWebview2Missing: 'Das Spielfenster braucht Microsoft Edge WebView2, das auf diesem Computer fehlt.\n\n'
+    + 'Jetzt die Download-Seite öffnen? Installiere WebView2 von dort und starte das Spiel dann erneut.',
+  hostBackendFailed: 'Das Spiel wurde unerwartet beendet. Die Protokolldateien liegen in diesem Ordner:\n{0}',
+
   soundtrack: (dir: string, n: number) => `Soundtrack: ${dir} (${n} Titel)`,
   hdPack: (where: string) => `HD-Paket: ${where}`,
   builtIn: 'eingebaut',
@@ -283,6 +296,12 @@ const fr: Strings = {
   saved: (file: string) => `Ton choix est enregistré dans ${file} (lance avec --setup pour choisir à nouveau).`,
   saveFailed: (file: string, err: string) => `! impossible d'enregistrer ${file} : ${err}`,
   noFolder: "Aucun dossier de jeu choisi, le jeu ne peut donc pas démarrer. Relance-le pour choisir le dossier.",
+
+  hostUseFolder: 'Alien Nations a été trouvé ici :\n{0}\n\nUtiliser ce dossier ?',
+  hostCloseInGame: 'Une partie est en cours. Quitter quand même ? Tout ce qui suit ta dernière sauvegarde sera perdu.',
+  hostWebview2Missing: "La fenêtre du jeu a besoin de Microsoft Edge WebView2, absent de cet ordinateur.\n\n"
+    + 'Ouvrir la page de téléchargement maintenant ? Installe WebView2 depuis cette page, puis relance le jeu.',
+  hostBackendFailed: "Le jeu s'est arrêté de façon inattendue. Les fichiers journaux se trouvent dans ce dossier :\n{0}",
 
   soundtrack: (dir: string, n: number) => `bande-son : ${dir} (${n} morceaux)`,
   hdPack: (where: string) => `pack HD : ${where}`,

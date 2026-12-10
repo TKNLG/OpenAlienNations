@@ -8,14 +8,26 @@ declare const process: {
   platform: string;
   title: string;
   execPath: string;
-  stdin: { isTTY?: boolean };
+  stdin: {
+    isTTY?: boolean;
+    setEncoding(enc: 'utf8'): void;
+    on(ev: 'data', cb: (chunk: string) => void): void;
+    on(ev: 'end' | 'close', cb: () => void): void;
+    on(ev: 'error', cb: (err: Error) => void): void;
+  };
   stdout: { isTTY?: boolean; write(s: string): boolean };
   /** Node >= 22.3 / 20.16 */
   getBuiltinModule?: (id: string) => unknown;
 };
 
 declare module 'node:http' {
-  export interface IncomingMessage { url?: string; method?: string; headers: Record<string, string | undefined>; }
+  export interface IncomingMessage {
+    url?: string; method?: string; headers: Record<string, string | undefined>;
+    on(ev: 'data', cb: (chunk: Uint8Array) => void): void;
+    on(ev: 'end', cb: () => void): void;
+    on(ev: 'error', cb: (err: Error) => void): void;
+    destroy(err?: Error): void;
+  }
   export interface ServerResponse {
     headersSent: boolean;
     setHeader(name: string, value: string | number): void;
@@ -38,7 +50,9 @@ declare module 'node:fs' {
   export function readFileSync(path: string | URL): Uint8Array;
   export function readFileSync(path: string | URL, enc: 'utf8'): string;
   export function readdirSync(path: string): string[];
-  export function writeFileSync(path: string, data: string): void;
+  export function writeFileSync(path: string, data: string | Uint8Array): void;
+  export function renameSync(from: string, to: string): void;
+  export function unlinkSync(path: string): void;
   export function mkdirSync(path: string, opt?: { recursive?: boolean }): void;
   export function mkdtempSync(prefix: string): string;
   export function rmSync(path: string, opt?: { recursive?: boolean; force?: boolean }): void;
@@ -67,7 +81,8 @@ declare module 'node:child_process' {
     encoding: 'utf8'; windowsHide?: boolean; maxBuffer?: number; stdio?: unknown; timeout?: number; env?: Record<string, string | undefined>;
   }): SpawnSyncResult;
   export function spawn(cmd: string, args: string[], opt?: {
-    detached?: boolean; stdio?: 'ignore'; windowsHide?: boolean; windowsVerbatimArguments?: boolean;
+    detached?: boolean; stdio?: 'ignore' | string[]; windowsHide?: boolean; windowsVerbatimArguments?: boolean;
+    env?: Record<string, string | undefined>;
   }): { on(ev: 'error', cb: (err: Error) => void): void; unref(): void };
 }
 
@@ -79,6 +94,12 @@ declare module 'node:readline' {
 declare module 'node:url' { export function fileURLToPath(u: string | URL): string; }
 declare module 'node:crypto' {
   export function createHash(alg: string): { update(d: Uint8Array): { digest(enc: 'hex' | 'base64'): string } };
+  export function randomBytes(n: number): Uint8Array & { toString(enc: 'hex'): string };
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
+}
+declare module 'node:zlib' {
+  export function gzipSync(data: Uint8Array | string): Uint8Array;
+  export function gunzipSync(data: Uint8Array): Uint8Array;
 }
 declare module 'node:test' {
   export function test(name: string, opt: { skip?: boolean | string }, fn: () => void | Promise<void>): void;

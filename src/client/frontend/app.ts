@@ -22,6 +22,7 @@ import { Multiplayer } from './multiplayer.ts';
 import { setHdMode } from '../ui-assets.ts';
 import { t, type TextError } from '../i18n.ts';
 import { edition, setEdition, editionName, editionOf, rememberedEdition, rememberEdition, specialSaveId } from '../edition.ts';
+import { inDesktopWindow, displayMode, setDisplayMode, nextDisplayMode, hostInGame, hostQuit, type DisplayMode } from '../desktop.ts';
 
 /** what the front end needs from the running game (implemented by the Game class in main.ts) */
 export interface GameHost {
@@ -72,7 +73,12 @@ export class FrontEndApp {
   settings: Settings;
   private version: string;
   private session: Session | null = null;
-  private inGame = false;
+  private inGameNow = false;
+  /** a game runs (the desktop window asks before closing while it does) */
+  private get inGame(): boolean { return this.inGameNow; }
+  private set inGame(v: boolean) {
+    if (v !== this.inGameNow) { this.inGameNow = v; hostInGame(v); }
+  }
   /** mission end detection is armed only once the player owns something (free play maps are empty) */
   private armed = false;
   private free: FreePlayParams = spDefaults();
@@ -192,8 +198,10 @@ export class FrontEndApp {
     ]);
   }
 
-  /** "Spiel verlassen" of the edition screen: a browser tab cannot quit; try to close it, else say so */
+  /** "Spiel verlassen" of the edition screen: the desktop window closes; a browser tab cannot
+   *  quit, so try to close it, else say so */
   private quit(): void {
+    if (inDesktopWindow()) { hostQuit(); return; }
     window.close();
     setTimeout(() => this.fe.message(t('Du kannst das Browserfenster jetzt schließen.')), 200);
   }
@@ -622,13 +630,24 @@ export class FrontEndApp {
     const onOff = (v: boolean) => this.s(v ? 80 : 81);
     const scale = getUiScale();
     const scaleText = scale === 0 ? t('Auto') : `${Math.round(scale * 100)} %`;
-    this.show([
-      this.title(this.s(88)),
+    // the desktop window has its own modes (desktop.ts); a browser has the Fullscreen API
+    const modeName: Record<DisplayMode, string> = { maximized: t('Maximiert'), window: t('Normal'), fullscreen: t('Rahmenlos') };
+    const screenRow = inDesktopWindow() ? [
+      this.label(R(230, 320, 539, 350), t('Fenster:')),
+      this.value(R(420, 320, 585, 350), modeName[displayMode()], () => {
+        setDisplayMode(nextDisplayMode(displayMode()));
+        setTimeout(again, 150);
+      }),
+    ] : [
       this.label(R(230, 320, 539, 350), t('Vollbild:')),
       this.value(R(470, 320, 585, 350), onOff(!!document.fullscreenElement), () => {
         const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
         p.catch(() => {}).finally(() => setTimeout(again, 100));
       }),
+    ];
+    this.show([
+      this.title(this.s(88)),
+      ...screenRow,
       this.label(R(230, 350, 539, 380), this.s(90)),
       this.value(R(540, 350, 585, 380), onOff(st.alphaShadows), () => { st.alphaShadows = !st.alphaShadows; this.changed(); again(); }),
       this.label(R(230, 380, 439, 410), t('Bedienleiste:')),

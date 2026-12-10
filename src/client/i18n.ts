@@ -68,6 +68,10 @@ const TEXTS: Record<string, [string, string]> = {
   // settings (frontend/app.ts): labels next to the original's own
   'Erweitert': ['Enhanced', 'Avancé'],
   'Vollbild:': ['Full screen:', 'Plein écran :'],
+  // the desktop window's mode (desktop.ts): maximised framed window, normal window, borderless full screen
+  'Fenster:': ['Window:', 'Fenêtre :'],
+  'Maximiert': ['Maximised', 'Maximisée'],
+  'Rahmenlos': ['Borderless', 'Sans bordure'],
   'Bedienleiste:': ['Side panel:', 'Barre latérale :'],
   'Auto': ['Auto', 'Auto'],
   'HD-Grafik:': ['HD graphics:', 'Graphismes HD :'],

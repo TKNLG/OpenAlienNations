@@ -1,9 +1,10 @@
 // Stored options and campaign progress (docs/ui/front-end.md 3.9 "All options", 4.1, 5).
-// Kept in localStorage (wrapped in try/catch: storage may be unavailable). The side-panel UI
+// Kept in localStorage, or the desktop backend's settings.json (storage.ts; wrapped in try/catch: storage may be unavailable). The side-panel UI
 // scale lives under its own key 'an.uiScale' (read by the side panel). The comfort options exist
 // only in the Enhanced Edition (comfortOn); campaign progress is kept per edition (progressKey).
 
 import { edition, type Edition } from '../edition.ts';
+import { store } from '../storage.ts';
 
 const KEY = 'an.settings';
 export const UI_SCALE_KEY = 'an.uiScale';
@@ -66,14 +67,14 @@ export function migrate(s: Settings): Settings {
 
 export function loadSettings(): Settings {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (raw) return migrate({ ...DEFAULTS, ...JSON.parse(raw) as Partial<Settings> });
   } catch { /* storage unavailable or broken */ }
   return { ...DEFAULTS };
 }
 
 export function saveSettings(s: Settings): void {
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
+  try { store.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable */ }
 }
 
 /** the comfort options of the "Erweitert" menu (docs/roadmap.md "Enhanced Edition") */
@@ -86,11 +87,11 @@ export type ComfortKey = 'selectionRings' | 'smoothMovement' | 'cursorHints' | '
 export function comfortOn(key: ComfortKey, s: Settings = loadSettings()): boolean { return edition() === 'enhanced' && s[key] === true; }
 
 export function getUiScale(): number {
-  try { const v = Number(localStorage.getItem(UI_SCALE_KEY) ?? 0); return UI_SCALES.includes(v) ? v : 0; } catch { return 0; }
+  try { const v = Number(store.getItem(UI_SCALE_KEY) ?? 0); return UI_SCALES.includes(v) ? v : 0; } catch { return 0; }
 }
 
 export function setUiScale(v: number): void {
-  try { localStorage.setItem(UI_SCALE_KEY, String(v)); } catch { /* storage unavailable */ }
+  try { store.setItem(UI_SCALE_KEY, String(v)); } catch { /* storage unavailable */ }
   // the side panel re-reads the scale on resize
   window.dispatchEvent(new Event('resize'));
 }
@@ -107,7 +108,7 @@ export function progressKey(campaign: string, e: Edition): string { return e ===
 /** highest mission index the player may choose in this campaign of an edition */
 export function getProgress(campaign: string, e: Edition): number {
   try {
-    const v = localStorage.getItem(progressKey(campaign, e));
+    const v = store.getItem(progressKey(campaign, e));
     if (v !== null && Number.isFinite(Number(v))) return Math.max(progressDefault(campaign), Number(v));
   } catch { /* storage unavailable */ }
   return progressDefault(campaign);
@@ -116,5 +117,5 @@ export function getProgress(campaign: string, e: Edition): number {
 /** winning mission i: progress = max(progress, i + 1) */
 export function recordWin(campaign: string, index: number, e: Edition): void {
   const p = Math.max(getProgress(campaign, e), index + 1);
-  try { localStorage.setItem(progressKey(campaign, e), String(p)); } catch { /* storage unavailable */ }
+  try { store.setItem(progressKey(campaign, e), String(p)); } catch { /* storage unavailable */ }
 }

@@ -6,6 +6,8 @@
 // 'game' plays the FIRST..LAST playlist and resumes where it was after a visit to the menu;
 // 'off' (loading screen, videos) is silent.
 
+import { store } from './storage.ts';
+
 type Mode = 'menu' | 'game' | 'off';
 
 export class Music {
@@ -22,7 +24,7 @@ export class Music {
 
   constructor() {
     this.el.addEventListener('ended', () => { if (this.mode === 'game') this.next(); });
-    try { this.enabled = localStorage.getItem('an.music') !== 'off'; } catch { /* storage unavailable */ }
+    try { this.enabled = store.getItem('an.music') !== 'off'; } catch { /* storage unavailable */ }
     const kick = () => { window.removeEventListener('pointerdown', kick); window.removeEventListener('keydown', kick); this.started = true; this.apply(); };
     window.addEventListener('pointerdown', kick);
     window.addEventListener('keydown', kick);
@@ -44,7 +46,7 @@ export class Music {
   setEnabled(on: boolean): void {
     if (on === this.enabled) return;
     this.enabled = on;
-    try { localStorage.setItem('an.music', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
+    try { store.setItem('an.music', on ? 'on' : 'off'); } catch { /* storage unavailable */ }
     if (on) this.apply(); else this.el.pause();
   }
 

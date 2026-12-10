@@ -25,6 +25,8 @@ import { acceptUpgrade } from './ws.ts';
 import { Lobby } from './lobby.ts';
 import { embeddedAssets, type Embedded } from './embedded.ts';
 import { resolveGameFolder, lanAddresses, openBrowser, hasGui, waitForEnter, configPath } from './launcher.ts';
+import { emit, HostInput, newToken, gateRequest, upgradeAllowed, hostTexts, desktopGameFolder, type Gate } from './desktop.ts';
+import { Storage, storageFolder, validSaveId, SETTINGS_LIMIT, SAVE_LIMIT } from './storage.ts';
 import { tr, configureLang, langArg, badLangValue, intlLocale, windowsUiCulture } from './i18n.ts';
 
 interface Options {
@@ -32,6 +34,10 @@ interface Options {
   /** given on the command line or in the environment (not a default) */
   gameGiven: boolean; portGiven: boolean; hostGiven: boolean;
   setup: boolean; browser: 'auto' | 'yes' | 'no';
+  /** started by the desktop window host (desktop.ts): loopback only, events on stdout */
+  desktop: boolean;
+  /** desktop mode: the host's own folder (where to look for the game first) */
+  near: string;
   /** log the folders in use and every game file served, with its full path */
   verbose: boolean;
 }
@@ -45,7 +51,7 @@ function parseArgs(argv: string[]): Options {
     port: Number(env.AN_PORT ?? 8080),
     host: env.AN_HOST ?? '0.0.0.0',
     gameGiven: env.AN_GAME !== undefined, portGiven: env.AN_PORT !== undefined, hostGiven: env.AN_HOST !== undefined,
-    setup: false, browser: 'auto', verbose: env.AN_VERBOSE === '1',
+    setup: false, browser: 'auto', verbose: env.AN_VERBOSE === '1', desktop: false, near: '',
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
@@ -58,6 +64,9 @@ function parseArgs(argv: string[]): Options {
     else if (a === '--no-browser') opt.browser = 'no';
     else if (a === '--verbose') opt.verbose = true;
     else if (a === '--open') opt.browser = 'yes';
+    else if (a === '--desktop') opt.desktop = true;
+    else if (a === '--near') { opt.near = v ?? ''; i++; }
+    else if (a === '--multi') { /* the host's flag, passed through; each instance has its own port anyway */ }
     else if (a === '--lang') i++; // read before (i18n.ts langArg)
     else if (a.startsWith('--lang=')) { /* likewise */ }
     else if (a === '--version' || a === '-v') { console.log(VERSION); process.exit(0); }
@@ -65,6 +74,12 @@ function parseArgs(argv: string[]): Options {
     else console.warn(tr().unknownOption(a));
   }
   if (!Number.isInteger(opt.port) || opt.port < 0 || opt.port > 65535) { console.warn(tr().badPort); opt.port = 8080; }
+  if (opt.desktop) {
+    // loopback only, on a free port unless one was given; never a browser of its own
+    opt.host = '127.0.0.1'; opt.hostGiven = true;
+    if (!opt.portGiven) opt.port = 0;
+    opt.browser = 'no';
+  }
   return opt;
 }
 
@@ -203,11 +218,81 @@ const VERSION: string = (() => {
   } catch { return 'dev'; }
 })();
 
-/** packaged runs: show an error and keep the window open long enough to read it */
+let desktopMode = false;
+
+/** packaged runs: show an error and keep the window open long enough to read it; in desktop
+ *  mode the window host shows it */
 async function fatal(message: string, launcher: boolean): Promise<never> {
+  if (desktopMode) { emit('FATAL', { message }); process.exit(1); }
   console.error(`\n${message}`);
   if (launcher) await waitForEnter();
   process.exit(1);
+}
+
+/** a request body up to `limit` bytes as text, or null when it is larger or fails */
+function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
+  return new Promise(resolve => {
+    const parts: Uint8Array[] = [];
+    let size = 0, done = false;
+    const finish = (v: string | null) => { if (!done) { done = true; resolve(v); } };
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > limit) { finish(null); req.destroy(); return; }
+      parts.push(chunk);
+    });
+    req.on('end', () => {
+      const all = new Uint8Array(size);
+      let at = 0;
+      for (const p of parts) { all.set(p, at); at += p.length; }
+      finish(new TextDecoder().decode(all));
+    });
+    req.on('error', () => finish(null));
+  });
+}
+
+function sendJson(res: ServerResponse, status: number, value?: unknown): void {
+  if (value === undefined) { res.writeHead(status, { 'Cache-Control': 'no-store' }); res.end(); return; }
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+/**
+ * Desktop mode's storage endpoints (docs/architecture/desktop-client.md 4.5): /api/settings and
+ * /api/saves[/<id>]. Returns false for any other path. Writes are refused as a whole when the
+ * body is too large or not JSON.
+ */
+function storageRoute(req: IncomingMessage, res: ServerResponse, path: string, storage: Storage): boolean {
+  const m = /^\/api\/saves(?:\/([^/]*))?$/.exec(path);
+  if (path !== '/api/settings' && !m) return false;
+  const method = req.method ?? 'GET';
+  const fail = (err: unknown) => { console.error(err); if (!res.headersSent) sendJson(res, 500); else res.end(); };
+  const withBody = (limit: number, use: (v: unknown) => boolean) => {
+    readBody(req, limit).then(text => {
+      if (text === null) { sendJson(res, 413); return; }
+      let v: unknown;
+      try { v = JSON.parse(text); } catch { sendJson(res, 400); return; }
+      sendJson(res, use(v) ? 204 : 400);
+    }).catch(fail);
+  };
+  try {
+    if (path === '/api/settings') {
+      if (method === 'GET') sendJson(res, 200, storage.getSettings());
+      else if (method === 'PUT') withBody(SETTINGS_LIMIT, v => storage.putSettings(v));
+      else sendJson(res, 405);
+      return true;
+    }
+    const id = m![1];
+    if (id === undefined) {
+      if (method === 'GET') sendJson(res, 200, storage.list()); else sendJson(res, 405);
+      return true;
+    }
+    if (!validSaveId(id)) { sendJson(res, 400); return true; }
+    if (method === 'GET') { const save = storage.get(id); sendJson(res, save ? 200 : 404, save ?? undefined); }
+    else if (method === 'PUT') withBody(SAVE_LIMIT, v => storage.put(id, v));
+    else if (method === 'DELETE') sendJson(res, storage.remove(id) ? 204 : 404);
+    else sendJson(res, 405);
+  } catch (err) { fail(err); }
+  return true;
 }
 
 async function main(): Promise<void> {
@@ -217,11 +302,18 @@ async function main(): Promise<void> {
   const bad = badLangValue(langArg(argv), process.env);
   if (bad !== null) console.warn(tr().badLang(bad));
   const opt = parseArgs(argv);
-  const launcher = embedded !== null || opt.setup;
+  desktopMode = opt.desktop;
+  const launcher = (embedded !== null || opt.setup) && !opt.desktop;
   if (embedded) process.title = 'OpenAlienNations';
-  if (launcher) console.log(`OpenAlienNations ${VERSION}\n`);
+  if (launcher || opt.desktop) console.log(`OpenAlienNations ${VERSION}\n`);
 
-  if (launcher && !opt.gameGiven) {
+  // desktop mode: the host's answers arrive on stdin; when it goes away, so does this process
+  const hostInput = opt.desktop ? new HostInput(() => process.exit(0)) : null;
+  if (hostInput) {
+    const chosen = await desktopGameFolder(opt.gameGiven ? opt.game : null, opt.near, hostInput);
+    opt.game = chosen.game;
+    if (!opt.music && chosen.music) opt.music = chosen.music;
+  } else if (launcher && !opt.gameGiven) {
     const chosen = await resolveGameFolder(opt.setup);
     if (!chosen) await fatal(tr().noFolder, launcher);
     else { opt.game = chosen.game; if (!opt.music && chosen.music) opt.music = chosen.music; }
@@ -251,16 +343,25 @@ async function main(): Promise<void> {
     console.log(tr().gameData(gameRoot, game.size));
   }
 
+  // desktop mode: the per-launch gate (set once the port is known) and the file storage
+  let gate: Gate | null = null;
+  const storage = opt.desktop ? new Storage(storageFolder(here)) : null;
+
   const server = createServer((req, res) => {
     try {
+      if (opt.desktop) {
+        if (!gate) { res.writeHead(503); res.end(); return; }
+        if (gateRequest(req, res, gate)) return;
+      }
       const url = new URL(req.url ?? '/', 'http://x');
       const path = decodeURIComponent(url.pathname);
+      if (storage && storageRoute(req, res, path, storage)) return;
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
 
       if (path === '/api/info') {
         if (!hasData()) game = indexGameFolder(gameRoot);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ gameData: hasData(), version: VERSION, exes: executables(game) }));
+        res.end(JSON.stringify({ gameData: hasData(), version: VERSION, exes: executables(game), ...(opt.desktop ? { desktop: true } : {}) }));
         return;
       }
 
@@ -306,6 +407,7 @@ async function main(): Promise<void> {
   const lobby = new Lobby();
   server.on('upgrade', (req: IncomingMessage, socket: Socket) => {
     if (new URL(req.url ?? '/', 'http://x').pathname !== '/ws') { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
+    if (opt.desktop && (!gate || !upgradeAllowed(req, gate))) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     const ws = acceptUpgrade(req, socket);
     if (ws) lobby.connect(ws);
   });
@@ -327,6 +429,14 @@ async function main(): Promise<void> {
     await fatal(err.code === 'EADDRINUSE' ? tr().portBusy(port) : tr().listenFailed(`${opt.host}:${port}`, err.message), launcher);
   }
   port = server.address()?.port ?? port;
+
+  if (opt.desktop) {
+    // the host opens the launch URL; the token in it is never printed anywhere else
+    gate = { port, token: newToken() };
+    console.log(`desktop mode: 127.0.0.1:${port}, saves and settings in ${storage!.folder}`);
+    emit('READY', { url: `http://127.0.0.1:${port}/launch?t=${gate.token}`, version: VERSION, texts: hostTexts() });
+    return;
+  }
 
   const local = `http://localhost:${port}/`;
   const anyHost = opt.host === '0.0.0.0' || opt.host === '::';
@@ -358,6 +468,7 @@ async function main(): Promise<void> {
 
 main().catch(async err => {
   console.error(err);
+  if (desktopMode) { emit('FATAL', { message: err instanceof Error ? err.message : String(err) }); process.exit(1); }
   if (embedded) await waitForEnter();
   process.exit(1);
 });
