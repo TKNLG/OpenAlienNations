@@ -438,6 +438,33 @@ Results:
   router also sent packets addressed to its own public address back inside ("hairpinning"),
   which helps two players behind one router.
 
+**Internet test (2026-12-10).** The setup:
+
+- host: the same Windows exe on a second person's PC, on another internet line, with default
+  settings;
+- joiner: the Linux virtual machine from the Windows test, behind two NATs (the PC's own NAT
+  and the home router);
+- the real web space's script for the probe and the mailbox.
+
+Results:
+
+- **Connected in 0.4 to 0.5 s** across the internet. The round trip was 28 to 29 ms. 198 and 200
+  of 200 test packets arrived (1 % loss), which confirms that the reliable channel below is
+  needed.
+- **Both routers were the easy kind.** The host's router changed the port number on the way out,
+  but kept the same outside port for every destination (web space, STUN, peer). The master
+  hands out the real outside address, so the port change does no harm.
+- **The short-lived packets worked as designed.** The joiner's short packets opened its own NATs
+  without reaching the host's side. The host's first normal packets, sent 300 ms after its own
+  short ones, got in, and the joiner's answer completed the path.
+- **Filter test: no packet from an unknown port got in.** After connecting, the joiner sent
+  packets from a second port the host had never contacted, and none arrived. Either the host's
+  router or the Windows firewall dropped them; this run cannot tell which. For a real player
+  the result is the same: a Windows host with default settings only takes packets from
+  addresses it has sent to. A joiner behind a hard NAT, whose port changes per destination,
+  therefore needs a relay, unless the host has a firewall rule and a router that does not
+  filter by port.
+
 What follows for the design:
 
 - **The host always sends first, in every mode.** Even when the host can be reached directly
