@@ -231,6 +231,9 @@ the client's own error plus a hint to update the graphics driver.
 
 ## 5. Multiplayer
 
+**Maintainer's constraint (2026-12-10):** no server beyond the PHP web space that already exists.
+Online play must keep working on that alone for years.
+
 ### 5.1 Is a PHP master server a good idea?
 
 **Yes, for the directory and for bringing players together. No, for the game traffic.**
@@ -302,13 +305,30 @@ libraries ([Ford, Srisuresh, Kegel 2005](https://www.usenix.org/legacy/event/use
 [RFC 5128](https://www.rfc-editor.org/rfc/rfc5128)). Each side must know the other's public
 address **and the public port its NAT gave to the game's UDP socket**.
 
-**What the master needs help with.** PHP only sees HTTP requests, so it cannot see that port. A
-STUN server can: the backend sends one small UDP request from the game socket, and the server
-answers with the address and port it saw. Public STUN servers (for example Google's and
-Cloudflare's) are free to use, and a relay (5.8) can answer STUN as well. Tested 2026-12-10: a
-STUN client with `node:dgram` and no dependency is under 40 lines. Asking two STUN servers from
-the same socket also tells the NAT's class: the same public port for both means an "easy" NAT
-(punchable); different ports mean a "hard" NAT.
+**What the master needs help with.** Through HTTP alone, PHP cannot see that port. Something
+has to receive one UDP packet from the game socket and report the address and port it came
+from. There are two ways:
+
+- **The web space itself, if it lets UDP in.** PHP can receive and send UDP with its core
+  stream functions (`stream_socket_server('udp://...')`, `stream_socket_recvfrom`, no
+  extension). A probe script listens during one HTTP request: the client picks a port from a
+  fixed range, the script listens there for up to 3 s, the client sends UDP packets to it
+  meanwhile, and the HTTP answer carries the address and port the script saw. The script can
+  also send a UDP packet back. Tested 2026-12-10 against PHP 8.4 on loopback: it works,
+  including the reply. On a shared plan it works only if the host lets inbound UDP reach PHP
+  on those ports. Many plans block everything but TCP 80/443, or put a proxy or load balancer
+  in front of PHP that does not pass UDP on. Many also disable the socket functions. **This
+  needs one test on the actual web space** (a probe script and a small Node test client exist
+  as a test kit, outside the repo).
+- **Public STUN servers** (for example Google's and Cloudflare's): free, operated for WebRTC
+  worldwide, used by every browser video call. The master hands out the current list
+  (`GET /v1/config`), so a server that shuts down over the years is replaced on the web space
+  without a client release.
+
+Tested 2026-12-10: a STUN client with `node:dgram` and no dependency is under 40 lines. Asking
+two servers from the same socket also tells the NAT's class (two ports on the web space are
+enough for this): the same public port for both means an "easy" NAT (punchable), different
+ports a "hard" NAT.
 
 **Flow:**
 
@@ -437,7 +457,10 @@ Later:
 - `POST /v1/sessions/{id}/punch` (joiner: its candidates; answer: the host's candidates and a
   one-time token) and `GET /v1/sessions/{id}/punch` (host, with the secret: the joiners waiting,
   with their candidates). This is the go-between of 5.3a; entries expire after a minute.
-- `GET /v1/relays`: relays register like sessions.
+- `GET /v1/relays`: relays register like sessions, volunteer relays included (5.8).
+- `GET /v1/config`: the STUN server list, the latest version and the master's capabilities
+  (whether its UDP probe works), so they can change without a client release.
+- `GET /v1/probe` (only if the web space passes the UDP test): the STUN replacement of 5.3a.
 - IP addresses and punch candidates are stored only while a session lives; nothing is logged
   beyond that.
 - Clients ask only while the internet list is open (the original refreshes every 7 s,
@@ -456,6 +479,23 @@ files: only `/ws` on one port, with the 5.6 limits. It registers at the master. 
 small: an empty batch is about 40 bytes, so a three-player game is roughly 4 KB/s outgoing at
 normal speed and 15 KB/s at 4x (estimate; measure in phase 3). It runs on any small VPS or NAS,
 and community relays are possible.
+
+**Relays without a rented server** (the maintainer's constraint, top of section 5):
+
+- **Volunteer relays:** a desktop client whose connection can be reached (public IPv4, a
+  port opened by UPnP, or IPv6) may offer, opt-in and off by default, to relay for others. It
+  is the same relay code. It registers at the master like a relay, and the master hands it to
+  pairs that cannot punch. Cost to the volunteer: the few KB/s above per game.
+- **Host choice first:** in most failed pairs one side is easy. The lobby suggests that side as
+  host (5.3a), so many games never need a relay.
+- **A machine the maintainer already runs at home** (a NAS or Raspberry Pi with the Docker
+  image in relay mode) works too, if that line can be reached.
+- **Not planned: relaying through the PHP web space** by HTTP polling. Lockstep needs 10 to 40
+  batches per second per player. Even bundled, that is several requests per second per player
+  for hours, against the shared plan's process and request limits. It would put at risk the
+  web space that the master and everything else depend on.
+- **Honest limit:** without a relay online, a pair of two hard NATs cannot play each other
+  over the internet. Either player can still join a session hosted by someone else.
 
 ### 5.9 Menus
 
@@ -567,15 +607,15 @@ Each decision has a recommendation.
    C/C++ `webview` library (smaller, fewer window controls).
 3. **Master server on the existing PHP web space:** yes, as directory, invite codes and
    reachability test (recommended). To settle: the domain, and who covers the privacy duties.
-4. **Relay:** run at least one (today's server in relay mode on a small VPS or NAS), so every
-   pair of players can connect (recommended). With hole punching it carries only the pairs whose
-   NATs cannot be punched, but without it those players cannot play each other over the
-   internet.
+4. **Relay:** no rented server (maintainer's constraint, 2026-12-10). Recommended: volunteer
+   relays built into the desktop client (opt-in), host choice by NAT class, and a home NAS
+   relay if one exists. Without any relay online, pairs of two hard NATs cannot play each other
+   directly.
 5. **Saves location:** per-user folder with a portable switch (recommended), instead of inside
    the game folder.
 6. **Mixed installs in one session:** allowed when the fingerprints match; today that covers
    the GOG languages and Gold in base games (recommended).
 7. **Code signing certificate:** optional; it reduces SmartScreen and antivirus warnings.
-8. **STUN servers:** public ones by default (for example Google's and Cloudflare's), changeable
-   in the config, and the relay answering STUN too (recommended). Alternative: only our own
-   relay, which keeps players' addresses away from third parties but needs that relay running.
+8. **STUN:** the web space's own UDP probe if it passes the test (5.3a), otherwise public STUN
+   servers from a list the master hands out (recommended). Public servers mean their operators
+   see players' addresses during online play.
