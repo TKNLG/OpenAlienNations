@@ -974,9 +974,10 @@ Smallest step first. Each phase has an exit test.
   across a restart, Export all and Import, and closing (the window and the game's own quit both
   end the backend with code 0) confirmed. A start without the music search: the backend is
   ready 70 ms after it starts and the window open 0.45 s after the double-click. Open from the
-  P1 exit list: Windows 11, the folder picker when unpacked outside the game folder, the
-  WebView2-missing dialog on real Windows (checked under Wine), the measurements of 4.4. A
-  folder saved in `config.json` comes before the picker. The window saves one only when the
+  P1 exit list: Windows 11, the WebView2-missing dialog on real Windows (checked under Wine),
+  the measurements of 4.4. Confirmed later on Windows 10: the folder picker when unpacked
+  outside the game folder, and music in the window from a Gold install with a `Bin\music`
+  folder. A folder saved in `config.json` comes before the picker. The window saves one only when the
   picker chose it, but the browser build's launcher writes the same file, so to see the picker
   on such a PC: move the file away, or start `OpenAlienNations.exe -- --game <a folder that is no
   install>` (the host passes what follows `--` to the backend).
