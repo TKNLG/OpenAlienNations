@@ -486,8 +486,8 @@ Results:
   own address, so the number of NAT layers is unknown) and an IPv6 address as well.
 - The home router was easy as before and kept the port.
 - **With all addresses, the browsers chose IPv6 and connected** in 0.3 to 0.7 s, round trip 45
-  to 49 ms, 20 of 20 answered. Neither side's IPv6 address or port was translated: the STUN
-  servers saw the same port the program had opened.
+  to 49 ms, 20 of 20 answered. On both sides the STUN servers saw the same IPv6 port the
+  browser had opened (browsers hide their own addresses, so only the ports could be compared).
 
 What this means:
 
