@@ -27,6 +27,7 @@ import { embeddedAssets, type Embedded } from './embedded.ts';
 import { resolveGameFolder, lanAddresses, openBrowser, hasGui, waitForEnter, configPath } from './launcher.ts';
 import { emit, HostInput, newToken, gateRequest, upgradeAllowed, hostTexts, desktopGameFolder, type Gate } from './desktop.ts';
 import { Storage, storageFolder, validSaveId, SETTINGS_LIMIT, SAVE_LIMIT } from './storage.ts';
+import { dataFingerprint } from '../formats/fingerprint.ts';
 import { tr, configureLang, langArg, badLangValue, intlLocale, windowsUiCulture } from './i18n.ts';
 
 interface Options {
@@ -332,6 +333,18 @@ async function main(): Promise<void> {
   const publicFile = (rel: string): Asset | null => embedded ? embeddedAsset(embedded, `public/${rel}`) : diskAsset(publicDir, rel);
   if (hdFile('manifest.json')) console.log(tr().hdPack(hdRoot || tr().builtIn));
   const hasData = () => game.has('data/dv.gd');
+  // the game data fingerprints (docs/architecture/desktop-client.md 5.5), worked out on first use
+  let fingerprints: { base: string | null; addon: string | null } | null = null;
+  const fingerprint = () => {
+    if (!fingerprints && hasData()) {
+      const read = (rel: string) => {
+        const file = game.get(`data/${rel.replace(/\\/g, '/').toLowerCase()}`);
+        try { return file ? readFileSync(file) : null; } catch { return null; }
+      };
+      fingerprints = { base: dataFingerprint(read, false), addon: dataFingerprint(read, true) };
+    }
+    return fingerprints;
+  };
 
   if (opt.verbose) {
     console.log(launcher && !opt.gameGiven ? tr().verboseConfig(configPath()) : tr().verboseConfigSkipped(configPath()));
@@ -361,7 +374,7 @@ async function main(): Promise<void> {
       if (path === '/api/info') {
         if (!hasData()) game = indexGameFolder(gameRoot);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ gameData: hasData(), version: VERSION, exes: executables(game), ...(opt.desktop ? { desktop: true } : {}) }));
+        res.end(JSON.stringify({ gameData: hasData(), version: VERSION, data: fingerprint(), exes: executables(game), ...(opt.desktop ? { desktop: true } : {}) }));
         return;
       }
 

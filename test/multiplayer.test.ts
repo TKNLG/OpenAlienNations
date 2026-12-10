@@ -148,7 +148,7 @@ test('two clients stay in sync through the server', { skip: typeof WebSocket ===
 
 const RANDOM: GameSetup = { mode: 'random', seed: 77, sizeBits: 7, resources: 1, development: 2, stock: 2 };
 
-test('lobby: only the same build plays together: a hello of another version or protocol, or without one, is refused with the reason and disconnected', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
+test('lobby: only the same build plays together: a hello of another version or protocol, or without one, is refused with the reason and disconnected; no tutorial rooms', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
   const { server, url } = await startServer();
   const [ok] = await clients(url, ['Anna']);
   const w = await ok.waitFor('welcome');
@@ -183,6 +183,9 @@ test('lobby: only the same build plays together: a hello of another version or p
   early.send({ t: 'hello', name: 'Früh', version: BUILD_VERSION, proto: PROTOCOL_VERSION });
   early.send({ t: 'list' });
   assert.deepEqual((await early.waitFor('rooms')).rooms, [], 'the early create was ignored');
+  // tutorials are no multiplayer missions (their maps differ between editions: formats/fingerprint.ts)
+  early.send({ t: 'create', name: 'Lernen', maxPlayers: 2, setup: { mode: 'mission', campaign: 'tutorials', mission: 1 } });
+  assert.equal((await early.waitFor('error')).code, 'room');
   assert.equal(early.inbox.filter(m => m.t === 'rooms' || m.t === 'room').length, 0, 'and the early list too');
   await stop(server, [ok, early, ...refused]);
 });

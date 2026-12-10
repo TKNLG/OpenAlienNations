@@ -87,6 +87,8 @@ export class Lobby {
         break;
       }
       case 'create': {
+        // tutorial maps differ between editions and are not part of the data fingerprint
+        if (m.setup?.mode === 'mission' && m.setup.campaign === 'tutorials') throw new LobbyError('room', 'Tutorials sind keine Mehrspieler-Missionen');
         this.leave(c);
         const r: Room = {
           id: `r${nextId++}`, name: String(m.name).slice(0, 40) || 'Spiel', host: c,

@@ -687,6 +687,14 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
   session greyed out with the reason.
 - **What the fingerprint covers:** the fields the mode actually reads. By 2.2, that gives the
   three GOG languages and Gold the same base fingerprint.
+- **Implemented** (`src/formats/fingerprint.ts`, `/api/info` field `data: {base, addon}`, worked
+  out on first use in about 20 ms): it leaves out the add-on flag bits 0x10, 0x40 and 0x80 in
+  base games, bit 0x20 on the market places and the free-play record's map size (2.2). The
+  tutorials are left out too: the Gold Edition moved a few objects in the second tutorial map,
+  and the lobby refuses tutorial rooms. `test/data-fingerprint.test.ts` checks the four
+  installs, a GOG install with the Gold add-on files (Gold's add-on fingerprint) and that the
+  same start builds the same world from each. Sessions do not carry it yet: today every player
+  of a session loads the host's files; it matters once players bring their own (P2).
 - **Test:** builds the same start message from every available install and compares the world
   hashes (the 2.2 method). It catches a later rule change that starts reading a field the
   fingerprint leaves out.
@@ -870,8 +878,9 @@ Smallest step first. Each phase has an exit test.
   (WebView2 158) with the game under `Program Files`: start, the folder lookup next to the exe,
   the window, the page's in-game report and the window modes confirmed. Closing and a save
   across a restart not yet confirmed there.
-- Open in P0: Export all and Import, the protocol version in `hello`, the data fingerprint,
-  the lobby hardening and the cross-install sync test.
+- Done in P0 since: the versions in `hello` and `welcome` (`src/net/version.ts`), the data
+  fingerprint and the cross-install sync test.
+- Open in P0: Export all and Import, the lobby hardening.
 - Open in P1: the CI job and the release zip (MSVC build, which links the WebView2 loader
   statically), `THIRD-PARTY.txt`, the measurements of 4.4.
 

@@ -139,9 +139,11 @@ test('the server in desktop mode: folder question, gate, storage, exit with the 
     const cookie = (launch.headers.get('set-cookie') ?? '').split(';')[0];
     assert.ok(cookie.startsWith(`oan_${url.port}=`));
     const H = { cookie };
-    const info = await (await fetch(`${base}/api/info`, { headers: H })).json() as { desktop?: boolean; gameData: boolean };
+    const info = await (await fetch(`${base}/api/info`, { headers: H })).json() as { desktop?: boolean; gameData: boolean; data?: unknown };
     assert.equal(info.desktop, true);
     assert.equal(info.gameData, true);
+    // the fake game has no rule tables: no fingerprints, but the field is there
+    assert.deepEqual(info.data, { base: null, addon: null });
     assert.equal((await fetch(`${base}/api/settings`, { method: 'PUT', headers: H, body: '{"k":"v"}' })).status, 204);
     assert.deepEqual(await (await fetch(`${base}/api/settings`, { headers: H })).json(), { k: 'v' });
     assert.equal((await fetch(`${base}/api/settings`, { method: 'PUT', headers: H, body: 'nope' })).status, 400);
