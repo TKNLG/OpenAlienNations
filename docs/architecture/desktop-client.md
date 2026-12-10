@@ -639,6 +639,11 @@ Later:
 
 ### 5.8 Relay mode
 
+**Later, not part of the first internet release** (maintainer decision, 2026-12-10). The client
+must be complete without any relay, and no relay may depend on a server the maintainer has to
+keep running for years. Until relays exist, a pair that cannot connect directly gets the
+message of 5.3 with its alternatives.
+
 `OpenAlienNations --relay` (in Docker, an environment variable) serves no client and no game
 files: only `/ws` on one port, with the 5.6 limits. It registers at the master. The traffic is
 small: an empty batch is about 40 bytes, so a three-player game is roughly 4 KB/s outgoing at
@@ -733,19 +738,21 @@ Smallest step first. Each phase has an exit test.
 **P3: internet play.**
 - The PHP master and its contract test; registration, the list, invite codes and the
   reachability test; UPnP and NAT-PMP; STUN, hole punching and the reliable UDP channel; the
-  relay mode; the client tries direct, then punching, then relay.
+  client tries direct, then punching. No relay yet (5.8).
 
 *Exit:*
 - three players on three home lines (one behind carrier-grade NAT or DS-Lite) find a public
   session and play;
 - two players behind NATs with no open ports connect by hole punching, without the relay;
-- a pair that cannot punch falls back to the relay on its own;
+- a pair that cannot punch is told so within about 10 s, with the alternatives (another
+  player hosts, an open port, a VPN, a shared server);
 - with the master down, LAN and direct play still work.
 
 **P4: robustness with strangers.** Reconnect by replaying the log, the stalled-player screen,
 desync reports, and tuning the input delay.
 
-**P5: later.** The Linux window after tests on a few distributions; option D (slimming); macOS.
+**P5: later.** The relay mode and volunteer relays (5.8); the Linux window after tests on a few
+distributions; option D (slimming); macOS.
 
 ## 8. Risks
 
@@ -772,10 +779,12 @@ Each decision has a recommendation.
    C/C++ `webview` library (smaller, fewer window controls).
 3. **Master server on the existing PHP web space:** yes, as directory, invite codes and
    reachability test (recommended). To settle: the domain, and who covers the privacy duties.
-4. **Relay:** no rented server (maintainer's constraint, 2026-12-10). Recommended: volunteer
-   relays built into the desktop client (opt-in), host choice by NAT class, and a home NAS
-   relay if one exists. Without any relay online, pairs of two hard NATs cannot play each other
-   directly.
+4. **Relay:** no rented server (maintainer's constraint, 2026-12-10). **Decided (2026-12-10):**
+   the relay comes later as a fallback, not in the first internet release, and nothing may
+   depend on a server the maintainer must keep running. For later: volunteer relays built into
+   the desktop client (opt-in), the same program in relay mode on anyone's server, and host
+   choice by NAT class from the start. Without any relay online, a pair that cannot punch plays
+   only when someone else hosts or a port is open.
 5. **Saves location:** per-user folder with a portable switch (recommended), instead of inside
    the game folder.
 6. **Mixed installs in one session:** allowed when the fingerprints match; today that covers
