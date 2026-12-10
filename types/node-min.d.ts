@@ -43,6 +43,9 @@ declare module 'node:http' {
     off(ev: 'error', cb: (err: Error & { code?: string }) => void): void;
     close(cb?: () => void): void;
     address(): { port: number } | null;
+    maxConnections: number;
+    headersTimeout: number;
+    requestTimeout: number;
   }
   export function createServer(handler: (req: IncomingMessage, res: ServerResponse) => void): Server;
 }
@@ -73,7 +76,7 @@ declare module 'node:path' {
 declare module 'node:os' {
   export function homedir(): string;
   export function tmpdir(): string;
-  export function networkInterfaces(): Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>;
+  export function networkInterfaces(): Record<string, { address: string; netmask?: string; family: string | number; internal: boolean }[] | undefined>;
 }
 
 declare module 'node:child_process' {
@@ -110,6 +113,20 @@ declare module 'node:assert/strict' {
   export default assert;
 }
 
+declare module 'node:dgram' {
+  export interface UdpSocket {
+    bind(port?: number, cb?: () => void): void;
+    setBroadcast(on: boolean): void;
+    send(msg: Uint8Array, port: number, address: string, cb?: (err: Error | null) => void): void;
+    on(ev: 'message', cb: (msg: Uint8Array, from: { address: string; port: number }) => void): void;
+    on(ev: 'error', cb: (err: Error) => void): void;
+    on(ev: 'listening' | 'close', cb: () => void): void;
+    address(): { address: string; port: number };
+    close(cb?: () => void): void;
+  }
+  export function createSocket(opt: { type: 'udp4' | 'udp6'; reuseAddr?: boolean }): UdpSocket;
+}
+
 declare module 'node:net' {
   export interface Socket {
     setNoDelay(v: boolean): void;
@@ -118,4 +135,5 @@ declare module 'node:net' {
     write(d: Uint8Array | string): void;
     end(d?: string): void;
   }
+  export function connect(port: number, host: string): Socket;
 }

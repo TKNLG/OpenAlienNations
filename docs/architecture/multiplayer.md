@@ -95,6 +95,19 @@ The lobby may face strangers (docs/architecture/desktop-client.md 5.6), so it li
   others, or for no valid tick, is ignored.
 - **Tutorials** are not offered as multiplayer missions: their maps differ between editions.
 
+## Direct and LAN play (desktop build)
+
+In the desktop build every player loads their own game files, and the lobby runs in the hosting
+player's backend (desktop-client.md 5.4a):
+- connections over the game listener are *remote*: they cannot create sessions, only list and
+  join those of the host;
+- `hello.data` carries the page's data fingerprints; when the host sent its own, `join` refuses
+  a joiner whose fingerprint for the session's mode differs (code `data`), and `RoomInfo.data`
+  shows the host's fingerprint in the lists;
+- a host leaving the lobby before the start ends the session for the remote players (code
+  `room`, then `left`).
+The server modes have only local connections; for them nothing changes.
+
 ## Add-on (Gold Edition)
 
 The "Addon:" row of the world parameters (addon.md 11.4) exists in the multiplayer variant too.

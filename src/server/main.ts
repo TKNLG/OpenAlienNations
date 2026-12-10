@@ -26,6 +26,8 @@ import { Lobby } from './lobby.ts';
 import { embeddedAssets, type Embedded } from './embedded.ts';
 import { resolveGameFolder, lanAddresses, openBrowser, hasGui, waitForEnter, configPath } from './launcher.ts';
 import { emit, HostInput, newToken, gateRequest, upgradeAllowed, hostTexts, desktopGameFolder, type Gate } from './desktop.ts';
+import { GameListener, passThrough, lanQuery, hostAddresses } from './direct.ts';
+import { GAME_PORT, type NetHostInfo } from '../net/protocol.ts';
 import { Storage, storageFolder, validSaveId, SETTINGS_LIMIT, SAVE_LIMIT } from './storage.ts';
 import { dataFingerprint } from '../formats/fingerprint.ts';
 import { tr, configureLang, langArg, badLangValue, intlLocale, windowsUiCulture } from './i18n.ts';
@@ -39,6 +41,8 @@ interface Options {
   desktop: boolean;
   /** desktop mode: the host's own folder (where to look for the game first) */
   near: string;
+  /** desktop mode: the game port for direct and LAN play (docs/architecture/desktop-client.md 5.4a) */
+  gamePort: number;
   /** log the folders in use and every game file served, with its full path */
   verbose: boolean;
 }
@@ -52,7 +56,7 @@ function parseArgs(argv: string[]): Options {
     port: Number(env.AN_PORT ?? 8080),
     host: env.AN_HOST ?? '0.0.0.0',
     gameGiven: env.AN_GAME !== undefined, portGiven: env.AN_PORT !== undefined, hostGiven: env.AN_HOST !== undefined,
-    setup: false, browser: 'auto', verbose: env.AN_VERBOSE === '1', desktop: false, near: '',
+    setup: false, browser: 'auto', verbose: env.AN_VERBOSE === '1', desktop: false, near: '', gamePort: GAME_PORT,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
@@ -67,6 +71,7 @@ function parseArgs(argv: string[]): Options {
     else if (a === '--open') opt.browser = 'yes';
     else if (a === '--desktop') opt.desktop = true;
     else if (a === '--near') { opt.near = v ?? ''; i++; }
+    else if (a === '--game-port') { const n = Number(v); if (Number.isInteger(n) && n > 0 && n < 65536) opt.gamePort = n; else console.warn(tr().badPort); i++; }
     else if (a === '--multi') { /* the host's flag, passed through; each instance has its own port anyway */ }
     else if (a === '--lang') i++; // read before (i18n.ts langArg)
     else if (a.startsWith('--lang=')) { /* likewise */ }
@@ -360,6 +365,15 @@ async function main(): Promise<void> {
   let gate: Gate | null = null;
   const storage = opt.desktop ? new Storage(storageFolder(here)) : null;
 
+  const lobby = new Lobby();
+  // desktop mode: other players reach the sessions hosted here through the game listener, open
+  // while there are any
+  const direct = opt.desktop ? new GameListener(lobby, opt.gamePort) : null;
+  if (direct) {
+    direct.log = line => console.log(line);
+    lobby.onHosting = on => { if (on) void direct.open(); else direct.close(); };
+  }
+
   const server = createServer((req, res) => {
     try {
       if (opt.desktop) {
@@ -374,7 +388,20 @@ async function main(): Promise<void> {
       if (path === '/api/info') {
         if (!hasData()) game = indexGameFolder(gameRoot);
         res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ gameData: hasData(), version: VERSION, data: fingerprint(), exes: executables(game), ...(opt.desktop ? { desktop: true } : {}) }));
+        res.end(JSON.stringify({ gameData: hasData(), version: VERSION, data: fingerprint(), exes: executables(game), ...(opt.desktop ? { desktop: true, net: { port: opt.gamePort } } : {}) }));
+        return;
+      }
+      // direct and LAN play (desktop mode only)
+      if (direct && path === '/api/net/host') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ port: direct.port, addresses: direct.port === null ? [] : hostAddresses() } satisfies NetHostInfo));
+        return;
+      }
+      if (direct && path === '/api/net/lan') {
+        void lanQuery({ port: opt.gamePort }).then(hosts => {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ hosts }));
+        });
         return;
       }
 
@@ -417,12 +444,16 @@ async function main(): Promise<void> {
     }
   });
 
-  const lobby = new Lobby();
   server.on('upgrade', (req: IncomingMessage, socket: Socket) => {
-    if (new URL(req.url ?? '/', 'http://x').pathname !== '/ws') { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname !== '/ws') { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
     if (opt.desktop && (!gate || !upgradeAllowed(req, gate))) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     const ws = acceptUpgrade(req, socket);
-    if (ws) lobby.connect(ws, req.socket.remoteAddress ?? '');
+    if (!ws) return;
+    // desktop mode: `to` joins another host through this backend
+    const to = direct ? url.searchParams.get('to') : null;
+    if (to !== null) passThrough(ws, to, { defPort: opt.gamePort });
+    else lobby.connect(ws, req.socket.remoteAddress ?? '');
   });
 
   // a busy default port moves on to the next one; an explicit --port / AN_PORT must be that port

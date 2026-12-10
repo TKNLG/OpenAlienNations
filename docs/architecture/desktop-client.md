@@ -731,10 +731,9 @@ that others can always find the host.
   player's own backend: the target cannot be reached).
 - The host checks the fingerprint on `join` whenever the host sent one in its `hello`. Pages of
   the same build always send it, so in practice every join is checked.
-- Connections that arrive through the game listener have the role *remote*:
-  - `list` shows only the sessions created over the loopback listener;
-  - `create` is refused with code `'room'`;
-  - `join` is allowed only into those sessions.
+- Connections that arrive through the game listener have the role *remote*. `create` is
+  refused for them with code `'room'`, so every session was created over the loopback listener,
+  and remote players can only list and join those.
 - A session whose local host leaves before the start ends for everyone: each member gets an
   error with code `'room'`, then `left`. After the start, the remaining players play on as
   today.
@@ -750,9 +749,12 @@ that others can always find the host.
   - each IPv4 interface's broadcast address;
   - 127.0.0.1, for another instance on the same PC.
 - **Answer**, sent to the query's source address and port:
-  `{"oan":"lan","proto":1,"version":"<build>","port":<game listener port>,"rooms":[RoomInfo, ...]}`.
-  It lists only sessions that have not started and were created over the loopback listener. It
-  stays under 1200 bytes; rooms that do not fit are left out.
+  `{"oan":"lan","id":"<random>","proto":1,"version":"<build>","port":<game listener port>,"rooms":[RoomInfo, ...]}`.
+  It lists only sessions that have not started (all were created over the loopback listener).
+  It stays under 1200 bytes; rooms that do not fit are left out. `id` is random per backend
+  run: a host that the query reaches under several addresses (this PC's loopback and its LAN
+  address, or two networks) answers once per address, and the joiner keeps one entry per `id`,
+  preferring 127.0.0.1.
 - The joiner takes the host's address from the answer's source address, never from a field.
 - Hosts listen while the game listener is open, with address reuse, so that two instances on
   one PC both hear the queries.
@@ -983,6 +985,16 @@ Smallest step first. Each phase has an exit test.
   delay and the desync report.
 - P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,
   the zip) is written but has not run yet: it needs a push. Open: the measurements of 4.4.
+- P2 (backend, 5.4a): the lobby's local and remote players, the fingerprint check on `join`,
+  the game listener (`src/server/direct.ts`, open while a session is hosted, `--game-port`),
+  the `/ws?to=` pass-through with a 5 s dial timeout, LAN discovery and `/api/net/lan`,
+  `/api/net/host`. Tested under `node --test` (`test/direct-play.test.ts`) and with three
+  desktop backends on one machine in headless Chromium: a Gold host, a German GOG joiner found
+  through the LAN list and admitted, a patched data folder refused with code `data`, the start
+  and command batches relayed both ways, a closed port reported as `connect`, and a web page
+  refused by the game listener. Open: the page's screens (5.9), a test across two machines,
+  broadcasts between real PCs (only this PC's loopback is tested), and the Windows firewall
+  for LAN play without the internet.
 
 **P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
 - Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends

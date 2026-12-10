@@ -2,15 +2,46 @@
 // race each member has claimed and the host's computer-player choices, starts the game for
 // everyone at once, relays each player's per-tick command batches to all players, and compares
 // state hashes to detect desyncs. Spec: docs/architecture/multiplayer.md.
+//
+// Desktop build (docs/architecture/desktop-client.md 5.4a): connections over the loopback listener
+// are *local*, those over the game listener *remote*. Remote players can join the sessions local
+// players created but never create one, and a session ends when its local host leaves before the
+// start. The server modes have only local connections and behave as before.
 
-import type { WsConnection } from './ws.ts';
 import type { Edition } from '../engine/world.ts';
-import { RACES, HASH_INTERVAL, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode } from '../net/protocol.ts';
+import { RACES, HASH_INTERVAL, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode, type DataPrints } from '../net/protocol.ts';
 import { BUILD_VERSION, PROTOCOL_VERSION, compatible } from '../net/version.ts';
 import { tr } from './i18n.ts';
 
 /** a session's or a client's edition (docs/roadmap.md "Enhanced Edition"): absent = classic */
 const editionOf = (x: { edition?: unknown } | undefined): Edition => (x?.edition === 'enhanced' ? 'enhanced' : 'classic');
+
+/** what the lobby needs of a connection (ws.ts WsConnection; the desktop's pass-through and later
+ *  transports provide the same) */
+export interface LobbyConnection {
+  send(text: string): void;
+  close(code?: number): void;
+  ping(): void;
+  /** Date.now() of the last data from the peer */
+  readonly lastSeen: number;
+  onMessage: (text: string) => void;
+  onClose: () => void;
+}
+
+/** where a connection came from: the loopback listener (or any server mode) or the desktop
+ *  build's game listener */
+export type Role = 'local' | 'remote';
+
+/** a session's fingerprint: the add-on one for add-on island free play, else the base one */
+const printFor = (setup: GameSetup, d: DataPrints | undefined): string | null | undefined => (setup.addon ? d?.addon : d?.base);
+
+/** the data prints of a `hello`, or undefined when it carries none (each 16 hex digits or null) */
+function dataOf(x: unknown): DataPrints | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const d = x as Record<string, unknown>;
+  const one = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 32 ? v : null);
+  return { base: one(d.base), addon: one(d.addon) };
+}
 
 /** Limits that make the lobby safe to open to strangers (docs/architecture/desktop-client.md 5.6).
  *  The largest message is ws.ts MAX_MESSAGE. A game sends at most about 45 messages a second (a
@@ -40,8 +71,11 @@ export const LOBBY_LIMITS: LobbyLimits = {
 /** `greeted`: its `hello` came from a compatible build; nothing else is handled before that.
  *  `tokens`, `filled`: the message budget (a token bucket) and when it was last topped up */
 interface Client {
-  id: string; name: string; ws: WsConnection; room: Room | null; slot: number; race: number; greeted: boolean;
+  id: string; name: string; ws: LobbyConnection; room: Room | null; slot: number; race: number; greeted: boolean;
   address: string; tokens: number; filled: number;
+  role: Role;
+  /** the data prints its `hello` carried */
+  data?: DataPrints;
 }
 
 interface Room {
@@ -59,6 +93,8 @@ interface Room {
   hashes: Map<number, Map<number, number>>; // tick -> slot -> hash
   /** the newest tick a hash was reported for */
   hashTop: number;
+  /** the creator's fingerprint for the session's mode (absent: none sent, nothing is checked) */
+  data?: string | null;
 }
 
 /** an error the client gets as `{ t: 'error', code, message }` */
@@ -75,18 +111,23 @@ export class Lobby {
   private perAddress = new Map<string, number>();
   private pinger: ReturnType<typeof setInterval> | null = null;
   private limits: LobbyLimits;
+  private hosting = 0;
+  /** called when the number of sessions changes between none and some
+   *  (the desktop build opens its game listener while there are any) */
+  onHosting: (hosting: boolean) => void = () => {};
 
   constructor(limits: Partial<LobbyLimits> = {}) { this.limits = { ...LOBBY_LIMITS, ...limits }; }
 
-  /** a new WebSocket connection; `address`: the peer's IP address */
-  connect(ws: WsConnection, address = ''): void {
+  /** a new connection; `address`: the peer's IP address; `role`: local unless it came through
+   *  the desktop build's game listener */
+  connect(ws: LobbyConnection, address = '', role: Role = 'local'): void {
     const L = this.limits;
     const open = this.perAddress.get(address) ?? 0;
     if (open >= L.connectionsPerAddress) { ws.close(1008); return; }
     this.perAddress.set(address, open + 1);
     const c: Client = {
       id: `p${nextId++}`, name: 'Spieler', ws, room: null, slot: -1, race: -1, greeted: false,
-      address, tokens: L.burst, filled: Date.now(),
+      address, tokens: L.burst, filled: Date.now(), role,
     };
     this.clients.add(c);
     const handshake = setTimeout(() => { if (!c.greeted) ws.close(1008); }, L.handshakeMs);
@@ -127,6 +168,19 @@ export class Lobby {
     }
   }
 
+  /** the sessions remote players can join (all were created by local players), not started:
+   *  the LAN answer */
+  openSessions(): RoomInfo[] {
+    return [...this.rooms.values()].filter(r => !r.started).map(r => this.info(r));
+  }
+
+  /** keeps `onHosting` up to date after a session was created or removed */
+  private countHosting(): void {
+    const n = this.rooms.size;
+    if ((n > 0) !== (this.hosting > 0)) { this.hosting = n; this.onHosting(n > 0); }
+    this.hosting = n;
+  }
+
   /** state hashes still waiting for the other players' (for tests) */
   pendingHashes(): number {
     let n = 0;
@@ -142,6 +196,7 @@ export class Lobby {
       id: r.id, name: r.name, host: r.host.name, maxPlayers: r.maxPlayers, started: r.started, setup: r.setup,
       locked: r.password !== '', computer: [...r.computer],
       players: r.members.map(m => ({ slot: m.slot, name: m.name, race: m.race })),
+      ...(r.data !== undefined ? { data: r.data } : {}),
     };
   }
 
@@ -155,6 +210,7 @@ export class Lobby {
         if (!compatible(m)) { this.refuse(c); return; }
         c.greeted = true;
         c.name = String(m.name).slice(0, 24) || 'Spieler';
+        c.data = dataOf(m.data);
         if (c.room && !c.room.started) this.update(c.room);
         break;
       case 'list': {
@@ -164,6 +220,7 @@ export class Lobby {
         break;
       }
       case 'create': {
+        if (c.role === 'remote') throw new LobbyError('room', 'Hier kann nur der Gastgeber Sitzungen eröffnen');
         // tutorial maps differ between editions and are not part of the data fingerprint
         if (m.setup?.mode === 'mission' && m.setup.campaign === 'tutorials') throw new LobbyError('room', 'Tutorials sind keine Mehrspieler-Missionen');
         this.leave(c);
@@ -175,7 +232,9 @@ export class Lobby {
           computer: Array.from({ length: RACES }, () => false),
           members: [], started: false, hashes: new Map(), hashTop: 0,
         };
+        if (c.data) r.data = printFor(r.setup, c.data) ?? null;
         this.rooms.set(r.id, r);
+        this.countHosting();
         this.addTo(r, c);
         break;
       }
@@ -184,6 +243,12 @@ export class Lobby {
         // a session of the other edition is not available to this client
         if (!r || r.started || editionOf(r.setup) !== editionOf(m)) throw new LobbyError('room', 'Raum nicht verfügbar');
         if (r.members.includes(c)) return;
+        // players load their own game files: the host's and the joiner's must give the same world
+        if (typeof r.data === 'string') {
+          const mine = printFor(r.setup, c.data);
+          if (r.setup.addon && !mine) throw new LobbyError('data', 'Für diese Sitzung fehlen dir die Daten des Add-ons');
+          if (mine !== r.data) throw new LobbyError('data', 'Deine Spieldaten unterscheiden sich von denen des Gastgebers');
+        }
         if (r.password !== '' && (typeof m.password !== 'string' || m.password !== r.password)) throw new LobbyError('password', 'Falsches Passwort');
         if (r.members.length >= r.maxPlayers) throw new LobbyError('full', 'Raum ist voll');
         this.leave(c);
@@ -290,7 +355,17 @@ export class Lobby {
     c.room = null;
     c.race = -1;
     if (r.started) this.broadcast(r, { t: 'gone', slot: c.slot });
-    if (r.members.length === 0) { this.rooms.delete(r.id); return; }
+    // a desktop host leaving the lobby ends the session: it ran on that player's PC, and remote
+    // players never take a session over
+    if (!r.started && r.host === c && c.role === 'local' && r.members.length > 0 && r.members.every(m => m.role === 'remote')) {
+      for (const m of r.members) {
+        m.room = null; m.race = -1;
+        this.send(m, { t: 'error', code: 'room', message: 'Der Gastgeber hat die Sitzung beendet' });
+        this.send(m, { t: 'left' });
+      }
+      r.members = [];
+    }
+    if (r.members.length === 0) { this.rooms.delete(r.id); this.countHosting(); return; }
     if (r.host === c) r.host = r.members[0];
     if (!r.started) {
       r.members.forEach((p, i) => { p.slot = i; });
