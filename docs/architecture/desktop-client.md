@@ -553,8 +553,9 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
 ### 5.5 Compatibility checks (first multiplayer release)
 
 - **Versions:** `hello` carries the protocol version and the build version. A mismatch is refused
-  with a clear message ("needs version X"). The master lists only sessions of the player's own
-  version and says when a newer one exists.
+  with a clear message ("needs version X"). The master lists the sessions of every version, each
+  with its version, so the list can show the others greyed out (5.9); it also says when a newer
+  version exists.
 - **Data fingerprint:** the backend computes it from the game folder at start. It is a hash of
   what the world is built from in the session's mode: the rule tables without names and texts,
   weapons, inventions, the `.mdb` record fields, the terrain tables, and the campaign maps for
@@ -626,7 +627,8 @@ Later:
   result.
 - `PUT /v1/sessions/{id}`: heartbeat every 20 s with the secret (player count, started). A session
   expires 60 s after its last heartbeat. `DELETE` when the session closes.
-- `GET /v1/sessions?version=&edition=&addon=`: the public list, without addresses.
+- `GET /v1/sessions?edition=`: the public list of one edition, every version included. Each
+  session carries its version, data fingerprint and add-on flag, never addresses.
 - `POST /v1/sessions/{id}/join` returns where to connect, which makes scraping addresses
   harder. `GET /v1/invite/{code}` does the same for private sessions.
 - `POST /v1/sessions/{id}/punch` (joiner: its candidates; answer: the host's candidates and a
@@ -703,7 +705,16 @@ with three lines:
 - "Direkte Verbindung" (address or invite code)
 
 These are new texts through `t()`. The session list follows 3.13.3 with a state per line
-(version or data mismatch greyed out, "Passwort", players). The new-session screen gets
+("Passwort", players):
+
+- Sessions the player can join look as in the original and come first.
+- A session of another version shows that version after its name, in a faded colour, below
+  the joinable ones. Clicking it says why it cannot be joined: "needs version 1.5.0, please
+  update", or "the host runs an older version (1.4.2)".
+- A data mismatch or missing add-on data looks the same, with its own reason.
+- When the master reports a newer version than the player's, the screen says so once.
+
+The new-session screen gets
 "Öffentlich" (listed at the master) versus private (invite code). Classic keeps the look of the
 original otherwise.
 
