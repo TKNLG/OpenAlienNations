@@ -628,6 +628,16 @@ Later:
   used to amplify traffic.
 - IP addresses and punch candidates are stored only while a session lives; nothing is logged
   beyond that.
+- **Punch candidates cannot aim at strangers.** The master fills in the public IPv4 candidate
+  itself from the address it sees. It accepts other candidates only from private and link-local
+  ranges, plus IPv6 (which an IPv4-only master cannot check), at most 8 per side. A client
+  sends punch packets for at most 10 s, so a forged session or join can point only a few KB at
+  a third party.
+- **Open code, private settings.** The master's code is public like the client's. That gives
+  nothing away: every client contains the protocol, and anyone can watch its requests. The
+  protection is the checks above (secrets, limits, validation, no addresses in the list), not
+  secrecy. Only the deployed settings stay out of the repo, in a git-ignored config file: the
+  salt for the rate-limit table, the contact address, and block lists.
 - Clients ask only while the internet list is open (the original refreshes every 7 s,
   front-end.md 3.13.3), with ETags. No master is contacted unless the player opens the internet
   list or hosts a public session. The master address can be changed (`config.json`,
