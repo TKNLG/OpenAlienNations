@@ -157,7 +157,9 @@ export async function desktopGameFolder(given: string | null, near: string, inpu
     invalid = given;
   } else {
     const root = near ? findGameRoot(near) : null;
-    if (root) return { game: root, music: findMusic(root, detectInstalls()) };
+    // the game's own music first: detecting other installs scans the registry and the drives,
+    // which would delay every start before the window appears
+    if (root) return { game: root, music: findMusic(root, []) || findMusic(root, detectInstalls()) };
     migrateConfig();
     const cfg = loadConfig();
     const saved = cfg.game ? findGameRoot(cfg.game) : null;

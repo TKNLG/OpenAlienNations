@@ -2,14 +2,18 @@
 // the mission record go through IndexedDB (structured clone) and the .ansave export (JSON). A busy
 // mid-game world (computer players active, units mid-walk, a porter mid-flee with his transport's
 // walk kept aside, a swordfighter mid-chase) must survive both and restore to the identical
-// world, which then runs on identically. Older snapshots (version 7) still load. Needs AN_DATA.
+// world, which then runs on identically. The desktop window's save files (src/server/storage.ts)
+// keep it too. Older snapshots (version 7) still load. Needs AN_DATA.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { loadMission, DATA } from './helpers/mission.ts';
 import { Kind, SUB, SNAPSHOT_VERSION, World, type Entity, type WorldSnapshot } from '../src/engine/world.ts';
 import { newSaveId, type SaveGame } from '../src/client/saves.ts';
+import { Storage } from '../src/server/storage.ts';
 
 const skip = !existsSync(`${DATA}/dv.wdb`) && 'AN_DATA not set';
 const SWORD = 31, PORTER = 9, FLEE = 0x26;
@@ -108,6 +112,24 @@ test('savegame: a busy mid-game world survives structured clone (IndexedDB) and 
   for (let i = 0; i < 400; i++) { w.step(); a.step(); b.step(); }
   assert.equal(a.hash(), w.hash(), 'runs on identically');
   assert.equal(b.hash(), w.hash());
+});
+
+test('savegame: a busy mid-game world survives the save files of the desktop window (gzip JSON, read back by a fresh backend)', { skip }, () => {
+  const { w } = busyWorld();
+  const save = clientSave(w);
+  w.ai.resetCursors(); // as after any load (see above)
+  const h = w.hash();
+  const dir = mkdtempSync(join(tmpdir(), 'oan-saves-'));
+  try {
+    // what the page sends (saves.ts: JSON body) and what a later start of the backend reads
+    assert.ok(new Storage(dir).put(save.id, JSON.parse(JSON.stringify(save))));
+    const back = new Storage(dir).get(save.id) as unknown as SaveGame;
+    assert.equal(back.id, save.id);
+    assert.deepEqual(back, JSON.parse(JSON.stringify(save)));
+    assert.equal(restore(w, back.snapshot).hash(), h, 'restored from the save file');
+    const kb = statSync(join(dir, 'saves', `${save.id}.ansave`)).size / 1024;
+    assert.ok(kb < 64 * 1024, `save file ${kb.toFixed(0)} KB`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('savegame: version 7 snapshots (no walk mask, no kept walks, no AI move/intruder records) still load and run', { skip }, () => {
