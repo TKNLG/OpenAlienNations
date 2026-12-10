@@ -992,9 +992,11 @@ Smallest step first. Each phase has an exit test.
   desktop backends on one machine in headless Chromium: a Gold host, a German GOG joiner found
   through the LAN list and admitted, a patched data folder refused with code `data`, the start
   and command batches relayed both ways, a closed port reported as `connect`, and a web page
-  refused by the game listener. Open: the page's screens (5.9), a test across two machines,
-  broadcasts between real PCs (only this PC's loopback is tested), and the Windows firewall
-  for LAN play without the internet.
+  refused by the game listener. LAN discovery and joining also work between two network
+  namespaces joined by a virtual cable (two PCs on one subnet), through 255.255.255.255 as well
+  as the subnet's broadcast address. Open: the page's screens (5.9), a test across two real
+  machines, and the Windows firewall: inbound connections and broadcast queries reach the host
+  only with a rule (the first listen may ask, 5.4).
 
 **P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
 - Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends
