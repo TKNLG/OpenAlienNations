@@ -194,6 +194,7 @@ const TEXTS: Record<string, [string, string]> = {
   'Für diese Sitzung fehlen dir die Daten des Add-ons': ['You do not have the add-on data this session needs', "Il te manque les données de l'add-on pour cette session"],
   'Der Gastgeber ist nicht erreichbar': ['The host cannot be reached', "L'hôte est injoignable"],
   'Die Verbindung zum Gastgeber wurde getrennt': ['The connection to the host was lost', "La connexion avec l'hôte a été perdue"],
+  'Die Verbindung zum Server wurde getrennt': ['The connection to the server was lost', 'La connexion avec le serveur a été perdue'],
   'Ungültige Adresse': ['Invalid address', 'Adresse non valide'],
   // the lobby's error messages (src/server/lobby.ts sends them in German; translated on arrival)
   'Raum nicht verfügbar': ['Session not available', 'Session non disponible'],

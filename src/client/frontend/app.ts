@@ -577,6 +577,12 @@ export class FrontEndApp {
     await this.startSession({ ...s, mission });
   }
 
+  /** a network game whose session ended (multiplayer.ts): stop it, main menu */
+  endMultiplayerGame(): void {
+    this.leaveGame();
+    this.mainMenu();
+  }
+
   /** "Spiel beenden" -> Ja: autosave (single player, unless off), end the game, main menu */
   private async endGameToMenu(): Promise<void> {
     const g = this.host!;

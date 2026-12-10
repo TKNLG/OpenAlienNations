@@ -16,6 +16,11 @@ export function versionText(server: string | undefined): string {
     : t('Der Server hat eine ältere Version, dieses Spiel Version {0}. Alle Spieler brauchen dieselbe Version.', BUILD_VERSION);
 }
 
+/** the `connect` errors NetClient reports itself when a connection that could be used closes:
+ *  to another player's host (desktop build) or to the page's own server (German t() keys) */
+export const LOST_HOST = 'Die Verbindung zum Gastgeber wurde getrennt';
+export const LOST_SERVER = 'Die Verbindung zum Server wurde getrennt';
+
 /** a host's address and port as a `?to=` target: IPv6 addresses in brackets */
 export function hostTarget(address: string, port: number): string {
   return address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`;
@@ -119,10 +124,10 @@ export class NetClient {
       ws.onclose = () => {
         if (this.ws !== ws) { settle(false); return; }
         this.ws = null;
-        // a host that went away (its game closed, its PC or the network gone) after the lobby
-        // could be used: the listeners learn it like a failed dial
-        if (settled && to) {
-          const m: ServerMsg = { t: 'error', code: 'connect', message: 'Die Verbindung zum Gastgeber wurde getrennt' };
+        // a host or server that went away (its game closed, its PC or the network gone) after
+        // the lobby could be used: the listeners learn it like a failed dial
+        if (settled) {
+          const m: ServerMsg = { t: 'error', code: 'connect', message: to ? LOST_HOST : LOST_SERVER };
           for (const l of this.listeners) l(m);
         }
         settle(new Error(t('Keine Verbindung zum Server')));
@@ -140,8 +145,10 @@ export class NetClient {
         }
         const failed = m.t === 'error' && !settled; // a host: the dial failed ('connect')
         if (failed) settle(false);
+        // a server that refuses this build closes the connection next: no lost connection
+        const refused = m.t === 'error' && m.code === 'version';
         for (const l of this.listeners) l(m);
-        if (failed && this.ws === ws) this.close();
+        if ((failed || refused) && this.ws === ws) this.close();
       };
     });
     this.opening = opening;

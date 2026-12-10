@@ -354,6 +354,15 @@ export class Lobby {
     r.members = r.members.filter(m => m !== c);
     c.room = null;
     c.race = -1;
+    // a desktop host leaving a running game ends it for the remote players, as in the original
+    // ("if the host quits, the session ends for everyone", rules-from-manual.md 1.4): their
+    // connections close and their games show "Der Server hat die Session beendet!"
+    if (r.started && r.host === c && c.role === 'local' && r.members.length > 0 && r.members.every(m => m.role === 'remote')) {
+      const rest = r.members;
+      r.members = [];
+      for (const m of rest) { m.room = null; m.race = -1; }
+      for (const m of rest) m.ws.close(1000);
+    }
     if (r.started) this.broadcast(r, { t: 'gone', slot: c.slot });
     // a desktop host leaving the lobby ends the session: it ran on that player's PC, and remote
     // players never take a session over

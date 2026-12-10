@@ -10,10 +10,15 @@ With "faded" Anna first opens an add-on session: Bert, without add-on data, must
 be told why; Anna then leaves and opens the session to play. With "lost" Anna's backend is ended
 while both wait in the lobby: Bert must be told that the connection to the host was lost. With
 "shared" both backends use one config folder, as two windows of one player do (`--multi`).
+In-game endings (each replaces the long play): "guestquit" Bert leaves through the game menu and
+Anna is told (#194) and plays on; "hostquit" Anna leaves and Bert is told that the session ended
+(#195) and lands in the main menu; "hostkill" the same with Anna's backend ended; "desync" Bert's
+world draws one extra random number and both are told that the states differ.
 
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
-                                 [addon] [direct] [faded] [lost] [shared]"""
+                                 [addon] [direct] [faded] [lost] [shared]
+                                 [guestquit|hostquit|hostkill|desync]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -21,6 +26,7 @@ host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
 ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
+ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync')), None)
 SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
@@ -209,6 +215,37 @@ try:
         for pg in pages:
             pg.evaluate('''() => { const g = window.anGame; window.__hashes = {}; const step = g.lockstep.step.bind(g.lockstep);
                 g.lockstep.step = () => { const r = step(); const w = g.world; if (r && w.tick % 40 === 0) window.__hashes[w.tick] = w.hash(); return r; }; }''')
+        if ENDING:
+            a.wait_for_timeout(8000)
+            tick = lambda pg: pg.evaluate('() => window.anGame.world ? window.anGame.world.tick : -1')
+            def quit_game(pg):
+                pg.keyboard.press('Escape'); pg.wait_for_timeout(600)
+                click(pg, 'text', 'Spiel beenden', 600)
+                click(pg, 'text', 'Ja', 1000)
+            box = lambda pg, who: wait_texts(pg, lambda t: t[0] == 'MESSAGEBOX', f'{who} was not told', 15000)
+            if ENDING == 'guestquit':
+                quit_game(b)
+                t = box(a, 'Anna'); print('Anna told:', t); a.screenshot(path=f'{out}-guestquit.png')
+                click(a, 'text', 'OK', 500)
+                t0 = tick(a); a.wait_for_timeout(2000); t1 = tick(a)
+                print('Anna plays on:', t0, '->', t1, '; Bert:', texts(b)[:3])
+                ok = 'Spieler Bert hat das Spiel verlassen!' in t and t1 > t0 and 'Mehrspielermodus' in texts(b)
+            elif ENDING in ('hostquit', 'hostkill'):
+                if ENDING == 'hostquit': quit_game(a)
+                else: procs[0].kill()
+                t = box(b, 'Bert'); print('Bert told:', t); b.screenshot(path=f'{out}-{ENDING}.png')
+                click(b, 'text', 'OK', 800)
+                print('Bert then:', texts(b)[:4])
+                ok = 'Der Server hat die Session beendet!' in t and 'Mehrspielermodus' in texts(b)
+                if ENDING == 'hostquit': print('Anna:', texts(a)[:4]); ok = ok and 'Mehrspielermodus' in texts(a)
+            else:
+                b.evaluate('() => window.anGame.world.rand.next()')
+                ta, tb = box(a, 'Anna'), box(b, 'Bert'); print('told:', ta, tb); a.screenshot(path=f'{out}-desync.png')
+                ok = all('Spielstände weichen ab' in x[1] for x in (ta, tb))
+            for l in logs: print(l)
+            print('PASS' if ok else 'FAIL')
+            br.close()
+            raise SystemExit(0 if ok else 1)
         a.wait_for_timeout(SECONDS * 1000)
         states = [pg.evaluate('''() => { const g = window.anGame, w = g.world, ls = g.lockstep;
             const races = [0, 1, 2].map(r => w.entities.filter(e => e.alive && e.kind !== 2 && (e.oid >>> 16) === r).length);

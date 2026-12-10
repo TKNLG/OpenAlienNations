@@ -144,6 +144,35 @@ test('direct play: a local host leaving the lobby ends the session for remote pl
   assert.equal(c.last('error'), undefined);
 });
 
+test('direct play: a desktop host leaving a running game ends it for the remote players; in the server modes the others play on', {}, () => {
+  const start = (lobby: Lobby, host: FakeWs, guests: FakeWs[]) => {
+    host.say({ t: 'create', name: 'S', maxPlayers: 3, setup: RANDOM });
+    const id = host.last('room')!.room.id;
+    for (const g of guests) g.say({ t: 'join', room: id });
+    [host, ...guests].forEach((p, i) => p.say({ t: 'race', race: i }));
+    host.say({ t: 'start' });
+    for (const p of [host, ...guests]) assert.equal(p.last('start')?.t, 'start');
+    return lobby;
+  };
+  const desk = new Lobby();
+  const host = player(desk, 'local', 'Host', GOG), a = player(desk, 'remote', 'A', GOG), b = player(desk, 'remote', 'B', GOG);
+  start(desk, host, [a, b]);
+  a.say({ t: 'leave' });
+  assert.equal(host.last('gone')?.slot, 1, 'a remote player leaving is announced; the game goes on');
+  assert.equal(b.last('gone')?.slot, 1);
+  host.say({ t: 'leave' });
+  assert.equal(b.closedWith, 1000, 'the host leaving closes the others\' connections');
+  assert.equal(b.sent.filter(m => m.t === 'gone').length, 1, 'no gone for the host: the session is over');
+  assert.equal(desk.openSessions().length, 0);
+
+  const srv = new Lobby();
+  const h = player(srv, 'local', 'H'), c = player(srv, 'local', 'C');
+  start(srv, h, [c]);
+  h.say({ t: 'leave' });
+  assert.equal(c.last('gone')?.slot, 0, 'the server modes: the host is one player among others');
+  assert.equal(c.closedWith, 0);
+});
+
 test('direct play: joining through the pass-through, over the game listener', {}, async () => {
   const lobby = new Lobby();
   const port = await freePort();

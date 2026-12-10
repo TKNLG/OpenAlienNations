@@ -662,7 +662,10 @@ session. Clicking a free race: mode 4, `Infinite.mdb` record = race index, apply
 | `#75 "Zurück"` | (260,500)-(370,520) | `dv14pt` brown / red | leave the session |
 | `#115 "Spiel starten"` | (400,500)-(580,520) | same | host only, appears when all players have joined. Sends "start" with world size bits and seed; everybody goes to the loading screen |
 
-In-game chat prompts `#201`, `#244`..`#246` (F1..F4) belong to the in-game UI.
+In-game chat prompts `#201`, `#244`..`#246` (F1..F4) belong to the in-game UI. During a game the
+rebuild shows `#194` (a player left) and `#195` (the session ended; OK leads to the main menu) in
+the message box over the running game (multiplayer.md "Leaving, lost connections, desyncs"); how
+the original displays them in game is not specified yet.
 
 ### 3.14 Edition screen (our addition, not in the original)
 

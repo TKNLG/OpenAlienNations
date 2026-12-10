@@ -16,7 +16,7 @@
 
 import type { DataPrints, GameSetup, LanHost, NetHostInfo, RoomInfo, Seat, ServerMsg } from '../../net/protocol.ts';
 import { GAME_PORT, RACES } from '../../net/protocol.ts';
-import { NetClient, dataBlock, hostTarget, lanSessions, normalizeTarget, versionText, type Blocked } from '../net.ts';
+import { NetClient, LOST_HOST, LOST_SERVER, dataBlock, hostTarget, lanSessions, normalizeTarget, versionText, type Blocked } from '../net.ts';
 import { format } from '../../formats/tdb.ts';
 import type { Mission } from '../../formats/mission.ts';
 import { FREEPLAY_AO, type Campaign } from '../data.ts';
@@ -59,6 +59,13 @@ export class Multiplayer {
   private entries: SessionEntry[] = [];
   /** the address of "Direkte Verbindung" as typed (kept in an.directAddress) */
   private address = '';
+  /** a game of this lobby is running: who left, a lost connection and a desync are shown over it */
+  private playing = false;
+  /** the running game's players by slot */
+  private slotNames = new Map<number, string>();
+  private desyncShown = false;
+  /** notices waiting for the box in front of them to be closed */
+  private notices: { text: string; then?: () => void }[] = [];
   private params: FreePlayParams = mpDefaults();
   private sessionName = '';
   private password = '';
@@ -103,6 +110,8 @@ export class Multiplayer {
 
   /** leave the session (main menu, Zurück in the lobby, end of game) */
   leave(): void {
+    this.playing = false;
+    this.notices = [];
     if (this.room) this.net?.send({ t: 'leave' });
     this.resetRoom();
     this.setView(null);
@@ -506,7 +515,42 @@ export class Multiplayer {
 
   // ---------------------------------------------------------------- messages
 
+  /** a box over the running game (the game goes on behind it); one at a time */
+  private notice(text: string, then?: () => void): void {
+    this.notices.push({ text, then });
+    if (this.notices.length === 1) this.nextNotice();
+  }
+
+  private nextNotice(): void {
+    const n = this.notices[0];
+    if (!n) return;
+    this.app.fe.message(n.text, () => { this.notices.shift(); n.then?.(); if (this.playing) this.nextNotice(); });
+  }
+
+  /**
+   * During a game: another player left (the original's #194, the game goes on without them), the
+   * connection to the host or server is gone (#195, the session is over: back to the main menu;
+   * the original ends the session for everyone when its host quits), the players' states differ
+   * (once). True when the message was handled here.
+   */
+  private inGame(m: ServerMsg): boolean {
+    if (!this.playing) return false;
+    if (m.t === 'gone') { this.notice(format(this.s(194), this.slotNames.get(m.slot) ?? '?')); return true; }
+    if (m.t === 'desync') {
+      if (!this.desyncShown) { this.desyncShown = true; this.notice(t('Achtung: Spielstände weichen ab (Tick {0})', m.tick)); }
+      return true;
+    }
+    if (m.t === 'error' && m.code === 'connect' && (m.message === LOST_HOST || m.message === LOST_SERVER)) {
+      this.notices = [];
+      this.notice(this.s(195), () => this.app.endMultiplayerGame());
+      this.playing = false;
+      return true;
+    }
+    return false;
+  }
+
   private onMessage(m: ServerMsg): void {
+    if (this.inGame(m)) return;
     switch (m.t) {
       case 'rooms':
         if (this.mode === 'lan') break; // the LAN list comes from the own backend
@@ -548,11 +592,12 @@ export class Multiplayer {
         else if (m.code === 'password') this.app.fe.message(t('Falsches Passwort!'));
         // the backend's and the host's German texts are keys
         else if (m.code === 'connect') {
-          // also a host lost later (net.ts)
-          const lost = m.message === 'Die Verbindung zum Gastgeber wurde getrennt';
-          if (lost) { this.resetRoom(); this.rooms = []; this.lan = []; }
-          const text = lost ? t('Die Verbindung zum Gastgeber wurde getrennt') : m.message ? t(m.message) : t('Der Gastgeber ist nicht erreichbar');
-          this.app.fe.message(text, () => this.chooseAgain());
+          // also a host or the own server lost later (net.ts)
+          const lostHost = m.message === LOST_HOST, lostServer = m.message === LOST_SERVER;
+          if (lostHost || lostServer) { this.resetRoom(); this.rooms = []; this.lan = []; }
+          const text = lostHost ? t('Die Verbindung zum Gastgeber wurde getrennt') : lostServer ? t('Die Verbindung zum Server wurde getrennt')
+            : m.message ? t(m.message) : t('Der Gastgeber ist nicht erreichbar');
+          this.app.fe.message(text, () => { if (this.mode === 'server') this.nameScreen(); else this.chooseAgain(); });
         }
         else if (m.code === 'data') this.app.fe.message(m.message ? t(m.message) : t('Deine Spieldaten unterscheiden sich von denen des Gastgebers'), () => this.sessions());
         else if (m.code === 'room' && m.message === 'Der Gastgeber hat die Sitzung beendet') { this.resetRoom(); this.app.fe.message(t('Der Gastgeber hat die Sitzung beendet'), () => this.sessions()); }
@@ -593,6 +638,13 @@ export class Multiplayer {
     };
     const random = setup.mode === 'random' && seats.length > 0;
     const c = this.campaignOf(setup);
+    // the players by their game slot: the seats' humans, or the room's members in order
+    this.slotNames = new Map(random
+      ? seats.flatMap(s => (s.kind === 'human' ? [[s.slot, s.name] as [number, string]] : []))
+      : (this.room?.players ?? []).map((p, i) => [i, p.name] as [number, string]));
+    this.playing = true;
+    this.desyncShown = false;
+    this.notices = [];
     this.setView(null);
     app.loadingScreen(random && !!setup.addon);
     const run = async (g: GameHost) => {

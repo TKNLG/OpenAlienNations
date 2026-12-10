@@ -95,6 +95,25 @@ The lobby may face strangers (docs/architecture/desktop-client.md 5.6), so it li
   others, or for no valid tick, is ignored.
 - **Tutorials** are not offered as multiplayer missions: their maps differ between editions.
 
+## Leaving, lost connections, desyncs
+
+What the players see during a game (`src/client/frontend/multiplayer.ts`), in the original's
+message box over the running game, which goes on behind it:
+- **A player leaves** (the game menu's "Spiel beenden", or a closed browser tab): the server
+  sends `gone`, the others get `#194 "Spieler %s hat das Spiel verlassen!"` and play on; the
+  departed nation stays in the world without orders.
+- **The session ends:** the connection to the server closes (the server stopped, the network
+  is gone) or, in the desktop build, the host's window closed or the host left the running game.
+  The original ends the session for everyone when its host quits (rules-from-manual.md 1.4);
+  the players get `#195 "Der Server hat die Session beendet!"`, and OK leads to the main menu.
+  On today's server the player who created the session is one player among others: when that
+  player leaves, the rest play on.
+- **The states differ** (`desync`): a box with the tick, once per game; the game goes on
+  (it cannot be repaired).
+A connection that stays open but carries nothing (a pulled cable, a PC asleep) is not noticed
+yet: the game waits for the missing commands. That is the stalled-player screen
+(desktop-client.md 5.6).
+
 ## Direct and LAN play (desktop build)
 
 In the desktop build every player loads their own game files, and the lobby runs in the hosting

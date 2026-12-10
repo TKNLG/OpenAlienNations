@@ -985,7 +985,11 @@ Smallest step first. Each phase has an exit test.
   before the window appeared. The search now runs once per game folder and `config.json`
   remembers its result (`musicSearched`, `music`).
 - Open from 5.6 for the first internet release: the stalled player screen, the adaptive input
-  delay and the desync report.
+  delay and the desync report. Players already see a desync, a player who left and a session
+  that ended, in the original's message box (multiplayer.md "Leaving, lost connections,
+  desyncs"); a desktop host leaving a running game ends it for the others. Found in the third
+  Windows test: before that, a joiner whose host closed the window got no message, and the
+  desync warning was only in the hidden developer bar.
 - P1: the release workflow's `desktop` job (MSVC build, the import check, `THIRD-PARTY.txt`,
   the zip) is written but has not run yet: it needs a push. Open: the measurements of 4.4.
   The joining side relies on Node's WebSocket client (no `Origin` header; a refused dial
