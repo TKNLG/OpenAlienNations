@@ -701,8 +701,11 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
 - **What the fingerprint covers:** the fields the mode actually reads. By 2.2, that gives the
   three GOG languages and Gold the same base fingerprint.
 - **Implemented** (`src/formats/fingerprint.ts`, `/api/info` field `data: {base, addon}`, worked
-  out on first use in about 20 ms): it leaves out the add-on flag bits 0x10, 0x40 and 0x80 in
-  base games, bit 0x20 on the market places and the free-play record's map size (2.2). The
+  out on first use in about 20 ms): in base games it leaves out the flag bits 0x10 and 0x80,
+  which only add-on worlds read, bit 0x40 on the trader and bit 0x20 on the market places,
+  which those types count as by themselves, and the free-play record's map size (2.2). A
+  20,000-tick run (free play, both editions, two seeds, up to 150 units and 90 buildings) gave
+  identical worlds from the four installs. The
   tutorials are left out too: the Gold Edition moved a few objects in the second tutorial map,
   and the lobby refuses tutorial rooms. `test/data-fingerprint.test.ts` checks the four
   installs, a GOG install with the Gold add-on files (Gold's add-on fingerprint) and that the
