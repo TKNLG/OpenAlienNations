@@ -283,7 +283,8 @@ Online play must keep working on that alone for years.
 1. **LAN:** discovery by UDP broadcast (`node:dgram`, no dependency). Sessions appear in the LAN
    list without the internet. Without the internet, a Windows host needs a firewall rule (5.4);
    with it, LAN players also find each other through the master's mailbox and need none.
-2. **IPv6 directly**, when both sides have it (common on DS-Lite lines).
+2. **IPv6 directly**, when both sides have it (common on DS-Lite lines and mobile networks).
+   Both sides still send first (5.3a): home routers block unsolicited IPv6 packets by default.
 3. **IPv4 directly**, with automatic port mapping (UPnP-IGD, NAT-PMP/PCP) or a manual forward of
    the fixed game port.
 4. **UDP hole punching** through the master (5.3a): both sides send first, so both NATs let the
@@ -472,7 +473,8 @@ a phone. The setup:
 - host: an iPhone in Safari on mobile data (Wi-Fi, VPN and the system's private relay off);
 - joiner: Chrome on the Windows PC from the Windows test, behind the home router;
 - no relay (TURN) server configured, so a connection always means a direct path;
-- the page offered only public IPv4 addresses, as the game client would;
+- first run: the page offered only public IPv4 addresses, as the game client would; second
+  run: all addresses, IPv6 included;
 - NAT class from two public STUN servers at different addresses.
 
 Results:
@@ -483,6 +485,9 @@ Results:
   The phone had a public IPv4 address through the carrier's NAT (the browser hides the phone's
   own address, so the number of NAT layers is unknown) and an IPv6 address as well.
 - The home router was easy as before and kept the port.
+- **With all addresses, the browsers chose IPv6 and connected** in 0.3 to 0.7 s, round trip 45
+  to 49 ms, 20 of 20 answered. Neither side's IPv6 address or port was translated: the STUN
+  servers saw the same port the program had opened.
 
 What this means:
 
@@ -490,7 +495,12 @@ What this means:
   retrying. How a NAT maps and filters belongs to the network, not the program, so the main
   result carries over: this carrier's NAT does not stop punching to an easy home line.
 - It is one carrier at one moment; other carriers may use the hard kind. A laptop on a phone's
-  hotspot adds the phone's own NAT, which was not tested. The IPv6 path was not tried.
+  hotspot adds the phone's own NAT, which was not tested.
+- **IPv6 works between a mobile network and a home line, but as punching, not as an open
+  door.** Both sides sent at once, so the run does not show whether either firewall would have
+  let in a packet nobody asked for; home routers block those by default. IPv6 addresses
+  therefore stay punching candidates that both sides send to first, as step 4 already says.
+  The round trip was the same as over IPv4, so preferring IPv6 costs nothing.
 - The test page lives outside the repo, like the lab scripts.
 
 What follows for the design:
