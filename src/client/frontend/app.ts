@@ -37,6 +37,8 @@ export interface GameHost {
   loadSave(save: SaveGame): Promise<void>;
   /** stop the running game (world dropped, lockstep detached) */
   endGame(): void;
+  /** network games: how long the game has waited for other players' commands, and for whom */
+  stall(): { ms: number; slots: number[]; unheard: number[] } | null;
   /** simulation stopped (single-player options menu, result box) */
   paused: boolean;
   /** not rendered (a menu covers the screen) */

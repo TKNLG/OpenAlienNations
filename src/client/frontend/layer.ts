@@ -11,6 +11,13 @@ import { hdListeners } from '../ui-assets.ts';
 import { t } from '../i18n.ts';
 import { C, Image, Label, R, TextButton, TextEdit, type Ui, type Widget } from './widgets.ts';
 
+/** a box opened by `Layer.panel` */
+export interface Panel {
+  readonly open: boolean;
+  setText(text: string): void;
+  close(): void;
+}
+
 export interface Screen {
   /** background sprite; null = transparent (message box over the running game) */
   bg: string | null;
@@ -125,6 +132,25 @@ export class FrontEnd implements Ui {
       new TextButton(R(250, 360, 350, 390), this.a.s(204), () => { this.closeBox(); yes(); }, 'dv10pt'),
       new TextButton(R(450, 360, 550, 390), this.a.s(205), () => { this.closeBox(); no?.(); }, 'dv10pt'),
     ]);
+  }
+
+  /**
+   * A box whose owner changes its text and buttons and closes it (the waiting box of network
+   * games, multiplayer.ts). Buttons do not close it. `open`, `close` and `setText` refer to this
+   * box being the one shown: another box or screen may replace it at any time.
+   */
+  panel(text: string, buttons: { label: string; run: () => void }[]): Panel {
+    // wider than the Ja/Nein buttons of `ask`: labels such as "Spiel beenden"
+    const at: [number, number][] = buttons.length === 2 ? [[215, 395], [405, 585]] : [[300, 500]];
+    this.openBox(text, buttons.map((b, i) => { const [x1, x2] = at[i] ?? at[0]; return new TextButton(R(x1, 360, x2, 390), b.label, b.run, 'dv10pt'); }));
+    const box = this.box!;
+    const label = box.widgets[1] as Label;
+    const shown = () => this.box === box;
+    return {
+      get open() { return shown(); },
+      setText: (t: string) => { if (shown() && label.text !== t) { label.text = t; this.redraw(); } },
+      close: () => { if (shown()) this.closeBox(); },
+    };
   }
 
   get boxOpen(): boolean { return this.box !== null; }

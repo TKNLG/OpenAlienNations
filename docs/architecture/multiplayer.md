@@ -110,9 +110,16 @@ message box over the running game, which goes on behind it:
   player leaves, the rest play on.
 - **The states differ** (`desync`): a box with the tick, once per game; the game goes on
   (it cannot be repaired).
-A connection that stays open but carries nothing (a pulled cable, a PC asleep) is not noticed
-yet: the game waits for the missing commands. That is the stalled-player screen
-(desktop-client.md 5.6).
+- **Waiting for someone:** after 3 s without every player's commands for the next tick, a box
+  names who is missing and counts the time ("Warte auf Bert (0:12)"), with the original's
+  "Spiel beenden" (#69, behind the question #203). It closes when the game goes on, and gives
+  way to the boxes above, which take turns and never replace another box (the waiting box
+  comes back if the wait goes on). Missing own commands mean that this page's connection
+  stalls, because the server echoes every batch: "Warte auf den Server", or "... den
+  Gastgeber" when a desktop host is the server. This covers a connection that stays open but
+  carries nothing (a pulled cable, a PC asleep, a frozen page). The server closes a connection
+  silent for 90 s (pings every 30 s), which then counts as leaving; a frozen page whose
+  browser still answers the pings is not caught that way.
 
 **A hidden page keeps playing.** The simulation runs in the page's frame callback, and browsers
 give a hidden tab, a minimised window or (Chrome, Edge) a fully covered one no frames. In a

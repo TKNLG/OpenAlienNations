@@ -16,6 +16,7 @@
 
 import type { DataPrints, GameSetup, LanHost, NetHostInfo, RoomInfo, Seat, ServerMsg } from '../../net/protocol.ts';
 import { GAME_PORT, RACES } from '../../net/protocol.ts';
+import type { Panel } from './layer.ts';
 import { NetClient, LOST_HOST, LOST_SERVER, dataBlock, hostTarget, lanSessions, normalizeTarget, versionText, type Blocked } from '../net.ts';
 import { format } from '../../formats/tdb.ts';
 import type { Mission } from '../../formats/mission.ts';
@@ -35,6 +36,12 @@ type View = 'name' | 'connection' | 'address' | 'sessions' | 'join-password' | '
 type Mode = 'server' | 'lan' | 'direct';
 
 /** a line of the session list: the session, its host (LAN list) and why it cannot be joined */
+/** a box over the running game: a player left, the session ended, the states differ */
+interface Notice { text: string; then?: () => void }
+
+/** the waiting box shows after this long without all players' commands (desktop-client.md 5.6) */
+const STALL_BOX_MS = 3000;
+
 interface SessionEntry { room: RoomInfo; host: LanHost | null; blocked: Blocked }
 
 /** what the page knows for multiplayer (`/api/info`): its data fingerprints, sent with `hello`
@@ -65,7 +72,14 @@ export class Multiplayer {
   private slotNames = new Map<number, string>();
   private desyncShown = false;
   /** notices waiting for the box in front of them to be closed */
-  private notices: { text: string; then?: () => void }[] = [];
+  private notices: Notice[] = [];
+  /** the notice whose box is shown */
+  private shown: Notice | null = null;
+  private noticeRetry: ReturnType<typeof setTimeout> | null = null;
+  /** the running game: this player's slot, the waiting box and the timer that watches for it */
+  private mySlot = -1;
+  private stallBox: Panel | null = null;
+  private stallTimer: ReturnType<typeof setInterval> | null = null;
   private params: FreePlayParams = mpDefaults();
   private sessionName = '';
   private password = '';
@@ -112,6 +126,11 @@ export class Multiplayer {
   leave(): void {
     this.playing = false;
     this.notices = [];
+    this.shown = null;
+    if (this.noticeRetry) { clearTimeout(this.noticeRetry); this.noticeRetry = null; }
+    if (this.stallTimer) { clearInterval(this.stallTimer); this.stallTimer = null; }
+    this.stallBox?.close();
+    this.stallBox = null;
     if (this.room) this.net?.send({ t: 'leave' });
     this.resetRoom();
     this.setView(null);
@@ -515,16 +534,50 @@ export class Multiplayer {
 
   // ---------------------------------------------------------------- messages
 
-  /** a box over the running game (the game goes on behind it); one at a time */
+  /** a box over the running game (the game goes on behind it); one at a time, in order */
   private notice(text: string, then?: () => void): void {
     this.notices.push({ text, then });
-    if (this.notices.length === 1) this.nextNotice();
+    this.nextNotice();
   }
 
   private nextNotice(): void {
+    if (this.shown || this.noticeRetry) return;
     const n = this.notices[0];
     if (!n) return;
-    this.app.fe.message(n.text, () => { this.notices.shift(); n.then?.(); if (this.playing) this.nextNotice(); });
+    // the waiting box gives way (it comes back if the wait goes on); any other box, such as the
+    // game menu's question, is answered first
+    this.stallBox?.close();
+    if (this.app.fe.boxOpen) { this.noticeRetry = setTimeout(() => { this.noticeRetry = null; this.nextNotice(); }, 300); return; }
+    this.shown = n;
+    this.app.fe.message(n.text, () => {
+      this.shown = null;
+      this.notices = this.notices.filter(x => x !== n);
+      n.then?.();
+      this.nextNotice();
+    });
+  }
+
+  /**
+   * The waiting box (desktop-client.md 5.6): after 3 s without the commands of every player for
+   * the next tick, who is missing and for how long, with "Spiel beenden". It closes when the
+   * game goes on; notices come first. Missing own commands mean that the connection to the
+   * server (or the desktop host) stalls: the server echoes every batch.
+   */
+  private checkStall(): void {
+    // a notice's box replaced without its OK: show it again
+    if (this.shown && !this.app.fe.boxOpen) { this.shown = null; this.nextNotice(); }
+    const s = this.playing ? this.app.hostNow()?.stall() : null;
+    if (!s || s.ms < STALL_BOX_MS || s.slots.length === 0) { this.stallBox?.close(); this.stallBox = null; return; }
+    if (this.shown || this.notices.length) return;
+    const own = s.slots.includes(this.mySlot);
+    const who = own ? (this.mode === 'server' ? t('Warte auf den Server') : t('Warte auf den Gastgeber'))
+      : t('Warte auf {0}', s.slots.map(x => this.slotNames.get(x) ?? '?').join(', '));
+    const sec = Math.floor(s.ms / 1000);
+    const text = `${who} (${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')})`;
+    if (this.stallBox?.open) { this.stallBox.setText(text); return; }
+    if (this.app.fe.boxOpen) return;
+    const end = () => this.app.fe.ask(this.s(203), () => this.app.endMultiplayerGame());
+    this.stallBox = this.app.fe.panel(text, [{ label: this.s(69), run: end }]);
   }
 
   /**
@@ -541,7 +594,8 @@ export class Multiplayer {
       return true;
     }
     if (m.t === 'error' && m.code === 'connect' && (m.message === LOST_HOST || m.message === LOST_SERVER)) {
-      this.notices = [];
+      // the session is over: only the box already shown stays in front of it
+      this.notices = this.shown ? [this.shown] : [];
       this.notice(this.s(195), () => this.app.endMultiplayerGame());
       this.playing = false;
       return true;
@@ -645,6 +699,10 @@ export class Multiplayer {
     this.playing = true;
     this.desyncShown = false;
     this.notices = [];
+    this.shown = null;
+    this.mySlot = you;
+    if (this.stallTimer) clearInterval(this.stallTimer);
+    this.stallTimer = setInterval(() => this.checkStall(), 250);
     this.setView(null);
     app.loadingScreen(random && !!setup.addon);
     const run = async (g: GameHost) => {

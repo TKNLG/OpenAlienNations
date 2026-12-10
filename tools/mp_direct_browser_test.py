@@ -15,11 +15,16 @@ Anna is told (#194) and plays on; "hostquit" Anna leaves and Bert is told that t
 (#195) and lands in the main menu; "hostkill" the same with Anna's backend ended; "desync" Bert's
 world draws one extra random number and both are told that the states differ; "hidden" Bert's
 page gets no frames for 20 s (as a hidden tab or a minimised window) and Anna must not wait.
+The waiting box (a page that stops sending while its connection stays open): "stall" Bert stops
+for 8 s, both see who they wait for, then Bert sends again and the game goes on in sync;
+"stallgone" Bert stops, then leaves through the box (Anna's box gives way to #194);
+"stalllost" Anna stops, then her backend ends (Bert's box gives way to #195); "stallnotice"
+Anna's desync box is open when Bert stops, and the waiting box comes only after its OK.
 
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
                                  [addon] [direct] [faded] [lost] [shared]
-                                 [guestquit|hostquit|hostkill|desync|hidden]"""
+                                 [guestquit|hostquit|hostkill|desync|hidden|stall|stallgone|stalllost|stallnotice]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -27,7 +32,7 @@ host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
 ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
-ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden')), None)
+ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice')), None)
 SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
@@ -239,6 +244,44 @@ try:
                 print('Bert then:', texts(b)[:4])
                 ok = 'Der Server hat die Session beendet!' in t and 'Mehrspielermodus' in texts(b)
                 if ENDING == 'hostquit': print('Anna:', texts(a)[:4]); ok = ok and 'Mehrspielermodus' in texts(a)
+            elif ENDING.startswith('stall'):
+                # a page that stops sending (frozen, its connection open); its batches wait in a queue
+                stop = lambda pg: pg.evaluate('() => { const l = window.anGame.lockstep; window.__q = []; l.__send = l.send; l.send = m => window.__q.push(m); }')
+                resume = lambda pg: pg.evaluate('() => { const l = window.anGame.lockstep; l.send = l.__send; for (const m of window.__q) l.send(m); }')
+                boxtext = lambda pg: (texts(pg) or [None, None])[1] if (texts(pg) or [None])[0] == 'MESSAGEBOX' else None
+                if ENDING == 'stall':
+                    stop(b); a.wait_for_timeout(5000)
+                    ta, tb = texts(a), texts(b); print('Anna:', ta, '\nBert:', tb); a.screenshot(path=f'{out}-stall.png')
+                    a.wait_for_timeout(3000); ta2 = boxtext(a); print('Anna 3 s later:', ta2)
+                    resume(b); a.wait_for_timeout(2000)
+                    after = [boxtext(a), boxtext(b)]; print('after Bert sends again:', after)
+                    t0 = tick(a); a.wait_for_timeout(3000); t1 = tick(a)
+                    ha, hb = (pg.evaluate('() => window.__hashes') for pg in (a, b))
+                    common = sorted(set(ha) & set(hb), key=int); same = [k for k in common if ha[k] == hb[k]]
+                    print('Anna plays on:', t0, '->', t1, f'; hash checkpoints in common: {len(common)}, identical: {len(same)}')
+                    ok = (ta and ta[1].startswith('Warte auf Bert (0:0') and ta[2] == 'Spiel beenden' and tb and tb[1].startswith('Warte auf den Gastgeber')
+                          and ta2 and ta2.startswith('Warte auf Bert (0:') and ta2 != ta[1] and after == [None, None] and t1 - t0 >= 20
+                          and len(common) >= 3 and len(same) == len(common))
+                elif ENDING == 'stallgone':
+                    stop(b); a.wait_for_timeout(5000); print('Anna:', boxtext(a), '; Bert:', boxtext(b))
+                    click(b, 'text', 'Spiel beenden', 600); click(b, 'text', 'Ja', 1000)
+                    t = wait_texts(a, lambda t: t[0] == 'MESSAGEBOX' and 'verlassen' in t[1], 'Anna was not told', 15000)
+                    print('Anna told:', t); click(a, 'text', 'OK', 500)
+                    t0 = tick(a); a.wait_for_timeout(2000); t1 = tick(a)
+                    print('Anna plays on:', t0, '->', t1, '; box:', boxtext(a), '; Bert:', (texts(b) or [])[:2])
+                    ok = 'Spieler Bert hat das Spiel verlassen!' in t and t1 > t0 and boxtext(a) is None and 'Mehrspielermodus' in texts(b)
+                elif ENDING == 'stalllost':
+                    stop(a); b.wait_for_timeout(5000); tb = boxtext(b); print('Bert:', tb)
+                    procs[0].kill()
+                    t = wait_texts(b, lambda t: t[0] == 'MESSAGEBOX' and 'Session' in t[1], 'Bert was not told', 15000)
+                    print('Bert told:', t); click(b, 'text', 'OK', 800); print('Bert then:', (texts(b) or [])[:3])
+                    ok = tb and tb.startswith('Warte auf Anna') and 'Der Server hat die Session beendet!' in t and 'Mehrspielermodus' in texts(b)
+                else:
+                    b.evaluate('() => window.anGame.world.rand.next()')
+                    box(a, 'Anna'); box(b, 'Bert'); click(b, 'text', 'OK', 300)
+                    stop(b); a.wait_for_timeout(6000); t1 = boxtext(a); print('Anna, 6 s after Bert stopped:', t1)
+                    click(a, 'text', 'OK', 1200); t2 = boxtext(a); print('after OK:', t2)
+                    ok = t1 and 'Spielstände weichen ab' in t1 and t2 and t2.startswith('Warte auf Bert')
             elif ENDING == 'hidden':
                 # no more frames for Bert: requestAnimationFrame does nothing, as in a hidden page
                 b.evaluate('() => { window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; }')

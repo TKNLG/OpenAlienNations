@@ -195,6 +195,9 @@ const TEXTS: Record<string, [string, string]> = {
   'Der Gastgeber ist nicht erreichbar': ['The host cannot be reached', "L'hôte est injoignable"],
   'Die Verbindung zum Gastgeber wurde getrennt': ['The connection to the host was lost', "La connexion avec l'hôte a été perdue"],
   'Die Verbindung zum Server wurde getrennt': ['The connection to the server was lost', 'La connexion avec le serveur a été perdue'],
+  'Warte auf {0}': ['Waiting for {0}', 'En attente de {0}'],
+  'Warte auf den Server': ['Waiting for the server', 'En attente du serveur'],
+  'Warte auf den Gastgeber': ['Waiting for the host', "En attente de l'hôte"],
   'Ungültige Adresse': ['Invalid address', 'Adresse non valide'],
   // the lobby's error messages (src/server/lobby.ts sends them in German; translated on arrival)
   'Raum nicht verfügbar': ['Session not available', 'Session non disponible'],

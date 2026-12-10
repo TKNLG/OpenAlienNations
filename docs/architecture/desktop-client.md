@@ -818,7 +818,8 @@ First multiplayer release:
 - The per-tick hash map drops entries older than a few hash intervals, so it cannot grow when a
   peer stops reporting. *Done.*
 - **Stalled player:** after a few seconds without a batch, everyone sees "waiting for <name>"
-  with a timer, and the host can drop that player (then handled like `gone`).
+  with a timer, and the host can drop that player (then handled like `gone`). *The box is done
+  (multiplayer.md "Leaving, lost connections, desyncs").*
 - **Adaptive input delay:**
   - the start message carries the delay in ticks;
   - the host chooses it from the round trips measured in the lobby, and chooses again when the
