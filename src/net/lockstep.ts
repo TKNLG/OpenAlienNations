@@ -14,6 +14,8 @@ export class Lockstep {
   private send: (m: ClientMsg) => void;
   private batches = new Map<number, Map<number, Command[]>>(); // tick -> slot -> cmds
   private gone = new Set<number>();
+  /** slots that sent at least one batch */
+  private heard = new Set<number>();
   private local: Command[] = [];
   private sentUpTo: number;
   /** set when the server reports diverging state hashes */
@@ -39,6 +41,7 @@ export class Lockstep {
       let at = this.batches.get(m.tick);
       if (!at) { at = new Map(); this.batches.set(m.tick, at); }
       at.set(m.slot, m.cmds);
+      this.heard.add(m.slot);
     } else if (m.t === 'gone') {
       this.gone.add(m.slot);
     } else if (m.t === 'desync') {
@@ -54,6 +57,20 @@ export class Lockstep {
     for (let s = 0; s < this.players; s++) if (!this.gone.has(s) && !at?.has(s)) return false;
     return true;
   }
+
+  /** the players whose commands for the next tick are missing (this client's own slot: its
+   *  connection to the server stalls, the server echoes every batch) */
+  waitingFor(): number[] {
+    const t = this.world.tick + 1;
+    if (t <= INPUT_DELAY_TICKS) return [];
+    const at = this.batches.get(t);
+    const out: number[] = [];
+    for (let s = 0; s < this.players; s++) if (!this.gone.has(s) && !at?.has(s)) out.push(s);
+    return out;
+  }
+
+  /** true once a batch of this slot arrived (a player still loading has sent none) */
+  heardFrom(slot: number): boolean { return this.heard.has(slot); }
 
   /** send this client's batch for the tick that is INPUT_DELAY_TICKS ahead (once per tick) */
   flush(): void {

@@ -13,12 +13,13 @@ while both wait in the lobby: Bert must be told that the connection to the host 
 In-game endings (each replaces the long play): "guestquit" Bert leaves through the game menu and
 Anna is told (#194) and plays on; "hostquit" Anna leaves and Bert is told that the session ended
 (#195) and lands in the main menu; "hostkill" the same with Anna's backend ended; "desync" Bert's
-world draws one extra random number and both are told that the states differ.
+world draws one extra random number and both are told that the states differ; "hidden" Bert's
+page gets no frames for 20 s (as a hidden tab or a minimised window) and Anna must not wait.
 
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
                                  [addon] [direct] [faded] [lost] [shared]
-                                 [guestquit|hostquit|hostkill|desync]"""
+                                 [guestquit|hostquit|hostkill|desync|hidden]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -26,7 +27,7 @@ host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
 ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
-ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync')), None)
+ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden')), None)
 SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
@@ -238,6 +239,32 @@ try:
                 print('Bert then:', texts(b)[:4])
                 ok = 'Der Server hat die Session beendet!' in t and 'Mehrspielermodus' in texts(b)
                 if ENDING == 'hostquit': print('Anna:', texts(a)[:4]); ok = ok and 'Mehrspielermodus' in texts(a)
+            elif ENDING == 'hidden':
+                # no more frames for Bert: requestAnimationFrame does nothing, as in a hidden page
+                b.evaluate('() => { window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; }')
+                # control: without the fallback (Game.pump) Bert stands still and Anna waits
+                b.evaluate('() => { const g = window.anGame; g.__pump = g.pump; g.pump = () => {}; }')
+                c0 = [tick(a), tick(b)]; a.wait_for_timeout(6000); c1 = [tick(a), tick(b)]
+                cwait = a.evaluate('() => { const s = window.anGame.stall(); return s ? s.ms : 0; }')
+                print('control, 6 s without frames and without the fallback: Anna', c0[0], '->', c1[0], ', Bert', c0[1], '->', c1[1], '; Anna waiting (ms):', round(cwait))
+                b.evaluate('() => { const g = window.anGame; g.pump = g.__pump; }')
+                a.wait_for_timeout(1500)
+                t0 = [tick(a), tick(b)]
+                worst = 0
+                for _ in range(20):
+                    a.wait_for_timeout(1000)
+                    worst = max(worst, a.evaluate('() => { const s = window.anGame.stall(); return s ? s.ms : 0; }'))
+                t1 = [tick(a), tick(b)]
+                print('ticks over 20 s without frames for Bert: Anna', t0[0], '->', t1[0], ', Bert', t0[1], '->', t1[1], '; longest wait of Anna (ms):', round(worst))
+                print('boxes:', (texts(a) or [])[:2], (texts(b) or [])[:2])
+                b.evaluate('() => { window.requestAnimationFrame = window.__raf; requestAnimationFrame(t => window.anGame.frame(t)); }')
+                a.wait_for_timeout(3000)
+                ha, hb = (pg.evaluate('() => window.__hashes') for pg in (a, b))
+                common = sorted(set(ha) & set(hb), key=int)
+                same = [k for k in common if ha[k] == hb[k]]
+                print(f'hash checkpoints in common: {len(common)}, identical: {len(same)}')
+                ok = c1[1] - c0[1] < 10 and cwait > 3000 \
+                    and t1[0] - t0[0] >= 150 and t1[1] - t0[1] >= 150 and worst < 3000 and len(common) >= 4 and len(same) == len(common)
             else:
                 b.evaluate('() => window.anGame.world.rand.next()')
                 ta, tb = box(a, 'Anna'), box(b, 'Bert'); print('told:', ta, tb); a.screenshot(path=f'{out}-desync.png')

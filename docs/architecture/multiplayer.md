@@ -114,6 +114,17 @@ A connection that stays open but carries nothing (a pulled cable, a PC asleep) i
 yet: the game waits for the missing commands. That is the stalled-player screen
 (desktop-client.md 5.6).
 
+**A hidden page keeps playing.** The simulation runs in the page's frame callback, and browsers
+give a hidden tab, a minimised window or (Chrome, Edge) a fully covered one no frames. In a
+network game the others would then wait for that player's batches. When no frame came for
+300 ms, a worker's timer (50 ms, not throttled like the page's own timers) and every message
+from the server run the simulation instead (`Game.pump` in `src/client/main.ts`); visual
+effects of that time are dropped, and advisor lines older than 5 s too, so they do not replay
+in a burst. A single-player game still stands still in a hidden page.
+`tools/mp_direct_browser_test.py ... hidden` takes one page's frames away for 20 s: without
+the fallback that page stops and the other waits, with it both keep the full pace and every
+hash checkpoint agrees.
+
 ## Direct and LAN play (desktop build)
 
 In the desktop build every player loads their own game files, and the lobby runs in the hosting

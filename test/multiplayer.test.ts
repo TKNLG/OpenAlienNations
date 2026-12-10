@@ -148,6 +148,24 @@ test('two clients stay in sync through the server', { skip: typeof WebSocket ===
 
 const RANDOM: GameSetup = { mode: 'random', seed: 77, sizeBits: 7, resources: 1, development: 2, stock: 2 };
 
+test('lockstep: who the client waits for, and whom it has heard from', {}, () => {
+  const sent: ClientMsg[] = [];
+  const ls = new Lockstep(new World(flatTerrain(6), units), 0, 3, m => sent.push(m));
+  // the first ticks have implicit empty batches: nobody is waited for
+  while (ls.step()) { /* runs up to the input delay */ }
+  const t = ls.world.tick + 1;
+  assert.deepEqual(ls.waitingFor(), [0, 1, 2], 'nothing arrived: all three, the own slot included (the server echoes it)');
+  assert.equal(ls.heardFrom(1), false);
+  ls.receive({ t: 'cmds', slot: 0, tick: t, cmds: [] });
+  ls.receive({ t: 'cmds', slot: 2, tick: t, cmds: [] });
+  assert.deepEqual(ls.waitingFor(), [1]);
+  assert.equal(ls.heardFrom(2), true);
+  assert.equal(ls.heardFrom(1), false, 'a player still loading has sent nothing');
+  ls.receive({ t: 'gone', slot: 1 });
+  assert.deepEqual(ls.waitingFor(), [], 'a player who left is not waited for');
+  assert.equal(ls.step(), true);
+});
+
 test('lobby: only the same build plays together: a hello of another version or protocol, or without one, is refused with the reason and disconnected; no tutorial rooms', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
   const { server, url } = await startServer();
   const [ok] = await clients(url, ['Anna']);

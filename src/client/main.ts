@@ -118,6 +118,12 @@ class Game implements HudHost {
   private keys = new Set<string>();
   private acc = 0;
   private lastT = performance.now();
+  /** when the last frame ran (performance.now()); see `pump` */
+  private lastFrame = performance.now();
+  /** network games: when stepping first failed in the current wait for other players, else 0 */
+  private stallSince = 0;
+  /** network games: stops the timer that keeps the simulation going without frames */
+  private tickerOff: (() => void) | null = null;
   private frames = 0;
   private fpsT = performance.now();
   private mouse = { x: -1, y: -1, inside: false };
@@ -657,17 +663,21 @@ class Game implements HudHost {
 
   // ---------------------------------------------------------------- loop
 
-  private frame(t: number): void {
-    requestAnimationFrame(tt => this.frame(tt));
-    if (!this.paused && !this.hidden) this.scroll();
+  /** run the simulation for the time since the last call (at most `cap` ms of it) */
+  private advance(t: number, cap: number): void {
     const w = this.world;
     if (w && !this.paused) {
-      this.acc += Math.min(250, t - this.lastT);
+      this.acc += Math.min(cap, Math.max(0, t - this.lastT));
       // the game speed (economy.md 1.2) sets the tick length; it can change in a step
       while (this.acc >= this.tickMs) {
         const ms = this.tickMs;
         if (this.lockstep) {
-          if (!this.lockstep.step()) { this.acc = Math.min(this.acc, ms); break; } // waiting for others
+          if (!this.lockstep.step()) {   // waiting for others
+            if (!this.stallSince) this.stallSince = performance.now();
+            this.acc = Math.min(this.acc, ms);
+            break;
+          }
+          this.stallSince = 0;
           if (this.lockstep.desync) status(desyncText(this.lockstep.desync.tick));
         } else {
           w.step();
@@ -675,7 +685,44 @@ class Game implements HudHost {
         this.acc -= ms;
       }
     }
-    this.lastT = t;
+    this.lastT = Math.max(this.lastT, t);
+  }
+
+  /**
+   * Network games: a hidden tab or a minimised or covered window gets no frames, but the other
+   * players wait for this page's batches. A worker's timer (which the browser does not throttle
+   * like the page's own) and every message from the server run the simulation while no frame
+   * came for a while; what the frames would have shown meanwhile is dropped. A single-player
+   * game stands still in a hidden page, as before.
+   */
+  private pump(): void {
+    const now = performance.now();
+    if (!this.lockstep || now - this.lastFrame < PUMP_AFTER_MS) return;
+    this.advance(now, 1000);
+    const w = this.world;
+    if (w) {
+      w.effects.length = 0;
+      // advisor lines older than 5 s would only replay in a burst when the page shows again
+      const recent = w.events.filter(e => w.tick - e.tick < 50);
+      w.events.length = 0;
+      w.events.push(...recent);
+    }
+  }
+
+  /** network games: how long this page has been waiting for other players' commands, and for
+   *  whom (slots; this page's own slot = its connection to the server stalls); null = not waiting */
+  stall(): { ms: number; slots: number[]; unheard: number[] } | null {
+    if (!this.lockstep || !this.stallSince) return null;
+    const slots = this.lockstep.waitingFor();
+    return { ms: performance.now() - this.stallSince, slots, unheard: slots.filter(s => !this.lockstep!.heardFrom(s)) };
+  }
+
+  private frame(t: number): void {
+    requestAnimationFrame(tt => this.frame(tt));
+    this.lastFrame = performance.now();
+    if (!this.paused && !this.hidden) this.scroll();
+    const w = this.world;
+    this.advance(t, 250);
     if (this.hidden) return;
     // ground changed by foundations and worn paths (units-and-jobs.md 6.6, 4.5)
     if (w && w.groundEvents.length && this.terrain && this.light) {
@@ -1183,6 +1230,8 @@ class Game implements HudHost {
   /** stop the running game (front end: end game, before loading another one) */
   endGame(): void {
     this.netOff?.(); this.netOff = null;
+    this.tickerOff?.(); this.tickerOff = null;
+    this.stallSince = 0;
     this.lockstep = null;
     this.world = null;
     this.terrain = null;
@@ -1242,11 +1291,14 @@ class Game implements HudHost {
   async startLockstep(c: Campaign, m: Mission, slotRaces: number[], you: number, net: { on: NetClient['on']; send: NetClient['send'] }, ed: Edition = 'classic'): Promise<void> {
     const early: ServerMsg[] = [];
     this.netOff?.();
-    this.netOff = net.on(msg => { if (this.lockstep) this.lockstep.receive(msg); else early.push(msg); });
+    this.netOff = net.on(msg => { if (this.lockstep) { this.lockstep.receive(msg); this.pump(); } else early.push(msg); });
     await this.loadMission(c, 0, slotRaces[you], undefined, slotRaces, m, ed);
     this.world!.netHost = slotRaces[0];
     this.lockstep = new Lockstep(this.world!, you, slotRaces.length, msg => net.send(msg), slotRaces);
     for (const msg of early) this.lockstep.receive(msg);
+    this.stallSince = 0;
+    this.tickerOff?.();
+    this.tickerOff = startTicker(() => this.pump());
     status(t('Mehrspieler: {0} Spieler, du bist Spieler {1} ({2})', slotRaces.length, you + 1, raceName(this.player)));
   }
 
@@ -1260,6 +1312,23 @@ class Game implements HudHost {
   }
 }
 
+
+/** network games: without a frame for this long, `Game.pump` runs the simulation */
+const PUMP_AFTER_MS = 300;
+
+/** calls `fn` about every 50 ms from a worker, whose timers keep their pace in a hidden page;
+ *  the page's own timer where workers are not available. Returns the stop function. */
+function startTicker(fn: () => void): () => void {
+  try {
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    worker.onmessage = () => fn();
+    return () => { worker.terminate(); URL.revokeObjectURL(url); };
+  } catch {
+    const id = setInterval(fn, 50);
+    return () => clearInterval(id);
+  }
+}
 
 /** our texts in the static page (index.html, German in the file) in the current language */
 function localizePage(first = false): void {
