@@ -26,7 +26,25 @@ export interface RoomInfo {
   computer: boolean[];
   /** what will be played: campaign mission or random map */
   setup: GameSetup;
+  /** the host's data fingerprint for this session's mode (the add-on one for add-on island free
+   *  play, else the base one; formats/fingerprint.ts); absent when the host sent none */
+  data?: string | null;
 }
+
+/** a page's data fingerprints (`/api/info` field `data`; null = no such data) */
+export interface DataPrints { base: string | null; addon: string | null }
+
+/** the desktop build's game port: game listener (TCP) and LAN discovery (UDP)
+ *  (docs/architecture/desktop-client.md 5.4a) */
+export const GAME_PORT = 41999;
+
+/** one host of the LAN list (`GET /api/net/lan`): `address` is where its answer came from,
+ *  `port` its game listener */
+export interface LanHost { address: string; port: number; version: string; proto: number; rooms: RoomInfo[] }
+
+/** `GET /api/net/host`: the game listener's port (null while closed) and this PC's addresses
+ *  others can reach it under (IPv4 first) */
+export interface NetHostInfo { port: number | null; addresses: string[] }
 
 export interface GameSetup {
   /** 'mission': a campaign map; 'random': generated map with seed */
@@ -66,8 +84,9 @@ export type Seat =
 
 export type ClientMsg =
   /** first message: `version` and `proto` (net/version.ts) must match the server's, or it
-   *  refuses with an `error` of code 'version' and closes the connection */
-  | { t: 'hello'; name: string; version?: string; proto?: number }
+   *  refuses with an `error` of code 'version' and closes the connection; `data`: the page's
+   *  data fingerprints, checked when joining a session whose host sent its own */
+  | { t: 'hello'; name: string; version?: string; proto?: number; data?: DataPrints }
   /** open sessions of the client's edition (absent = classic) */
   | { t: 'list'; edition?: Edition }
   /** `password`: empty or absent = open session; the session's edition is `setup.edition` */
@@ -85,8 +104,10 @@ export type ClientMsg =
   | { t: 'hash'; tick: number; hash: number }
   | { t: 'chat'; text: string };
 
-/** machine-readable reason of an `error` the client reacts to */
-export type ErrorCode = 'room' | 'full' | 'password' | 'race' | 'start' | 'version';
+/** machine-readable reason of an `error` the client reacts to. 'data': the joiner's data
+ *  fingerprint differs from the host's (or the add-on data is missing); 'connect': the player's
+ *  own backend cannot reach the host it was asked to dial (desktop build) */
+export type ErrorCode = 'room' | 'full' | 'password' | 'race' | 'start' | 'version' | 'data' | 'connect';
 
 export type ServerMsg =
   /** `version`, `proto`: the server's build (net/version.ts); older servers send neither */

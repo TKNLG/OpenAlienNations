@@ -686,6 +686,78 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
   because sending first opens the firewall only for UDP; without the rule such joiners cannot
   connect until relays exist (5.8), where every side connects outward.
 
+### 5.4a Contract for direct and LAN play (P2)
+
+Everything here exists only in desktop mode (`--desktop`). Without it nothing changes: `/api/info`
+has no `net` field, `/ws` takes no `to`, and `/api/net/...` answers 404.
+
+**Ports.** The default game port is 41999; `--game-port <n>` changes it. The game listener
+(TCP) and the LAN discovery socket (UDP) use it; hole punching (5.3a) will use it as well. When
+the TCP port is taken (a second instance on the same PC), the listener tries up to 20 ports
+above it, and the LAN answer reports the port in use. Discovery stays on the default port so
+that others can always find the host.
+
+**The page and its own backend.**
+
+- `/api/info` gains `net: { port: number }` in desktop mode (the default game port). A page that
+  sees `net` shows the connection screen (5.9); without it the page keeps today's flow.
+- **Hosting** stays the same for the page: `create` on its own `/ws`. While a session created
+  over the loopback listener exists, the backend runs the game listener (5.4).
+  `GET /api/net/host` returns `{ port: number | null, addresses: string[] }`: the port the game
+  listener uses (null while it is closed) and the addresses others can reach this PC under
+  (IPv4 first, no loopback, no link-local IPv6), for the page to show to the host.
+- **Joining** a host: the page opens `/ws?to=<target>` on its own backend. `target` is `host`,
+  `host:port`, `[v6]` or `[v6]:port`: no scheme and no path; the port defaults to the game port.
+  The backend dials `ws://<target>/ws` with a 5 s timeout, then passes every message through
+  unchanged in both directions; when one side closes, it closes the other. A failed dial gives
+  the page `{ t: 'error', code: 'connect', message }` (a German `t()` key, like the lobby's
+  texts), then the socket closes. After the dial the page speaks the lobby protocol as usual:
+  `hello`, `list`, `join` and so on.
+- **The LAN list:** `GET /api/net/lan` asks the network for about 0.7 s and returns
+  `{ hosts: LanHost[] }` with `LanHost = { address, port, version, proto, rooms: RoomInfo[] }`.
+  The session list (3.13.3) asks again every 7 s. Joining a LAN session means opening
+  `/ws?to=<address>:<port>`, then `hello`, then `join`.
+
+**The lobby protocol** (`src/net/protocol.ts`):
+
+- `hello.data?: { base: string | null; addon: string | null }` carries the page's `/api/info`
+  data (2.2).
+- `RoomInfo.data?: string | null` is the host's fingerprint for the session's mode (`addon`
+  for add-on island free play, `base` otherwise). It is absent when the host sent none. The
+  session list fades out sessions whose `data` differs from the player's own, with the reason
+  (5.9), as it does for other versions.
+- `ErrorCode` gains `'data'` (the joiner's fingerprint for the session's mode differs from the
+  host's, or the joiner has no add-on data for an add-on session) and `'connect'` (from the
+  player's own backend: the target cannot be reached).
+- The host checks the fingerprint on `join` whenever the host sent one in its `hello`. Pages of
+  the same build always send it, so in practice every join is checked.
+- Connections that arrive through the game listener have the role *remote*:
+  - `list` shows only the sessions created over the loopback listener;
+  - `create` is refused with code `'room'`;
+  - `join` is allowed only into those sessions.
+- A session whose local host leaves before the start ends for everyone: each member gets an
+  error with code `'room'`, then `left`. After the start, the remaining players play on as
+  today.
+- The game listener refuses an upgrade that carries an `Origin` header. Browsers always send
+  one; Node's WebSocket client, which the joining backend uses, sends none. The optional
+  browser-players switch (5.4) would lift this for private addresses.
+
+**LAN discovery** (UDP, one JSON object per datagram, on the default game port):
+
+- **Query** `{"oan":"lan?","proto":1}`, sent by the joining backend from a socket on any free
+  port to:
+  - 255.255.255.255;
+  - each IPv4 interface's broadcast address;
+  - 127.0.0.1, for another instance on the same PC.
+- **Answer**, sent to the query's source address and port:
+  `{"oan":"lan","proto":1,"version":"<build>","port":<game listener port>,"rooms":[RoomInfo, ...]}`.
+  It lists only sessions that have not started and were created over the loopback listener. It
+  stays under 1200 bytes; rooms that do not fit are left out.
+- The joiner takes the host's address from the answer's source address, never from a field.
+- Hosts listen while the game listener is open, with address reuse, so that two instances on
+  one PC both hear the queries.
+- IPv6 discovery (link-local multicast) comes later.
+
 ### 5.5 Compatibility checks (first multiplayer release)
 
 - **Versions:** `hello` carries the protocol version and the build version. A mismatch is refused
