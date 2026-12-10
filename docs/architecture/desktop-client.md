@@ -975,7 +975,11 @@ Smallest step first. Each phase has an exit test.
   end the backend with code 0) confirmed. A start without the music search: the backend is
   ready 70 ms after it starts and the window open 0.45 s after the double-click. Open from the
   P1 exit list: Windows 11, the folder picker when unpacked outside the game folder, the
-  WebView2-missing dialog on real Windows (checked under Wine), the measurements of 4.4.
+  WebView2-missing dialog on real Windows (checked under Wine), the measurements of 4.4. A
+  folder saved in `config.json` comes before the picker. The window saves one only when the
+  picker chose it, but the browser build's launcher writes the same file, so to see the picker
+  on such a PC: move the file away, or start `OpenAlienNations.exe -- --game <a folder that is no
+  install>` (the host passes what follows `--` to the backend).
 - Done in P0 since: the versions in `hello` and `welcome` (`src/net/version.ts`), the data
   fingerprint and the cross-install sync test, the lobby limits of 5.6 (sizes, rates,
   connections per address, handshake and idle times, the hash table; multiplayer.md "Limits"),
@@ -994,8 +998,10 @@ Smallest step first. Each phase has an exit test.
   `desktop-client`, nothing published): the MSVC host imports only system DLLs (no
   `WebView2Loader.dll`), its 42 tests pass, the backend reports the package version,
   `THIRD-PARTY.txt` lists 75 crates, and the zip is 76 MB. The suite passed on Node 24
-  (`test/direct-play.test.ts` included, so Node 24's WebSocket client behaves as 22's). Open:
-  the MSVC zip on real Windows, the measurements of 4.4.
+  (`test/direct-play.test.ts` included, so Node 24's WebSocket client behaves as 22's). On
+  Windows 10 the maintainer reported that zip working with no `WebView2Loader.dll` in the folder
+  (test build 4's checks, the in-game multiplayer notices), and the firewall did not ask again
+  for the new `backend.exe` (its rule follows the program's path). Open: the measurements of 4.4.
 - P2 (backend, 5.4a): the lobby's local and remote players, the fingerprint check on `join`,
   the game listener (`src/server/direct.ts`, open while a session is hosted, `--game-port`),
   the `/ws?to=` pass-through with a 5 s dial timeout, LAN discovery and `/api/net/lan`,
@@ -1021,7 +1027,12 @@ Smallest step first. Each phase has an exit test.
   - the host's backend ended in the lobby, with the joiner told and back in the list.
   The browser build's flow is unchanged (`tools/mp_lobby_browser_test.py`). Open: a test
   across two real machines, and the Windows firewall: inbound connections and broadcast
-  queries reach the host only with a rule (the first listen may ask, 5.4).
+  queries reach the host only with a rule (the first listen may ask, 5.4). In the third
+  Windows test (two windows on one PC, `--multi`, a few minutes, in sync) the firewall asked
+  once, on the host, when the game listener opened. Loopback traffic passes the firewall
+  untouched, so whether the rule that prompt creates lets LAN joiners and broadcast queries in
+  belongs to the two-machine test; so does a prompt answered with Cancel, or a network marked
+  public while the prompt allowed only private ones.
 
 **P0: groundwork in today's server.** No window yet; most of it also helps the browser mode.
 - Split the loopback and game listeners; a `--desktop` flag; the ready line; the backend ends
