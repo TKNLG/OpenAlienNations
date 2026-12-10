@@ -184,6 +184,29 @@ Start:
 Failures: no WebView2 → install link or browser (3); no game folder → folder picker; no WebGL2 →
 the client's own error plus a hint to update the graphics driver.
 
+**Start modes (recommended).** One program, no question at start:
+
+- **Default: the window.** A double-click always opens the game; there is no chooser at first
+  start, which would ask newcomers something they cannot answer yet.
+- **Friends' browsers while the window runs:** the "browser players on my network" switch of
+  5.4, in the game's own settings. Off by default and remembered once switched on. It is not on
+  by default because it would open a fixed port to the network, show the game files to anyone
+  on it (public Wi-Fi included), touch the firewall and fail when the port is taken, all
+  without the player asking for it.
+- **Browser instead of the window on this PC:** a "start in the browser" setting, remembered,
+  for players whose web view misbehaves. The same happens on its own when no web view can
+  start (above).
+- **Undoing a remembered choice:** holding Shift while starting shows a small start dialog
+  (window, browser, server; game folder), so a choice can be undone even when the game no
+  longer opens. Windows only; on Linux the launcher script takes the same choices as options.
+- **Flags for shortcuts and scripts:** `--browser`, and `--server` for today's console mode on
+  all addresses (headless machines). Starting `backend.exe` directly gives today's behaviour
+  too, with all its flags.
+- **A true single file** (no `OpenAlienNations/` folder) would mean either unpacking the
+  backend to the user's folder on first start (a 140 MB copy per version, and antivirus tools
+  distrust an unsigned exe that writes and starts another exe) or option D, where the host does
+  the backend's work itself. So the folder stays until D; the player still starts only one file.
+
 ### 4.2 Window behaviour
 
 - WebView2's profile goes to the per-user local app-data folder, never next to the exe (the game
@@ -547,8 +570,8 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
   online play works without a rule because the host sends first, and LAN play without the
   internet uses the explicit "Allow LAN games" rule. Direct joins over the TCP WebSocket (the
   browser-players switch, or a joiner whose UDP is blocked) need the same rule on the host,
-  because sending first opens the firewall only for UDP; without the rule such joiners use the
-  relay, where every side connects outward.
+  because sending first opens the firewall only for UDP; without the rule such joiners cannot
+  connect until relays exist (5.8), where every side connects outward.
 
 ### 5.5 Compatibility checks (first multiplayer release)
 
@@ -723,8 +746,10 @@ original otherwise.
 - A new CI job builds the window host and packs the zip; the backend is today's single-executable
   build, unchanged. The host is written in Rust with `wry`/`tao`, MIT or Apache licensed, so the
   Rust toolchain is needed in CI only; `THIRD-PARTY.txt` lists the licences.
-- Releases get a desktop `...-windows-x64.zip` next to today's exe (server and browser mode),
-  and the Linux archive gets the launcher script.
+- **One Windows download (recommended):** the desktop `...-windows-x64.zip` replaces today's
+  exe. Its `backend.exe` is today's exe, so the browser and server modes stay in the same
+  download (start modes, 4.1). The Linux archive gets the launcher script; the Docker image is
+  unchanged.
 - The release is unsigned, so SmartScreen warns as it does today. Signing needs a certificate
   (decision 7).
 - **Updates:** at first only "new version available" (from the master or GitHub's latest
@@ -829,3 +854,7 @@ Each decision has a recommendation.
 8. **STUN:** the web space's own UDP probe, which passed the test on 2026-12-10 (5.3a), with
    public STUN servers from the master's list as the fallback (recommended). Players' addresses
    then reach third parties only when the fallback is used.
+9. **Start mode and downloads:** the window by default with no question; browser players by a
+   switch in the settings; the browser on this PC by a setting, by flags, or by holding Shift
+   at start; one Windows download for all modes (recommended, 4.1). Alternative: a chooser
+   window on first start with "remember this choice".
