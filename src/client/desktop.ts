@@ -50,7 +50,8 @@ export function hostInGame(on: boolean): void { send({ t: 'inGame', on }); }
 /** the game's own quit button: close the window */
 export function hostQuit(): void { send({ t: 'quit' }); }
 
-/** F11 and Alt+Enter switch between full screen and the window (the web view's own keys are off) */
+/** F11 and Alt+Enter switch between full screen and the window (the web view's own keys are off);
+ *  the mouse's back and forward buttons do nothing */
 export function installDesktopKeys(): void {
   if (!inDesktopWindow()) return;
   window.addEventListener('keydown', e => {
@@ -60,4 +61,8 @@ export function installDesktopKeys(): void {
       if (!e.repeat) send({ t: 'toggleFullscreen' });
     }
   }, true);
+  // the mouse's back and forward buttons must never navigate away from the game
+  const noHistory = (e: MouseEvent) => { if (e.button === 3 || e.button === 4) e.preventDefault(); };
+  window.addEventListener('mousedown', noHistory, true);
+  window.addEventListener('mouseup', noHistory, true);
 }
