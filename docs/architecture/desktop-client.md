@@ -248,11 +248,13 @@ the client's own error plus a hint to update the graphics driver.
     normal speed, 40 at 4x). PHP requests are short-lived, shared plans limit concurrent workers
     and request rates, and most shared plans allow no WebSockets and no long-running processes
     (check what yours allows);
-  - **make two machines behind NAT reach each other** on its own.
-- "Ensures people can connect" therefore needs a ladder of ways to reach a host (5.3). Without
-  some relay, a share of hosts stays unreachable: carrier-grade NAT or DS-Lite without IPv6 at
-  both ends, or routers with port mapping off. How large that share is cannot be said without
-  data from real players.
+  - **see a player's UDP port.** It only receives HTTP requests, so it learns the public address
+    but not the port a NAT gives to the game's UDP socket. With a STUN server's help (5.3a) the
+    master can still be the go-between for NAT hole punching.
+- "Ensures people can connect" therefore needs a ladder of ways to reach a host (5.3). Hole
+  punching connects most pairs of players without a relay. Pairs where both NATs are "hard"
+  still need a relay; how large that share is among our players cannot be said without data
+  from real players (published measurements: 5.3a).
 - LAN and direct play must keep working when the master is down.
 
 ### 5.2 Topology and where networking lives
@@ -270,7 +272,8 @@ the client's own error plus a hint to update the graphics driver.
   - no WebRTC is needed (unreliable in WebKitGTK, 3);
   - the browser mode runs the same page code.
 
-  LAN discovery, port mapping and master requests also run in the backend.
+  LAN discovery, port mapping, hole punching and master requests also run in the backend; a
+  page cannot send raw UDP anyway.
 
 ### 5.3 How players reach a host
 
@@ -279,14 +282,80 @@ the client's own error plus a hint to update the graphics driver.
 2. **IPv6 directly**, when both sides have it (common on DS-Lite lines).
 3. **IPv4 directly**, with automatic port mapping (UPnP-IGD, NAT-PMP/PCP) or a manual forward of
    the fixed game port.
-4. **Relay** over `wss`. Every player connects outward only, which works through carrier-grade
+4. **UDP hole punching** through the master (5.3a): both sides send first, so both NATs let the
+   other side in. Needs no open port and no router setting.
+5. **Relay** over `wss`. Every player connects outward only, which works through carrier-grade
    NAT and firewalls.
 
 When a public session registers, the master tests rungs 2 and 3 and tells the host which one
-works. The client then picks on its own: direct if the host can be reached, else a relay if one
-is configured, else it tells the host that from this line only LAN, VPN or a direct address
-works. TCP hole punching is not planned (unreliable). UDP hole punching could become a later
-rung, but it needs a reliable UDP transport in the backend.
+works. For every joiner, the client then tries on its own: direct if the host can be reached,
+else hole punching, else a relay if one is configured, else it says that this pair can only
+play over LAN, VPN or a direct address.
+
+### 5.3a UDP hole punching through the master
+
+**How it works.** A NAT lets in UDP packets from an address and port that its own machine has
+just sent packets to. It checks only addresses and ports, never the contents. So if two players
+send to each other at about the same time, each NAT sees its own outgoing packet first and lets
+the answer in. This is the technique behind WebRTC (ICE), Tailscale and most game networking
+libraries ([Ford, Srisuresh, Kegel 2005](https://www.usenix.org/legacy/event/usenix05/tech/general/full_papers/ford/ford_html/index.html),
+[RFC 5128](https://www.rfc-editor.org/rfc/rfc5128)). Each side must know the other's public
+address **and the public port its NAT gave to the game's UDP socket**.
+
+**What the master needs help with.** PHP only sees HTTP requests, so it cannot see that port. A
+STUN server can: the backend sends one small UDP request from the game socket, and the server
+answers with the address and port it saw. Public STUN servers (for example Google's and
+Cloudflare's) are free to use, and a relay (5.8) can answer STUN as well. Tested 2026-12-10: a
+STUN client with `node:dgram` and no dependency is under 40 lines. Asking two STUN servers from
+the same socket also tells the NAT's class: the same public port for both means an "easy" NAT
+(punchable); different ports mean a "hard" NAT.
+
+**Flow:**
+
+1. **Host:** the backend opens the game's UDP socket, asks two STUN servers, and registers its
+   candidates with the session: LAN addresses, the STUN-mapped IPv4 address, IPv6 addresses
+   (each with the port), and its NAT class.
+2. **Joiner:** the backend does the same with its own socket and sends its candidates to the
+   master (`POST /v1/sessions/{id}/punch`). It gets the host's candidates and a one-time token
+   back.
+3. **Host:** while the session waits for players, the backend asks the master every 1 to 2 s
+   for new joiners (`GET /v1/sessions/{id}/punch`), so it learns the joiner's candidates within
+   about 2 s.
+4. **Both:** send small punch packets carrying the token to every candidate of the other side,
+   every 100 to 200 ms for up to 10 s. The first packet that arrives with the right token fixes
+   the path; LAN wins over IPv6, IPv6 over IPv4. Packets without the token are dropped, and once
+   the path is fixed only that address and port are accepted.
+5. A keepalive every 15 s stops the NAT from forgetting the mapping.
+6. No path after 10 s: relay (5.8), or the message that this pair cannot connect directly.
+
+**What it does not solve:**
+
+- **Two hard NATs** (or a hard NAT against a strict one) usually defeat punching; port-guessing
+  tricks exist but are unreliable. Those pairs need the relay. Published success rates: about
+  82 % of the NATs tested supported UDP hole punching in Ford et al. (2005); a large 2025
+  campaign on the live IPFS network measured 70 % ± 7.1 % for the hole-punching step
+  ([Trautwein et al.](https://arxiv.org/abs/2510.27500)). Punching removes most relay traffic,
+  not the need for a relay.
+- **The star needs every joiner to reach the host.** The lobby therefore shows each member's
+  NAT class and suggests that the member with the easiest connection hosts. Moving the host
+  role before the start could come later.
+- **Two players behind the same router** connect through their LAN candidates.
+
+**What it costs in our code:**
+
+- UDP loses, duplicates and reorders packets, and lockstep needs every batch, in order. The
+  backend needs a small reliable channel: sequence numbers, acknowledgements, resends,
+  datagrams under about 1,200 bytes, and splitting of larger lobby messages. Lockstep makes
+  this easy (small, regular messages, and each datagram can repeat the batches not yet
+  acknowledged). Estimated at a few hundred lines, tested under `node --test` with simulated
+  loss, duplication and reordering.
+- The pass-through of 5.2 then carries the unchanged lobby protocol over this channel instead
+  of a WebSocket. The page sees no difference.
+- **Privacy:** a STUN server's operator sees the player's address whenever the player uses
+  online play. The STUN servers are configurable.
+
+TCP hole punching stays out: it needs a connect and a listen on the same local port at the same
+moment, which depends on fragile, system-specific socket options. UDP is the standard way.
 
 ### 5.4 Two listeners
 
@@ -295,7 +364,8 @@ rung, but it needs a reliable UDP transport in the backend.
 - **Game listener:** open only while hosting, on all addresses with a fixed, configurable
   default port. It accepts only the WebSocket upgrade on `/ws` and speaks only the lobby
   protocol; every plain HTTP request gets a 404. Strangers may only join the host's own session,
-  never create rooms, and the 5.6 limits apply.
+  never create rooms, and the 5.6 limits apply. A UDP socket on the same port number serves hole
+  punching and the reliable channel (5.3a), under the same rules.
 - **Optional "browser players on my network" switch:** today's feature (friends play in their
   browser from the host's files), restricted to private address ranges. Off by default.
 - The Windows firewall asks only when hosting starts; the loopback listener never triggers it.
@@ -364,8 +434,12 @@ Later:
 - `GET /v1/sessions?version=&edition=&addon=`: the public list, without addresses.
 - `POST /v1/sessions/{id}/join` returns where to connect, which makes scraping addresses
   harder. `GET /v1/invite/{code}` does the same for private sessions.
+- `POST /v1/sessions/{id}/punch` (joiner: its candidates; answer: the host's candidates and a
+  one-time token) and `GET /v1/sessions/{id}/punch` (host, with the secret: the joiners waiting,
+  with their candidates). This is the go-between of 5.3a; entries expire after a minute.
 - `GET /v1/relays`: relays register like sessions.
-- IP addresses are stored only while a session lives; nothing is logged beyond that.
+- IP addresses and punch candidates are stored only while a session lives; nothing is logged
+  beyond that.
 - Clients ask only while the internet list is open (the original refreshes every 7 s,
   front-end.md 3.13.3), with ETags. No master is contacted unless the player opens the internet
   list or hosts a public session. The master address can be changed (`config.json`,
@@ -453,11 +527,14 @@ Smallest step first. Each phase has an exit test.
 
 **P3: internet play.**
 - The PHP master and its contract test; registration, the list, invite codes and the
-  reachability test; UPnP and NAT-PMP; the relay mode; the client picks direct or relay.
+  reachability test; UPnP and NAT-PMP; STUN, hole punching and the reliable UDP channel; the
+  relay mode; the client tries direct, then punching, then relay.
 
 *Exit:*
 - three players on three home lines (one behind carrier-grade NAT or DS-Lite) find a public
   session and play;
+- two players behind NATs with no open ports connect by hole punching, without the relay;
+- a pair that cannot punch falls back to the relay on its own;
 - with the master down, LAN and direct play still work.
 
 **P4: robustness with strangers.** Reconnect by replaying the log, the stalled-player screen,
@@ -475,6 +552,7 @@ desync reports, and tuning the input delay.
 | A host's line cannot be reached and there is no relay | joining still works; hosting only on LAN, VPN or by direct address |
 | Duties of running a public master (privacy notice, Impressum) | settle before going live (5.7) |
 | Different builds or data in one session | version and fingerprint checks (5.5) |
+| The reliable UDP channel is new networking code | tests with simulated loss and reordering; the WebSocket paths (LAN, direct, relay) stay as fallback |
 | Cheating in public games (every client holds the full world, so fog of war can be lifted) | not preventable in lockstep, same as the original; not a goal |
 
 ## 9. Decisions for the maintainer
@@ -490,10 +568,14 @@ Each decision has a recommendation.
 3. **Master server on the existing PHP web space:** yes, as directory, invite codes and
    reachability test (recommended). To settle: the domain, and who covers the privacy duties.
 4. **Relay:** run at least one (today's server in relay mode on a small VPS or NAS), so every
-   host can be reached (recommended). Without one, some players can join internet games but not
-   host them.
+   pair of players can connect (recommended). With hole punching it carries only the pairs whose
+   NATs cannot be punched, but without it those players cannot play each other over the
+   internet.
 5. **Saves location:** per-user folder with a portable switch (recommended), instead of inside
    the game folder.
 6. **Mixed installs in one session:** allowed when the fingerprints match; today that covers
    the GOG languages and Gold in base games (recommended).
 7. **Code signing certificate:** optional; it reduces SmartScreen and antivirus warnings.
+8. **STUN servers:** public ones by default (for example Google's and Cloudflare's), changeable
+   in the config, and the relay answering STUN too (recommended). Alternative: only our own
+   relay, which keeps players' addresses away from third parties but needs that relay running.
