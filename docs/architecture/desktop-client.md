@@ -51,8 +51,9 @@ Two consequences: a native port would not make the game meaningfully faster, and
 by replaying a whole game's commands from the start is cheap (used for reconnects, 5.6).
 
 **Size of today's release (0.6.1).** The Windows `.exe` is 141 MB, of which the embedded files
-are 47 MB (HD pack 45 MB, client 1.9 MB) and the rest is the Node runtime. The Linux `.tar.gz`
-is 89 MB. The server process uses 74 MB of resident memory at idle and 91 MB after serving
+are 47 MB (HD pack 45 MB, client 1.9 MB) and the rest is the Node runtime. Zipped (deflate,
+level 9) the exe is 80 MB, so a download is mostly the HD pack (which hardly compresses) and
+about 33 MB of Node runtime; the game itself is the 1.9 MB client. The Linux `.tar.gz` is 89 MB. The server process uses 74 MB of resident memory at idle and 91 MB after serving
 large files (Linux build). The web engine's memory was not measured here (no Windows, no GPU);
 phase 1 measures it (section 7).
 
@@ -101,7 +102,7 @@ start reading those bits, and other editions and modified files exist.
 |---|---|---|---|---|---|
 | A | Today: console window and the player's browser | no / no | no | 141 MB | none |
 | B | Today's exe opens installed Edge or Chrome in app mode (`--app=<url>`, own profile folder) | yes / **no** | no | 141 MB | days, no native code |
-| C | Small native window host with the system web view (WebView2, WebKitGTK, WKWebView); today's server runs hidden as its backend | yes / yes (Windows) | no | about 145 MB (host estimated at a few MB) | weeks |
+| C | Small native window host with the system web view (WebView2, WebKitGTK, WKWebView); today's server runs hidden as its backend | yes / yes (Windows) | no | about 145 MB unpacked, about 82 MB zipped (host estimated at a few MB) | weeks |
 | D | Like C, but the native host also does the backend's work (files, saves, lobby); no Node | yes / yes | no | about 50 MB (HD pack 45 MB) | C plus a rewrite of the file server, launcher and storage |
 | E | Electron | yes / yes | no | larger than C (bundles its own Chromium on top of Node) | weeks |
 | F | Native client: renderer, UI, sound and input rewritten on SDL/OpenGL/wgpu, engine in an embedded JS engine or ported | yes / yes | **yes** | small | months; two clients to keep in step |
@@ -117,6 +118,12 @@ fallback inside C when no web view is available. Not E, not F.**
   language. The lobby must then either be ported, kept in step by shared contract tests, or run
   in the host's page (the lobby only needs an object to send, receive and close with) while the
   native host bridges the sockets. Worth it once the backend API has settled.
+- **Keeping D open costs little now:** the lobby, hole punching, the reliable channel and the
+  master client are written in TypeScript against a small socket interface (send, receive,
+  close) instead of calling `node:dgram` and `node:net` directly. Node provides that interface
+  in the server and in C; in D the page runs the same modules and the native host provides only
+  the sockets, files and the window. D then needs no second copy of the networking. It would
+  also make a true single exe possible (about 50 MB with the HD pack, no child process).
 - E brings nothing C lacks here and is heavier.
 - F is the only option for reading (b). It means rewriting the 12,000-line client (WebGL2
   renderer, Canvas 2D UI, sound, input, text entry, cursors) and keeping it identical to the
