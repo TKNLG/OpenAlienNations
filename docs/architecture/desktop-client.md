@@ -287,11 +287,14 @@ output, which the host appends to its log.
 
 - `OAN_READY {"url":"http://127.0.0.1:<port>/launch?t=<token>","version":"x.y.z","texts":{...}}`:
   the server listens; the host opens the URL. `texts` holds the host's own dialog texts in the
-  player's language (closing during a game, missing WebView2, backend failure). The host never
-  writes this line to its log, because it carries the token.
+  player's language: `title`, `closeInGame` (closing during a game), `webview2Missing`,
+  `backendFailed` (`{0}` = log folder). The host never writes this line to its log, because it
+  carries the token. Before `OAN_READY` arrives the host uses English fallbacks.
 - `OAN_NEED_GAME {"detected":[...],"invalid":"<folder>","texts":{...}}`: no game folder was
-  found (`invalid`: the folder just tried, when there was one). With `detected` entries the
-  host asks "Use <folder>?" first; otherwise, or on "No", it shows a native folder picker.
+  found (`invalid`: the folder just tried, when there was one). Texts: `title`, `useFolder`
+  (`{0}` = folder), `pickFolder`, `invalidFolder` (`{0}` = folder). With `detected` entries the
+  host asks `useFolder` for the first one; otherwise, or on "No", it shows `pickFolder` and a
+  native folder picker. Cancelling the picker answers `{"quit":true}`.
 - `OAN_FATAL {"message":"..."}`: the host shows the message; the backend exits non-zero.
 
 **Host → backend: JSON lines on stdin.** `{"game":"<folder>"}` answers `OAN_NEED_GAME`;

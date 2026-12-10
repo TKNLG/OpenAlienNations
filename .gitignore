@@ -31,3 +31,6 @@ __pycache__/
 build/
 tools/recorder/out/
 rec/
+
+# desktop window host build output
+desktop/target/

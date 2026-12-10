@@ -2,6 +2,11 @@
 //
 //   node tools/sea/build-sea.mjs [--name OpenAlienNations]   -> build/sea/OpenAlienNations[.exe]
 //
+// Cross-build (development builds, e.g. a Windows exe from Linux): --node <path to the target's
+// node binary>, which must be the same Node version as the node running this script. A target
+// binary ending in .exe gives a Windows exe; its broken signature is removed with signtool on
+// Windows or osslsigncode elsewhere, when available. Releases build natively in CI.
+//
 // 1. node build.mjs (dist/)
 // 2. bundle dist/server/main.js into one CommonJS file with esbuild (SEA needs a single script)
 // 3. sea-config.json with the client (dist/public) and the HD pack (hd/) as embedded assets
@@ -20,7 +25,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
 const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : 'OpenAlienNations';
 const out = join(root, 'build', 'sea');
-const win = process.platform === 'win32';
+const nodeBin = args.includes('--node') ? resolve(args[args.indexOf('--node') + 1]) : process.execPath;
+const win = nodeBin.toLowerCase().endsWith('.exe');
 const ESBUILD = process.env.ESBUILD || 'npx --yes esbuild@0.28.2';
 const POSTJECT = process.env.POSTJECT || 'npx --yes postject@1.0.0-alpha.6';
 const FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
@@ -63,9 +69,15 @@ execFileSync(process.execPath, ['--experimental-sea-config', config], { stdio: '
 
 // 4. inject into a copy of this node binary
 const exe = join(out, name + (win ? '.exe' : ''));
-copyFileSync(process.execPath, exe);
+copyFileSync(nodeBin, exe);
 chmodSync(exe, 0o755);
-if (win) {
+if (win && process.platform !== 'win32') {
+  // cross-build: strip the (soon invalid) signature with osslsigncode when it is installed
+  try {
+    execFileSync('osslsigncode', ['remove-signature', '-in', exe, '-out', exe + '.unsigned'], { stdio: 'inherit' });
+    rmSync(exe); copyFileSync(exe + '.unsigned', exe); rmSync(exe + '.unsigned');
+  } catch { console.warn('! osslsigncode not available, leaving the (now invalid) node.exe signature in place'); }
+} else if (win) {
   // node.exe is signed; the injection breaks that signature, so remove it (best effort, needs the Windows SDK)
   const kits = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
   const signtool = existsSync(kits)
@@ -78,4 +90,4 @@ sh(`${POSTJECT} ${q(exe)} NODE_SEA_BLOB ${q(blob)} --sentinel-fuse ${FUSE}`
    + (process.platform === 'darwin' ? ' --macho-segment-name NODE_SEA' : ''));
 
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-console.log(`built ${relative(root, exe)} (OpenAlienNations ${version}, node ${process.version}, ${(statSync(exe).size / 1048576).toFixed(1)} MB)`);
+console.log(`built ${relative(root, exe)} (OpenAlienNations ${version}, node ${process.version}${nodeBin !== process.execPath ? ', cross-built' : ''}, ${(statSync(exe).size / 1048576).toFixed(1)} MB)`);
