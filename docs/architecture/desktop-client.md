@@ -204,8 +204,8 @@ Start:
    passes the choice back. Fatal errors also arrive as a line, and the host shows them in a
    message box.
 4. The backend listens on loopback only (random port) and prints one line,
-   `OAN_READY {"url":..., "token":...}`. The host opens its window at that URL; the token stays
-   in memory and is never written to a file.
+   `OAN_READY` with a one-time launch URL (4.5). The host opens its window at that URL; the
+   token in it stays in memory and is never written to a file.
 5. Closing the window ends the backend. If the backend dies, the host shows the error and a
    button that opens the log folder.
 
@@ -288,8 +288,8 @@ output, which the host appends to its log.
 - `OAN_READY {"url":"http://127.0.0.1:<port>/launch?t=<token>","version":"x.y.z","texts":{...}}`:
   the server listens; the host opens the URL. `texts` holds the host's own dialog texts in the
   player's language: `title`, `closeInGame` (closing during a game), `webview2Missing`,
-  `backendFailed` (`{0}` = log folder). The host never writes this line to its log, because it
-  carries the token. Before `OAN_READY` arrives the host uses English fallbacks.
+  `backendFailed` (`{0}` = log folder), `openLogFolder`. The host never writes this line to its
+  log, because it carries the token. Before `OAN_READY` arrives the host uses English fallbacks.
 - `OAN_NEED_GAME {"detected":[...],"invalid":"<folder>","texts":{...}}`: no game folder was
   found (`invalid`: the folder just tried, when there was one). Texts: `title`, `useFolder`
   (`{0}` = folder), `pickFolder`, `invalidFolder` (`{0}` = folder). With `detected` entries the

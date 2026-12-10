@@ -1,0 +1,43 @@
+[package]
+name = "openaliennations-desktop"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Pure logic (protocol parsing, window state, URL checks) lives in the library so its tests run
+# on any platform; the window host itself is Windows-only for now.
+[lib]
+name = "oan_host"
+path = "src/lib.rs"
+
+[[bin]]
+name = "OpenAlienNations"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.38.0"
+wry = "0.58.2"
+rfd = { version = "0.18", default-features = false }
+webview2-com = "0.39"
+windows-version = "0.1"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_JobObjects",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

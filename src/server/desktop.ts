@@ -133,7 +133,8 @@ export function upgradeAllowed(req: IncomingMessage, gate: Gate): boolean {
 /** The host's own dialog texts in the player's language (contract: OAN_READY texts). */
 export function hostTexts(): Record<string, string> {
   const s = tr();
-  return { title: 'OpenAlienNations', closeInGame: s.hostCloseInGame, webview2Missing: s.hostWebview2Missing, backendFailed: s.hostBackendFailed };
+  return { title: 'OpenAlienNations', closeInGame: s.hostCloseInGame, webview2Missing: s.hostWebview2Missing,
+    backendFailed: s.hostBackendFailed, openLogFolder: s.hostOpenLogFolder };
 }
 
 /** The texts for choosing the game folder (contract: OAN_NEED_GAME texts). */

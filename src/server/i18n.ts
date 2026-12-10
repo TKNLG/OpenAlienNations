@@ -149,6 +149,7 @@ const en = {
   hostWebview2Missing: 'The game window needs Microsoft Edge WebView2, which is missing on this computer.\n\n'
     + 'Open the download page now? Install WebView2 from there, then start the game again.',
   hostBackendFailed: 'The game stopped unexpectedly. The log files are in this folder:\n{0}',
+  hostOpenLogFolder: 'Open the log folder?',
 
   // starting the server
   soundtrack: (dir: string, n: number) => `soundtrack: ${dir} (${n} tracks)`,
@@ -227,6 +228,7 @@ const de: Strings = {
   hostWebview2Missing: 'Das Spielfenster braucht Microsoft Edge WebView2, das auf diesem Computer fehlt.\n\n'
     + 'Jetzt die Download-Seite öffnen? Installiere WebView2 von dort und starte das Spiel dann erneut.',
   hostBackendFailed: 'Das Spiel wurde unerwartet beendet. Die Protokolldateien liegen in diesem Ordner:\n{0}',
+  hostOpenLogFolder: 'Den Protokollordner öffnen?',
 
   soundtrack: (dir: string, n: number) => `Soundtrack: ${dir} (${n} Titel)`,
   hdPack: (where: string) => `HD-Paket: ${where}`,
@@ -302,6 +304,7 @@ const fr: Strings = {
   hostWebview2Missing: "La fenêtre du jeu a besoin de Microsoft Edge WebView2, absent de cet ordinateur.\n\n"
     + 'Ouvrir la page de téléchargement maintenant ? Installe WebView2 depuis cette page, puis relance le jeu.',
   hostBackendFailed: "Le jeu s'est arrêté de façon inattendue. Les fichiers journaux se trouvent dans ce dossier :\n{0}",
+  hostOpenLogFolder: 'Ouvrir le dossier des journaux ?',
 
   soundtrack: (dir: string, n: number) => `bande-son : ${dir} (${n} morceaux)`,
   hdPack: (where: string) => `pack HD : ${where}`,
