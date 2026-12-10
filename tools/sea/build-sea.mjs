@@ -4,8 +4,8 @@
 //
 // Cross-build (development builds, e.g. a Windows exe from Linux): --node <path to the target's
 // node binary>, which must be the same Node version as the node running this script. A target
-// binary ending in .exe gives a Windows exe; its broken signature is removed with signtool on
-// Windows or osslsigncode elsewhere, when available. Releases build natively in CI.
+// binary ending in .exe gives a Windows exe; its signature, which the injection breaks, is
+// removed (signtool on Windows, by hand elsewhere). Releases build natively in CI.
 //
 // 1. node build.mjs (dist/)
 // 2. bundle dist/server/main.js into one CommonJS file with esbuild (SEA needs a single script)
@@ -32,6 +32,21 @@ const POSTJECT = process.env.POSTJECT || 'npx --yes postject@1.0.0-alpha.6';
 const FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
 
 const q = s => `"${s}"`;
+
+/** Removes a PE file's Authenticode signature: clears the security data directory and cuts the
+ *  certificate table off the end of the file (where signing puts it). Returns false when unsigned. */
+function removeSignature(file) {
+  const buf = readFileSync(file);
+  const pe = buf.readUInt32LE(0x3c);
+  if (buf.toString('latin1', pe, pe + 4) !== 'PE\0\0') throw new Error(`${file}: not a PE file`);
+  const opt = pe + 24, magic = buf.readUInt16LE(opt);
+  const dir = opt + (magic === 0x20b ? 112 : 96) + 4 * 8; // data directory 4: the certificate table
+  const at = buf.readUInt32LE(dir), size = buf.readUInt32LE(dir + 4);
+  if (!at || !size) return false;
+  buf.writeUInt32LE(0, dir); buf.writeUInt32LE(0, dir + 4);
+  writeFileSync(file, at + size === buf.length ? buf.subarray(0, at) : buf);
+  return true;
+}
 const sh = cmd => { console.log(`> ${cmd}`); execSync(cmd, { stdio: 'inherit', cwd: root }); };
 const walk = dir => readdirSync(dir).flatMap(n => {
   const p = join(dir, n);
@@ -72,11 +87,8 @@ const exe = join(out, name + (win ? '.exe' : ''));
 copyFileSync(nodeBin, exe);
 chmodSync(exe, 0o755);
 if (win && process.platform !== 'win32') {
-  // cross-build: strip the (soon invalid) signature with osslsigncode when it is installed
-  try {
-    execFileSync('osslsigncode', ['remove-signature', '-in', exe, '-out', exe + '.unsigned'], { stdio: 'inherit' });
-    rmSync(exe); copyFileSync(exe + '.unsigned', exe); rmSync(exe + '.unsigned');
-  } catch { console.warn('! osslsigncode not available, leaving the (now invalid) node.exe signature in place'); }
+  // cross-build: remove the (soon invalid) signature by hand, as signtool would
+  console.log(removeSignature(exe) ? 'removed the node.exe signature' : '! no signature found to remove');
 } else if (win) {
   // node.exe is signed; the injection breaks that signature, so remove it (best effort, needs the Windows SDK)
   const kits = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
