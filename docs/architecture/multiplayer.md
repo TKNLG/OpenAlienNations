@@ -74,6 +74,25 @@ name-screen layout, masked edit); `join` sends the password and the server compa
 server's room record: it is never part of a message to any client and never logged. The host
 enters it on an extra screen after "Neue Session" (title "Passwort (optional)", empty = open).
 
+## Limits
+
+The lobby may face strangers (docs/architecture/desktop-client.md 5.6), so it limits
+(`LOBBY_LIMITS` in `src/server/lobby.ts`, the size in `src/server/ws.ts`):
+
+- **Message size:** 64 KB, whole or in pieces; a bigger one ends the connection (code 1009).
+- **Messages per second:** 120 sustained per connection with a burst of 600. A game at the
+  fastest speed sends about 45 (a batch per tick, the hashes, chat), and the client never runs
+  more than 250 ms of ticks per frame, so the limit is only reached on purpose (code 1008).
+  Tests that step lockstep without the game's pacing turn it off.
+- **Connections per address:** 16.
+- **Handshake:** a compatible `hello` within 10 s, otherwise the connection ends.
+- **Dead connections:** every connection is pinged every 30 s; one that sends nothing for 90 s,
+  not even the browser's automatic pong, is closed, which frees its seat as a leave would.
+- **State hashes:** entries more than 10 hash intervals behind the newest are dropped, so a
+  player who stops reporting does not make the table grow; a hash for a tick far ahead of the
+  others, or for no valid tick, is ignored.
+- **Tutorials** are not offered as multiplayer missions: their maps differ between editions.
+
 ## Add-on (Gold Edition)
 
 The "Addon:" row of the world parameters (addon.md 11.4) exists in the multiplayer variant too.

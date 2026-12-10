@@ -720,9 +720,10 @@ moment, which depends on fragile, system-specific socket options. UDP is the sta
 First multiplayer release:
 
 - Limits on message size (for example 64 KB; a selection of 100 units fits), messages per
-  second, connections per address, and idle and handshake time.
+  second, connections per address, and idle and handshake time. *Done (multiplayer.md
+  "Limits").*
 - The per-tick hash map drops entries older than a few hash intervals, so it cannot grow when a
-  peer stops reporting.
+  peer stops reporting. *Done.*
 - **Stalled player:** after a few seconds without a batch, everyone sees "waiting for <name>"
   with a timer, and the host can drop that player (then handled like `gone`).
 - **Adaptive input delay:**
@@ -880,7 +881,10 @@ Smallest step first. Each phase has an exit test.
   across a restart not yet confirmed there.
 - Done in P0 since: the versions in `hello` and `welcome` (`src/net/version.ts`), the data
   fingerprint and the cross-install sync test.
-- Open in P0: Export all and Import, the lobby hardening.
+- Done in P0 since: the lobby limits of 5.6 (sizes, rates, connections per address, handshake
+  and idle times, the hash table; multiplayer.md "Limits").
+- Open in P0: Export all and Import. Open from 5.6 for the first internet release: the stalled
+  player screen, the adaptive input delay and the desync report.
 - Open in P1: the CI job and the release zip (MSVC build, which links the WebView2 loader
   statically), `THIRD-PARTY.txt`, the measurements of 4.4.
 

@@ -422,7 +422,7 @@ async function main(): Promise<void> {
     if (new URL(req.url ?? '/', 'http://x').pathname !== '/ws') { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
     if (opt.desktop && (!gate || !upgradeAllowed(req, gate))) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     const ws = acceptUpgrade(req, socket);
-    if (ws) lobby.connect(ws);
+    if (ws) lobby.connect(ws, req.socket.remoteAddress ?? '');
   });
 
   // a busy default port moves on to the next one; an explicit --port / AN_PORT must be that port

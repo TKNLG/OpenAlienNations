@@ -5,15 +5,44 @@
 
 import type { WsConnection } from './ws.ts';
 import type { Edition } from '../engine/world.ts';
-import { RACES, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode } from '../net/protocol.ts';
+import { RACES, HASH_INTERVAL, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode } from '../net/protocol.ts';
 import { BUILD_VERSION, PROTOCOL_VERSION, compatible } from '../net/version.ts';
 import { tr } from './i18n.ts';
 
 /** a session's or a client's edition (docs/roadmap.md "Enhanced Edition"): absent = classic */
 const editionOf = (x: { edition?: unknown } | undefined): Edition => (x?.edition === 'enhanced' ? 'enhanced' : 'classic');
 
-/** `greeted`: its `hello` came from a compatible build; nothing else is handled before that */
-interface Client { id: string; name: string; ws: WsConnection; room: Room | null; slot: number; race: number; greeted: boolean; }
+/** Limits that make the lobby safe to open to strangers (docs/architecture/desktop-client.md 5.6).
+ *  The largest message is ws.ts MAX_MESSAGE. A game sends at most about 45 messages a second (a
+ *  batch per tick at the fastest speed, plus hashes and chat), and lockstep never lets a client
+ *  run far ahead, so bursts stay small. */
+export interface LobbyLimits {
+  /** sustained messages per second and connection, and the burst allowed on top */
+  messagesPerSecond: number;
+  burst: number;
+  /** open connections from one address */
+  connectionsPerAddress: number;
+  /** time to send a compatible `hello` */
+  handshakeMs: number;
+  /** every this often each connection is pinged; one silent for `idleMs` (not even a pong) is dead */
+  pingMs: number;
+  idleMs: number;
+  /** state hashes older than this many ticks behind the newest are dropped (a player who stops
+   *  reporting must not make the table grow) */
+  hashWindow: number;
+}
+
+export const LOBBY_LIMITS: LobbyLimits = {
+  messagesPerSecond: 120, burst: 600, connectionsPerAddress: 16,
+  handshakeMs: 10_000, pingMs: 30_000, idleMs: 90_000, hashWindow: 10 * HASH_INTERVAL,
+};
+
+/** `greeted`: its `hello` came from a compatible build; nothing else is handled before that.
+ *  `tokens`, `filled`: the message budget (a token bucket) and when it was last topped up */
+interface Client {
+  id: string; name: string; ws: WsConnection; room: Room | null; slot: number; race: number; greeted: boolean;
+  address: string; tokens: number; filled: number;
+}
 
 interface Room {
   id: string;
@@ -28,6 +57,8 @@ interface Room {
   members: Client[];
   started: boolean;
   hashes: Map<number, Map<number, number>>; // tick -> slot -> hash
+  /** the newest tick a hash was reported for */
+  hashTop: number;
 }
 
 /** an error the client gets as `{ t: 'error', code, message }` */
@@ -41,11 +72,30 @@ let nextId = 1;
 export class Lobby {
   private clients = new Set<Client>();
   private rooms = new Map<string, Room>();
+  private perAddress = new Map<string, number>();
+  private pinger: ReturnType<typeof setInterval> | null = null;
+  private limits: LobbyLimits;
 
-  connect(ws: WsConnection): void {
-    const c: Client = { id: `p${nextId++}`, name: 'Spieler', ws, room: null, slot: -1, race: -1, greeted: false };
+  constructor(limits: Partial<LobbyLimits> = {}) { this.limits = { ...LOBBY_LIMITS, ...limits }; }
+
+  /** a new WebSocket connection; `address`: the peer's IP address */
+  connect(ws: WsConnection, address = ''): void {
+    const L = this.limits;
+    const open = this.perAddress.get(address) ?? 0;
+    if (open >= L.connectionsPerAddress) { ws.close(1008); return; }
+    this.perAddress.set(address, open + 1);
+    const c: Client = {
+      id: `p${nextId++}`, name: 'Spieler', ws, room: null, slot: -1, race: -1, greeted: false,
+      address, tokens: L.burst, filled: Date.now(),
+    };
     this.clients.add(c);
+    const handshake = setTimeout(() => { if (!c.greeted) ws.close(1008); }, L.handshakeMs);
     ws.onMessage = text => {
+      const now = Date.now();
+      c.tokens = Math.min(L.burst, c.tokens + (now - c.filled) * L.messagesPerSecond / 1000);
+      c.filled = now;
+      if (c.tokens < 1) { ws.close(1008); return; }
+      c.tokens -= 1;
       let msg: ClientMsg;
       try { msg = JSON.parse(text) as ClientMsg; } catch { return; }
       try { this.handle(c, msg); } catch (err) {
@@ -53,8 +103,35 @@ export class Lobby {
         else this.send(c, { t: 'error', message: err instanceof Error ? err.message : String(err) });
       }
     };
-    ws.onClose = () => { this.leave(c); this.clients.delete(c); };
+    ws.onClose = () => {
+      clearTimeout(handshake);
+      this.leave(c);
+      this.clients.delete(c);
+      const n = (this.perAddress.get(address) ?? 1) - 1;
+      if (n > 0) this.perAddress.set(address, n); else this.perAddress.delete(address);
+      if (this.clients.size === 0 && this.pinger) { clearInterval(this.pinger); this.pinger = null; }
+    };
     this.send(c, { t: 'welcome', id: c.id, version: BUILD_VERSION, proto: PROTOCOL_VERSION });
+    if (!this.pinger) {
+      this.pinger = setInterval(() => this.checkAlive(), L.pingMs);
+      (this.pinger as unknown as { unref?: () => void }).unref?.();
+    }
+  }
+
+  /** pings every connection and closes those silent for too long (a dead line keeps no seat) */
+  private checkAlive(): void {
+    const now = Date.now();
+    for (const c of [...this.clients]) {
+      if (now - c.ws.lastSeen > this.limits.idleMs) c.ws.close(1001);
+      else c.ws.ping();
+    }
+  }
+
+  /** state hashes still waiting for the other players' (for tests) */
+  pendingHashes(): number {
+    let n = 0;
+    for (const r of this.rooms.values()) n += r.hashes.size;
+    return n;
   }
 
   private send(c: Client, m: ServerMsg): void { c.ws.send(JSON.stringify(m)); }
@@ -96,7 +173,7 @@ export class Lobby {
           maxPlayers: Math.max(1, Math.min(8, m.maxPlayers | 0)), setup: { ...m.setup, edition: editionOf(m.setup) },
           password: typeof m.password === 'string' ? m.password.slice(0, 64) : '',
           computer: Array.from({ length: RACES }, () => false),
-          members: [], started: false, hashes: new Map(),
+          members: [], started: false, hashes: new Map(), hashTop: 0,
         };
         this.rooms.set(r.id, r);
         this.addTo(r, c);
@@ -156,13 +233,19 @@ export class Lobby {
       }
       case 'hash': {
         const r = c.room;
-        if (!r || !r.started) return;
-        let at = r.hashes.get(m.tick);
-        if (!at) { at = new Map(); r.hashes.set(m.tick, at); }
+        const tick = m.tick;
+        // lockstep keeps the players within a few ticks of each other: a tick far ahead is bogus
+        if (!r || !r.started || !Number.isInteger(tick) || tick < 0 || tick > r.hashTop + this.limits.hashWindow) return;
+        let at = r.hashes.get(tick);
+        if (!at) { at = new Map(); r.hashes.set(tick, at); }
         at.set(c.slot, m.hash >>> 0);
         if (at.size === r.members.length) {
-          if (new Set(at.values()).size > 1) this.broadcast(r, { t: 'desync', tick: m.tick, hashes: Object.fromEntries(at) });
-          r.hashes.delete(m.tick);
+          if (new Set(at.values()).size > 1) this.broadcast(r, { t: 'desync', tick, hashes: Object.fromEntries(at) });
+          r.hashes.delete(tick);
+        }
+        if (tick > r.hashTop) {
+          r.hashTop = tick;
+          for (const k of r.hashes.keys()) if (k < tick - this.limits.hashWindow) r.hashes.delete(k);
         }
         break;
       }

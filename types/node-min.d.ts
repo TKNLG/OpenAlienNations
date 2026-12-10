@@ -23,6 +23,7 @@ declare const process: {
 declare module 'node:http' {
   export interface IncomingMessage {
     url?: string; method?: string; headers: Record<string, string | undefined>;
+    socket: { remoteAddress?: string };
     on(ev: 'data', cb: (chunk: Uint8Array) => void): void;
     on(ev: 'end', cb: () => void): void;
     on(ev: 'error', cb: (err: Error) => void): void;

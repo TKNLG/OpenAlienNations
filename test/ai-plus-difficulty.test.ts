@@ -130,7 +130,7 @@ class Client {
 }
 
 test('difficulty: the multiplayer start message carries Leicht to every peer, whose worlds agree', { skip: typeof WebSocket === 'undefined' && 'no WebSocket client' }, async () => {
-  const lobby = new Lobby();
+  const lobby = new Lobby({ messagesPerSecond: Infinity, burst: Infinity }) /* the test steps lockstep as fast as it can, not at game speed */;
   const server: Server = createServer((_req, res) => { res.writeHead(404); res.end(); });
   server.on('upgrade', (req, socket: Socket) => { const ws = acceptUpgrade(req, socket); if (ws) lobby.connect(ws); });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));

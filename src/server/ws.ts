@@ -1,18 +1,21 @@
 // Minimal WebSocket server (RFC 6455) on top of node:http, no dependencies.
-// Supports text frames, ping/pong, close, fragmented messages, frames up to 16 MB.
+// Supports text frames, ping/pong, close, fragmented messages, messages up to 64 KB (the lobby's
+// largest message is far smaller; docs/architecture/desktop-client.md 5.6).
 
 import { createHash } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const MAX_MESSAGE = 16 * 1024 * 1024;
+export const MAX_MESSAGE = 64 * 1024;
 
 export class WsConnection {
   private socket: Socket;
   private buf: Uint8Array = new Uint8Array(0);
   private fragments: Uint8Array[] = [];
   private closed = false;
+  /** Date.now() of the last data from the peer (pongs included): a long silence means a dead connection */
+  lastSeen = Date.now();
   onMessage: (text: string) => void = () => {};
   onClose: () => void = () => {};
 
@@ -27,6 +30,11 @@ export class WsConnection {
   send(text: string): void {
     if (this.closed) return;
     this.sendFrame(0x1, new TextEncoder().encode(text));
+  }
+
+  /** browsers answer with a pong, which counts as a sign of life (lastSeen) */
+  ping(): void {
+    if (!this.closed) this.sendFrame(0x9, new Uint8Array(0));
   }
 
   close(code = 1000): void {
@@ -57,6 +65,8 @@ export class WsConnection {
   }
 
   private receive(d: Uint8Array): void {
+    if (this.closed) return;
+    this.lastSeen = Date.now();
     const merged = new Uint8Array(this.buf.length + d.length);
     merged.set(this.buf); merged.set(d, this.buf.length);
     this.buf = merged;
@@ -68,19 +78,25 @@ export class WsConnection {
       if (len === 126) { if (this.buf.length < 4) return; len = (this.buf[2] << 8) | this.buf[3]; off = 4; }
       else if (len === 127) {
         if (this.buf.length < 10) return;
-        len = new DataView(this.buf.buffer, this.buf.byteOffset).getUint32(6); off = 10;
+        const view = new DataView(this.buf.buffer, this.buf.byteOffset);
+        if (view.getUint32(2) !== 0) { this.close(1009); return; }
+        len = view.getUint32(6); off = 10;
       }
-      if (len > MAX_MESSAGE) { this.close(1009); return; }
+      const pending = op === 0x0 ? this.fragments.reduce((a, f) => a + f.length, 0) : 0;
+      if (len + pending > MAX_MESSAGE) { this.close(1009); return; }
       const maskOff = off; if (masked) off += 4;
       if (this.buf.length < off + len) return;
       const payload = this.buf.slice(off, off + len);
       if (masked) for (let i = 0; i < len; i++) payload[i] ^= this.buf[maskOff + (i & 3)];
       this.buf = this.buf.slice(off + len);
 
+      if (this.closed) return;
       if (op === 0x8) { this.close(); return; }
       if (op === 0x9) { this.sendFrame(0xa, payload); continue; }
       if (op === 0xa) continue;
       if (op === 0x1 || op === 0x2 || op === 0x0) {
+        // a new message while another is still in pieces breaks the protocol
+        if (op !== 0x0 && this.fragments.length) { this.close(1002); return; }
         this.fragments.push(payload);
         if (fin) {
           const total = this.fragments.reduce((a, f) => a + f.length, 0);
