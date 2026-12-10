@@ -334,9 +334,10 @@ from. There are two ways:
   blocks UDP, `GET /v1/config` reports the probe as unavailable and clients use the list.
 
 Tested 2026-12-10: a STUN client with `node:dgram` and no dependency is under 40 lines. Asking
-two servers from the same socket also tells the NAT's class (two ports on the web space are
-enough for this): the same public port for both means an "easy" NAT (punchable), different
-ports a "hard" NAT.
+two servers at different addresses from the same socket (the web space's probe and one public
+STUN server) also tells the NAT's class: the same public port for both means an "easy" NAT
+(punchable), different ports a "hard" NAT. Two ports at one address are not enough, because
+they miss NATs whose mapping depends only on the destination address.
 
 **Flow:**
 
@@ -351,8 +352,14 @@ ports a "hard" NAT.
    about 2 s.
 4. **Both:** send small punch packets carrying the token to every candidate of the other side,
    every 100 to 200 ms for up to 10 s. The first packet that arrives with the right token fixes
-   the path; LAN wins over IPv6, IPv6 over IPv4. Packets without the token are dropped, and once
-   the path is fixed only that address and port are accepted.
+   the path; LAN wins over IPv6, IPv6 over IPv4. A packet with the right token also adds its
+   real source address as a candidate. Packets without the token are dropped, and once the path
+   is fixed only that address and port are accepted.
+   **Short-lived packets first:** the host sends with a low TTL for its first 300 ms; the
+   joiner, which usually starts first, does so until it hears the host (at most 3 s). These
+   packets open the sender's own NAT but expire before they reach the other router. Without
+   this, a router that accepts unsolicited packets remembers an early packet from the other
+   side and gives its own player a different public port (lab test below).
 5. A keepalive every 15 s stops the NAT from forgetting the mapping.
 6. No path after 10 s: relay (5.8), or the message that this pair cannot connect directly.
 
@@ -368,6 +375,40 @@ ports a "hard" NAT.
   NAT class and suggests that the member with the easiest connection hosts. Moving the host
   role before the start could come later.
 - **Two players behind the same router** connect through their LAN candidates.
+
+**Lab test (2026-12-10).** The setup:
+
+- two test clients, each behind its own Linux NAT router, plus a "public" segment holding the
+  mailbox and probe script (`php -S`), all in unprivileged network namespaces on one machine;
+- "easy" routers keep the port (`masquerade`); "hard" ones take a new port per destination
+  (`masquerade fully-random`);
+- each router once with a firewall that drops unsolicited packets from outside (as home routers
+  do) and once without;
+- the host starting 0, 1 or 2 s after the joiner.
+
+Results:
+
+- The NAT class came out right in every run (two probes at two addresses).
+- **Easy–easy with a firewall:** connected at every delay; 200 of 200 test packets arrived
+  each way.
+- **Every pair with a hard side:** no connection, reported within 10 s.
+- **Easy–easy without a firewall:** failed at every delay until the short-lived packets of
+  step 4 were added. The joiner's early packets reached the host's router first; that router
+  kept a connection entry for them and gave the host's own packets a different public port, so
+  each side kept sending to a port the other no longer used. With step 4, easy–easy connected
+  in all six cases (with and without a firewall, every delay), 200 of 200 packets. Hard pairs
+  were unchanged, and the host took 0.4 s instead of 0.1 s.
+
+What this means:
+
+- It shows that the flow works against Linux connection tracking. It is not a success rate.
+- NATs that hand out ports in sequence, which tools can sometimes predict, were not modelled.
+- In the lab the short TTL is 2: the other router is two hops away. On real lines the player's
+  own NAT layers can be several hops deep (carrier-grade NAT, a virtual machine's NAT), so the
+  value needs field tests. When the short packets do not open an outer NAT, the joiner falls
+  back to normal packets after 3 s, which is the plain behaviour that works through routers
+  with a firewall.
+- The lab scripts live outside the repo.
 
 **What it costs in our code:**
 
