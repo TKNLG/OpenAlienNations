@@ -124,6 +124,27 @@ fallback inside C when no web view is available. Not E, not F.**
   in the server and in C; in D the page runs the same modules and the native host provides only
   the sockets, files and the window. D then needs no second copy of the networking. It would
   also make a true single exe possible (about 50 MB with the HD pack, no child process).
+- **Notes for D later** (discussion of 2026-12-10, when C was chosen to ship first):
+  - Today's server does four jobs: the page and the HD pack, the game files, the game folder
+    search, and the lobby when hosting. The plan adds saves as files, the fingerprint, the
+    master client, punching, the reliable channel, UPnP and LAN discovery. D's cost lies in
+    where those go, not in replacing today's 1,400 lines.
+  - Every piece of logic exists once, in TypeScript: in the page under D, in Node on servers.
+    Rust does only the window, files, sockets, dialogs and storage. No Rust copy of the lobby
+    or the punching.
+  - The page talks to the Rust host over loopback HTTP and WebSocket, as it does to Node
+    today, so the browser fallback and the browser-players switch keep working.
+  - Node stays for Docker, NAS and headless hosting. Under D, Windows gets two downloads
+    again (the desktop exe without a server mode, and today's exe), and the `--server` start
+    mode leaves the desktop exe.
+  - Hosting then runs in the page: measure in a prototype how the lobby and the network timers
+    (keepalives, resends) behave in a minimised window.
+  - With the page as the network endpoint, WebRTC against own UDP is open again (WebKitGTK
+    often lacks WebRTC, and it cannot talk to Node hosts).
+  - The size of D is an estimate; the memory saving was measured for the Node process on
+    Linux, and the web view's memory is not measured yet.
+  - Order: window, files, game folder and saves (singleplayer), then LAN with the lobby in the
+    page, then internet play.
 - E brings nothing C lacks here and is heavier.
 - F is the only option for reading (b). It means rewriting the 12,000-line client (WebGL2
   renderer, Canvas 2D UI, sound, input, text entry, cursors) and keeping it identical to the
@@ -839,9 +860,9 @@ distributions; option D (slimming); macOS.
 
 Each decision has a recommendation.
 
-1. **Window:** option C now, D later if the measurements call for it (recommended).
-   Alternatives: D at once (smaller, more work up front), or B (no native code, depends on
-   Edge or Chrome).
+1. **Window:** **Decided (2026-12-10):** option C first, to get the client out and see how it
+   works for players. D stays the planned later step (notes in 3). The alternatives were D at
+   once (smaller, more work up front) and B (no native code, depends on Edge or Chrome).
 2. **Native host language:** Rust with `wry`/`tao` (recommended): one code base for WebView2,
    WebKitGTK and WKWebView, permissive licences, toolchain in CI only. Alternative: the
    C/C++ `webview` library (smaller, fewer window controls).
