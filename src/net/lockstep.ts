@@ -80,8 +80,8 @@ export class Lockstep {
       this.log.desync(m, this.world);
     } else if (m.t === 'resync') {
       if (m.from < 0) { if (this.resync?.id === m.id) this.resync = null; return; }
-      // the server's tick is never behind a client (lockstep.md: no client gets past the slowest
-      // player's batches); a client without the rebuild cannot take part
+      // the server's tick is never behind a client (no client gets past the slowest player's
+      // batches, multiplayer.md "Resync"); a client without the rebuild cannot take part
       if (!this.hooks || this.world.tick > m.tick) { this.resync = null; return; }
       this.resync = { id: m.id, tick: m.tick, from: m.from, parts: [], got: 0, text: null };
       this.log.resync(m.tick, this.world);

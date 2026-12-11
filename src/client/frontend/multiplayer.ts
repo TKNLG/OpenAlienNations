@@ -599,7 +599,7 @@ export class Multiplayer {
     };
     const wait = () => {
       if (g.desyncReady || !this.playing || Date.now() - since > REPORT_WAIT_MS) { write(); return; }
-      box.setText(`${text}\n${t('Der Bericht wird erstellt …')}`);
+      box.setText(`${text}\n${t('Der Bericht wird erstellt ...')}`);
       setTimeout(wait, 250);
     };
     wait();
@@ -625,7 +625,7 @@ export class Multiplayer {
       this.resyncsSeen = g.resyncs;
       if (first && !this.desyncShown) {
         this.desyncShown = true;
-        this.notice(`${t('Die Spielstände wichen voneinander ab und wurden abgeglichen.')}\n${t('Bitte speichert beide einen Bericht.')}`, undefined, true);
+        this.notice(`${t('Die Spielstände wichen ab und wurden abgeglichen.')}\n${t('Bitte speichert beide einen Bericht.')}`, undefined, true);
       }
     }
     // this page could not use a resync's world: the states still differ, as without a resync
@@ -640,7 +640,7 @@ export class Multiplayer {
     if (held === null ? !s || s.ms < STALL_BOX_MS || s.slots.length === 0 : held < RESYNC_BOX_MS) { this.stallBox?.close(); this.stallBox = null; return; }
     if (this.shown || this.notices.length) return;
     let text: string, drop = false;
-    if (held !== null || !s) text = `${t('Spielstände werden abgeglichen …')} ${clock(held ?? 0)}`;
+    if (held !== null || !s) text = `${t('Spielstände werden abgeglichen ...')} ${clock(held ?? 0)}`;
     else {
       const own = s.slots.includes(this.mySlot);
       const who = own ? (this.mode === 'server' ? t('Warte auf den Server') : t('Warte auf den Gastgeber'))

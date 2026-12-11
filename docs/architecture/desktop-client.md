@@ -1122,6 +1122,7 @@ distributions; option D (slimming); macOS.
 | Different builds or data in one session | version and fingerprint checks (5.5) |
 | The reliable UDP channel is new networking code | tests with simulated loss and reordering; the WebSocket paths (LAN, direct, relay) stay as fallback |
 | Cheating in public games (every client holds the full world, so fog of war can be lifted) | not preventable in lockstep, same as the original; not a goal |
+| A changed client as a resync's source (multiplayer.md "Resync": everyone takes the source's world) | the source is the lowest slot of the largest group of equal hashes, so one changed client among honest ones never gives its world; with two players a tie goes to slot 0 (the host in direct and LAN play); not more than a changed client can already do |
 
 ## 9. Decisions for the maintainer
 

@@ -334,10 +334,11 @@ export class Lobby {
         // first batch). Then it is handled as leaving (`gone`) and its connection closed.
         const r = c.room;
         if (!r || !r.started) return;
-        // nobody is dropped while a resync holds the game
-        if (r.resync) return;
         const v = r.members.find(x => x.slot === (m.slot | 0));
         if (!v || v === c) return;
+        // a player a resync holds (it sent its batches up to the stop tick) is waiting, not silent;
+        // one stalled before it can be dropped (if it is the source, another player takes over)
+        if (r.resync && v.sentTick >= r.resync.tick) return;
         const low = Math.min(...r.members.map(x => x.sentTick));
         const quiet = Date.now() - v.sentAt;
         const need = v.sentTick <= INPUT_DELAY_TICKS ? this.limits.dropFirstMs : this.limits.dropMs;
@@ -355,10 +356,7 @@ export class Lobby {
         let at = r.hashes.get(tick);
         if (!at) { at = new Map(); r.hashes.set(tick, at); }
         at.set(c.slot, m.hash >>> 0);
-        if (at.size === r.members.length) {
-          r.hashes.delete(tick);
-          if (new Set(at.values()).size > 1) this.desync(r, tick, at);
-        }
+        this.settle(r, tick);
         if (tick > r.hashTop) {
           r.hashTop = tick;
           for (const k of r.hashes.keys()) if (k < tick - this.limits.hashWindow) r.hashes.delete(k);
@@ -385,6 +383,16 @@ export class Lobby {
         if (c.room) this.broadcast(c.room, { t: 'chat', slot: c.slot, name: c.name, text: String(m.text).slice(0, 300) });
         break;
     }
+  }
+
+  /** compares the hashes of `tick` once every member has reported (a player who left no longer
+   *  counts, its hash neither) */
+  private settle(r: Room, tick: number): void {
+    const at = r.hashes.get(tick);
+    if (!at || !r.members.every(p => at.has(p.slot))) return;
+    r.hashes.delete(tick);
+    const mine = new Map(r.members.map(p => [p.slot, at.get(p.slot)!] as [number, number]));
+    if (new Set(mine.values()).size > 1) this.desync(r, tick, mine);
   }
 
   /**
@@ -481,6 +489,8 @@ export class Lobby {
       for (const m of rest) m.ws.close(1000);
     }
     if (r.started) this.broadcast(r, { t: 'gone', slot: c.slot });
+    // hash checkpoints that waited only for the leaver are compared now
+    if (r.started && r.members.length > 0) for (const tick of [...r.hashes.keys()].sort((a, b) => a - b)) this.settle(r, tick);
     // the resync's source left: another player (all are stopped at the tick, none has replaced
     // its world yet) sends its world instead
     if (r.resync && r.resync.from === c) {

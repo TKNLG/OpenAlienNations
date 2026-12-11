@@ -111,9 +111,9 @@ message box over the running game, which goes on behind it:
   On today's server the player who created the session is one player among others: when that
   player leaves, the rest play on.
 - **The states differ** (`desync`): the server resyncs the game ("Resync" below). While it
-  holds the game for longer than a second, a box says "Spielstände werden abgeglichen …" with
+  holds the game for longer than a second, a box says "Spielstände werden abgeglichen ..." with
   the time and "Spiel beenden". After the game's first resync every player is told once: "Die
-  Spielstände wichen voneinander ab und wurden abgeglichen." The box asks the players to save
+  Spielstände wichen ab und wurden abgeglichen." The box asks the players to save
   a report ("Bericht speichern", a `.json.gz` download; `src/net/desync-report.ts`). Only when
   no resync will come (the game's resyncs are used up) or one was called off do the players
   get the plain warning "Achtung: Spielstände weichen ab (Tick n)" instead, once per game, with
@@ -181,8 +181,9 @@ cannot undo that by itself, so the server makes every player take one world:
 3. **Send.** At the stop tick the source turns its world (the save snapshot plus the game speed)
    into JSON, packs it (gzip, base64, parts of 48 KiB so each fits a lobby message: the server and
    the desktop relay refuse messages over 64 KiB) and sends the parts as `state`. The server
-   relays them, in order and only from the source, to the others. A game 20 minutes in packs to
-   about 24 KB.
+   relays them, in order and only from the source, to the others. A mission with about 520
+   objects packed to about 24 KB (the same at the start and 20 minutes in); a big late game
+   may take a few parts.
 4. **Rebuild.** Every player rebuilds the world from that JSON, the source too, so all worlds come
    out of the same rebuild (`World.restore`, the savegame path, whose restored worlds run on
    identically: `test/save-roundtrip.test.ts`). The world stands on a copy of the terrain as it
@@ -197,8 +198,10 @@ stays would otherwise stop the game every few seconds); past the limit `desync` 
 `resync` and the players are warned. If the source's world has not arrived after 30 s, or its
 parts break the rules, the server calls the resync off (`resync` with `from` -1): everyone goes on
 with their own world. If the source leaves first, the next player (all are still stopped at the
-tick) sends its world instead. Nobody can be removed while a resync holds the game, and the hold
-does not count as silence afterwards. A page whose world cannot be rebuilt from the text goes on
+tick) sends its world instead. A player held at the stop tick cannot be removed (one stalled
+before it can, and if it was the source the next player takes over), and the hold does not count
+as silence afterwards. A checkpoint is compared once every player still in the game has reported
+it; a player who left does not count. A page whose world cannot be rebuilt from the text goes on
 with its own world, and the next checkpoint finds the difference again.
 `PROTOCOL_VERSION` 2: builds with and without resync do not play together.
 
@@ -284,10 +287,14 @@ world, decide the same everywhere.
 
 `test/resync.test.ts` runs real lockstep clients through the real lobby: two players part and agree
 again after the resync; a worn path of the replaced world is gone; of three players the two that
-agree give the world; the source leaving, a source that sends nothing (called off, nobody dropped
-meanwhile), the gap and the limit, and parts from the wrong player or out of order.
-`tools/mp_direct_browser_test.py ... desync` and `... resynchidden` (the same with one page
-without frames) play it through the menus of two desktop backends and compare the two reports.
+agree give the world; a world in several parts; the source leaving, a source that sends nothing
+(called off, the held player not dropped meanwhile), a player stalled before the stop tick (it
+can be dropped), a checkpoint that waited only for a player who left, the gap and the limit, and
+parts from the wrong player or out of order. `tools/mp_direct_browser_test.py ... desync`,
+`... resynchidden` (one page without frames) and `... resyncslow` (the source's world held back
+4 s: the box with the time and only "Spiel beenden") play it through the menus of two desktop
+backends and compare the two reports; a scratch script did the same with three players in the
+browser build (one parted, the other two gave the world).
 
 `tools/mp_lobby_browser_test.py <url> <out-prefix> [seconds] [addon]` plays the whole menu flow in
 two headless browsers (password create, wrong and right password, races, a computer seat, start,

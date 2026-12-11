@@ -234,3 +234,61 @@ test('resync: the server takes the parts only from the source and in order; anyt
   assert.ok(!peers[1].ls.holding);
   closeAll(peers);
 });
+
+test('resync: a world in several parts arrives whole', {}, async () => {
+  const { peers } = game(2);
+  // the source's one part is cut into three on its way (a large world takes several)
+  const src = peers[0], say = src.say.bind(src);
+  src.say = m => {
+    if (m.t !== 'state' || m.parts !== 1) { say(m); return; }
+    const size = Math.ceil(m.data.length / 3);
+    for (let i = 0; i < 3; i++) say({ ...m, part: i, parts: 3, data: m.data.slice(i * size, (i + 1) * size) });
+  };
+  await run(peers, 50);
+  peers[1].ls.world.rand.next();
+  await run(peers, 400);
+  assert.deepEqual(msgs(peers[1], 'state').map(m => `${m.part}/${m.parts}`), ['0/3', '1/3', '2/3']);
+  for (const p of peers) assert.equal(p.ls.resyncs, 1);
+  assert.equal(peers[0].ls.world.hash(), peers[1].ls.world.hash());
+  closeAll(peers);
+});
+
+/** three connections in a started game, without lockstep: the test sends their messages */
+function bare(limits: Partial<LobbyLimits>): Peer[] {
+  const lobby = new Lobby({ ...FAST, ...limits });
+  const peers = [new Peer(), new Peer(), new Peer()];
+  peers.forEach((p, i) => { lobby.connect(p.ws as never, `10.0.1.${i + 1}`); p.say({ t: 'hello', name: `P${i}`, version: BUILD_VERSION, proto: PROTOCOL_VERSION }); });
+  peers[0].say({ t: 'create', name: 'g', maxPlayers: 3, setup: { mode: 'mission', campaign: 'c', mission: 0 } });
+  const room = (peers[0].inbox.find(m => m.t === 'room') as Extract<ServerMsg, { t: 'room' }>).room.id;
+  for (const p of peers.slice(1)) p.say({ t: 'join', room });
+  peers[0].say({ t: 'start' });
+  for (const p of peers) p.drain();
+  return peers;
+}
+const batches = (p: Peer, from: number, to: number) => { for (let t = from; t <= to; t++) p.say({ t: 'cmds', tick: t, cmds: [] }); };
+
+test('resync: a player held at the stop tick cannot be dropped; one stalled before it can', {}, () => {
+  const [a, b, c] = bare({ dropMs: 0, dropFirstMs: 0 });
+  batches(a, 4, 10); batches(b, 4, 7); batches(c, 4, 10);
+  a.say({ t: 'hash', tick: 4, hash: 1 }); b.say({ t: 'hash', tick: 4, hash: 1 }); c.say({ t: 'hash', tick: 4, hash: 2 });
+  a.drain();
+  assert.deepEqual(msgs(a, 'resync').map(m => [m.tick, m.from]), [[10, 0]], 'stop at the newest batch, slot 0 sends');
+  a.say({ t: 'drop', slot: 1 });   // b stalled before the stop tick: it holds everyone up
+  assert.equal(b.live, false, 'dropped');
+  batches(a, 11, 12);   // the source went on after sending
+  a.say({ t: 'drop', slot: 2 });   // c sent up to the stop tick and waits for the world
+  assert.equal(c.live, true, 'not dropped while held');
+  closeAll([a, b, c]);
+});
+
+test('resync: a checkpoint that waited only for a player who left is compared without it', {}, () => {
+  const [a, b, c] = bare({});
+  batches(a, 4, 10); batches(b, 4, 10); batches(c, 4, 6);
+  a.say({ t: 'hash', tick: 4, hash: 7 }); b.say({ t: 'hash', tick: 4, hash: 8 });
+  c.ws.close();
+  a.drain();
+  const d = msgs(a, 'desync');
+  assert.deepEqual(d.map(m => m.hashes), [{ 0: 7, 1: 8 }], 'compared when c left; its slot not in it');
+  assert.equal(msgs(a, 'resync')[0]?.from, 0);
+  closeAll([a, b, c]);
+});
