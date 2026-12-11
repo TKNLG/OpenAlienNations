@@ -1,7 +1,8 @@
 // Lobby + lockstep relay. The server never simulates: it groups players into rooms, keeps the
 // race each member has claimed and the host's computer-player choices, starts the game for
 // everyone at once, relays each player's per-tick command batches to all players, and compares
-// state hashes to detect desyncs. Spec: docs/architecture/multiplayer.md.
+// state hashes to detect desyncs, which it repairs by a resync (the world of the player most
+// others agree with goes to everyone). Spec: docs/architecture/multiplayer.md.
 //
 // Desktop build (docs/architecture/desktop-client.md 5.4a): connections over the loopback listener
 // are *local*, those over the game listener *remote*. Remote players can join the sessions local
@@ -11,6 +12,7 @@
 import type { Edition } from '../engine/world.ts';
 import { RACES, HASH_INTERVAL, INPUT_DELAY_TICKS, type ClientMsg, type ServerMsg, type RoomInfo, type GameSetup, type Seat, type ErrorCode, type DataPrints } from '../net/protocol.ts';
 import { BUILD_VERSION, PROTOCOL_VERSION, compatible } from '../net/version.ts';
+import { STATE_PART, STATE_PARTS_MAX } from '../net/state-pack.ts';
 import { tr } from './i18n.ts';
 
 /** a session's or a client's edition (docs/roadmap.md "Enhanced Edition"): absent = classic */
@@ -65,12 +67,19 @@ export interface LobbyLimits {
    *  waiting for it; `dropFirstMs` before its first batch (a slow PC may still be loading) */
   dropMs: number;
   dropFirstMs: number;
+  /** resyncs (multiplayer.md "Resync"): at most `resyncMax` per game, the next no sooner than
+   *  `resyncGap` ticks after the last one's stop tick (a cause that stays would otherwise stop
+   *  the game every few seconds); the source's world must have arrived within `resyncMs` */
+  resyncMax: number;
+  resyncGap: number;
+  resyncMs: number;
 }
 
 export const LOBBY_LIMITS: LobbyLimits = {
   messagesPerSecond: 120, burst: 600, connectionsPerAddress: 16,
   handshakeMs: 10_000, pingMs: 30_000, idleMs: 90_000, hashWindow: 10 * HASH_INTERVAL,
   dropMs: 8_000, dropFirstMs: 40_000,
+  resyncMax: 10, resyncGap: 300, resyncMs: 30_000,
 };
 
 /** `greeted`: its `hello` came from a compatible build; nothing else is handled before that.
@@ -102,6 +111,14 @@ interface Room {
   hashes: Map<number, Map<number, number>>; // tick -> slot -> hash
   /** the newest tick a hash was reported for */
   hashTop: number;
+  /** hashes up to this tick are not compared (they belong to the worlds a resync replaced) */
+  hashFloor: number;
+  /** the resync under way: every player stops after `tick`, `from` sends its world (`got` of
+   *  `parts` relayed so far) */
+  resync: { id: number; tick: number; from: Client; parts: number; got: number; timer: ReturnType<typeof setTimeout> } | null;
+  /** resyncs begun in this game, and the stop tick of the last */
+  resyncs: number;
+  resyncAt: number;
   /** the creator's fingerprint for the session's mode (absent: none sent, nothing is checked) */
   data?: string | null;
 }
@@ -113,6 +130,7 @@ class LobbyError extends Error {
 }
 
 let nextId = 1;
+let nextResync = 1;
 
 export class Lobby {
   private clients = new Set<Client>();
@@ -239,7 +257,8 @@ export class Lobby {
           maxPlayers: Math.max(1, Math.min(8, m.maxPlayers | 0)), setup: { ...m.setup, edition: editionOf(m.setup) },
           password: typeof m.password === 'string' ? m.password.slice(0, 64) : '',
           computer: Array.from({ length: RACES }, () => false),
-          members: [], started: false, hashes: new Map(), hashTop: 0,
+          members: [], started: false, hashes: new Map(), hashTop: 0, hashFloor: 0,
+          resync: null, resyncs: 0, resyncAt: -Infinity,
         };
         if (c.data) r.data = printFor(r.setup, c.data) ?? null;
         this.rooms.set(r.id, r);
@@ -315,6 +334,8 @@ export class Lobby {
         // first batch). Then it is handled as leaving (`gone`) and its connection closed.
         const r = c.room;
         if (!r || !r.started) return;
+        // nobody is dropped while a resync holds the game
+        if (r.resync) return;
         const v = r.members.find(x => x.slot === (m.slot | 0));
         if (!v || v === c) return;
         const low = Math.min(...r.members.map(x => x.sentTick));
@@ -330,12 +351,13 @@ export class Lobby {
         const tick = m.tick;
         // lockstep keeps the players within a few ticks of each other: a tick far ahead is bogus
         if (!r || !r.started || !Number.isInteger(tick) || tick < 0 || tick > r.hashTop + this.limits.hashWindow) return;
+        if (tick <= r.hashFloor) return;
         let at = r.hashes.get(tick);
         if (!at) { at = new Map(); r.hashes.set(tick, at); }
         at.set(c.slot, m.hash >>> 0);
         if (at.size === r.members.length) {
-          if (new Set(at.values()).size > 1) this.broadcast(r, { t: 'desync', tick, hashes: Object.fromEntries(at) });
           r.hashes.delete(tick);
+          if (new Set(at.values()).size > 1) this.desync(r, tick, at);
         }
         if (tick > r.hashTop) {
           r.hashTop = tick;
@@ -343,10 +365,76 @@ export class Lobby {
         }
         break;
       }
+      case 'state': {
+        // a part of the resync source's world, in order, to the other players
+        const r = c.room, s = r?.resync;
+        if (!r || !s || s.from !== c || m.id !== s.id) return;
+        const part = Number(m.part), parts = Number(m.parts);
+        if (typeof m.data !== 'string' || m.data.length > STATE_PART || part !== s.got || !Number.isInteger(parts) || parts < 1 || parts > STATE_PARTS_MAX || (s.parts && parts !== s.parts)) {
+          this.callOff(r);
+          return;
+        }
+        s.parts = parts;
+        s.got++;
+        const text = JSON.stringify({ t: 'state', id: s.id, part, parts, data: m.data } satisfies ServerMsg);
+        for (const p of r.members) if (p !== c) p.ws.send(text);
+        if (s.got === parts) { clearTimeout(s.timer); r.resync = null; this.resumed(r); }
+        break;
+      }
       case 'chat':
         if (c.room) this.broadcast(c.room, { t: 'chat', slot: c.slot, name: c.name, text: String(m.text).slice(0, 300) });
         break;
     }
+  }
+
+  /**
+   * The players' hashes for `tick` differ. Everyone hears it; a resync follows unless the game's
+   * resyncs are used up or the last one was too recent (then at a later checkpoint, the hashes
+   * keep differing). Source: the lowest slot of the largest group of equal hashes. Stop tick: the
+   * newest batch any player has sent. No player can be past the oldest (lockstep needs every
+   * player's batch of a tick to simulate it), and none stops before the stop tick, so all reach it.
+   */
+  private desync(r: Room, tick: number, at: Map<number, number>): void {
+    const L = this.limits;
+    const resync = r.resyncs >= L.resyncMax ? undefined : r.resync || tick - r.resyncAt < L.resyncGap ? 'later' as const : 'now' as const;
+    this.broadcast(r, { t: 'desync', tick, hashes: Object.fromEntries(at), ...(resync ? { resync } : {}) });
+    if (resync !== 'now') return;
+    const groups = new Map<number, number[]>();
+    for (const [slot, h] of [...at].sort((a, b) => a[0] - b[0])) groups.set(h, [...(groups.get(h) ?? []), slot]);
+    const best = [...groups.values()].sort((a, b) => b.length - a.length || a[0] - b[0])[0];
+    const from = r.members.find(p => p.slot === best[0]);
+    if (!from) return;
+    const stop = Math.max(...r.members.map(p => p.sentTick));
+    r.resyncs++;
+    r.resyncAt = stop;
+    r.hashFloor = stop;
+    for (const k of [...r.hashes.keys()]) if (k <= stop) r.hashes.delete(k);
+    this.beginResync(r, stop, from);
+  }
+
+  private beginResync(r: Room, tick: number, from: Client): void {
+    const id = nextResync++;
+    const timer = setTimeout(() => { if (r.resync?.id === id) this.callOff(r); }, this.limits.resyncMs);
+    (timer as unknown as { unref?: () => void }).unref?.();
+    r.resync = { id, tick, from, parts: 0, got: 0, timer };
+    this.broadcast(r, { t: 'resync', id, tick, from: from.slot });
+  }
+
+  /** the resync's source sent nothing usable in time: every player goes on with its own world
+   *  (the next checkpoint finds the difference again) */
+  private callOff(r: Room): void {
+    const s = r.resync;
+    if (!s) return;
+    clearTimeout(s.timer);
+    r.resync = null;
+    this.broadcast(r, { t: 'resync', id: s.id, tick: s.tick, from: -1 });
+    this.resumed(r);
+  }
+
+  /** after a resync the hold does not count as silence (`drop`) */
+  private resumed(r: Room): void {
+    const now = Date.now();
+    for (const p of r.members) p.sentAt = now;
   }
 
   /** A client of another build (or one older than the version check) gets the reason and is
@@ -393,6 +481,15 @@ export class Lobby {
       for (const m of rest) m.ws.close(1000);
     }
     if (r.started) this.broadcast(r, { t: 'gone', slot: c.slot });
+    // the resync's source left: another player (all are stopped at the tick, none has replaced
+    // its world yet) sends its world instead
+    if (r.resync && r.resync.from === c) {
+      const s = r.resync;
+      clearTimeout(s.timer);
+      r.resync = null;
+      if (r.members.length > 1) this.beginResync(r, s.tick, r.members[0]);
+      else this.broadcast(r, { t: 'resync', id: s.id, tick: s.tick, from: -1 });
+    }
     // a desktop host leaving the lobby ends the session: it ran on that player's PC, and remote
     // players never take a session over
     if (!r.started && r.host === c && c.role === 'local' && r.members.length > 0 && r.members.every(m => m.role === 'remote')) {
@@ -403,7 +500,10 @@ export class Lobby {
       }
       r.members = [];
     }
-    if (r.members.length === 0) { this.rooms.delete(r.id); this.countHosting(); return; }
+    if (r.members.length === 0) {
+      if (r.resync) clearTimeout(r.resync.timer);
+      this.rooms.delete(r.id); this.countHosting(); return;
+    }
     if (r.host === c) r.host = r.members[0];
     if (!r.started) {
       r.members.forEach((p, i) => { p.slot = i; });

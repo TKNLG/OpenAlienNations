@@ -3,7 +3,7 @@
 // as an old server.
 
 /** bump when a message changes in a way that older builds cannot read */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** the build's version: build.mjs writes package.json's version here; run from the sources it
  *  stays 'dev' (as the server's own version does) */

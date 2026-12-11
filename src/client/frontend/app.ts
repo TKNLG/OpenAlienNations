@@ -43,6 +43,12 @@ export interface GameHost {
   readonly desyncReady: boolean;
   /** network games: how long the game has waited for other players' commands, and for whom */
   stall(): { ms: number; slots: number[]; unheard: number[] } | null;
+  /** network games: how long the game has been stopped for a resync (null: not stopped), and the
+   *  resyncs it took part in */
+  resyncWait(): number | null;
+  readonly resyncs: number;
+  /** resyncs whose world this page could not use (it went on with its own) */
+  readonly resyncFailed: number;
   /** simulation stopped (single-player options menu, result box) */
   paused: boolean;
   /** not rendered (a menu covers the screen) */

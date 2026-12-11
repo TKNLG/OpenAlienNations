@@ -13,13 +13,16 @@ while both wait in the lobby: Bert must be told that the connection to the host 
 In-game endings (each replaces the long play): "guestquit" Bert leaves through the game menu and
 Anna is told (#194) and plays on; "hostquit" Anna leaves and Bert is told that the session ended
 (#195) and lands in the main menu; "hostkill" the same with Anna's backend ended; "desync" Bert's
-world draws one extra random number and both are told that the states differ; "hidden" Bert's
+world draws one extra random number: the server resyncs both (Anna's world goes to Bert), both
+are told once, both save a report (each world from just before the resync, compared with
+tools/desync-diff.ts), and the hashes agree again afterwards; "resynchidden" the same while
+Bert's page gets no frames (minimised): the resync must not wait for him to look; "hidden" Bert's
 page gets no frames for 20 s (as a hidden tab or a minimised window) and Anna must not wait.
 The waiting box (a page that stops sending while its connection stays open): "stall" Bert stops
 for 8 s, both see who they wait for, then Bert sends again and the game goes on in sync;
 "stallgone" Bert stops, then leaves through the box (Anna's box gives way to #194);
 "stalllost" Anna stops, then her backend ends (Bert's box gives way to #195); "stallnotice"
-Anna's desync box is open when Bert stops, and the waiting box comes only after its OK;
+Anna's resync notice is open when Bert stops, and the waiting box comes only after its OK;
 "stalldrop" Bert stops, after 10 s Anna's box offers Entfernen: Bert is dropped (Anna #194,
 plays on; Bert #195, main menu); "stallhost" Anna (the desktop host) stops for 12 s: Bert is
 not offered Entfernen, and the game goes on when she sends again.
@@ -27,7 +30,7 @@ not offered Entfernen, and the game goes on when she sends again.
 Run `node build.mjs` first. German game data.
 Usage: mp_direct_browser_test.py <host game folder> <joiner game folder> <out-prefix> [seconds]
                                  [addon] [direct] [faded] [lost] [shared]
-                                 [guestquit|hostquit|hostkill|desync|hidden|stall|stallgone|stalllost|stallnotice|stalldrop|stallhost]"""
+                                 [guestquit|hostquit|hostkill|desync|resynchidden|hidden|stall|stallgone|stalllost|stallnotice|stalldrop|stallhost]"""
 import json, os, subprocess, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -35,7 +38,7 @@ host_game, join_game, out = sys.argv[1:4]
 SECONDS = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 60
 FLAGS = sys.argv[4:]
 ADDON, DIRECT, FADED, LOST, SHARED = (f in FLAGS for f in ('addon', 'direct', 'faded', 'lost', 'shared'))
-ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice', 'stalldrop', 'stallhost')), None)
+ENDING = next((f for f in FLAGS if f in ('guestquit', 'hostquit', 'hostkill', 'desync', 'resynchidden', 'hidden', 'stall', 'stallgone', 'stalllost', 'stallnotice', 'stalldrop', 'stallhost')), None)
 SHARED_CFG = tempfile.mkdtemp(prefix='oan-shared-') if SHARED else None
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
@@ -232,6 +235,8 @@ try:
                 click(pg, 'text', 'Spiel beenden', 600)
                 click(pg, 'text', 'Ja', 1000)
             box = lambda pg, who: wait_texts(pg, lambda t: t[0] == 'MESSAGEBOX', f'{who} was not told', 15000)
+            # the notice after a resync (the box shown while it holds the game says "werden abgeglichen")
+            told = lambda pg, who: wait_texts(pg, lambda t: t[0] == 'MESSAGEBOX' and 'wurden abgeglichen' in t[1], f'{who} was not told of the resync', 20000)
             if ENDING == 'guestquit':
                 quit_game(b)
                 t = box(a, 'Anna'); print('Anna told:', t); a.screenshot(path=f'{out}-guestquit.png')
@@ -296,10 +301,10 @@ try:
                     ok = tb and tb.startswith('Warte auf Anna') and 'Der Server hat die Session beendet!' in t and 'Mehrspielermodus' in texts(b)
                 else:
                     b.evaluate('() => window.anGame.world.rand.next()')
-                    box(a, 'Anna'); box(b, 'Bert'); click(b, 'text', 'OK', 300)
+                    told(a, 'Anna'); told(b, 'Bert'); click(b, 'text', 'OK', 300)
                     stop(b); a.wait_for_timeout(6000); t1 = boxtext(a); print('Anna, 6 s after Bert stopped:', t1)
                     click(a, 'text', 'OK', 1200); t2 = boxtext(a); print('after OK:', t2)
-                    ok = t1 and 'Spielstände weichen ab' in t1 and t2 and t2.startswith('Warte auf Bert')
+                    ok = t1 and 'wurden abgeglichen' in t1 and t2 and t2.startswith('Warte auf Bert')
             elif ENDING == 'hidden':
                 # no more frames for Bert: requestAnimationFrame does nothing, as in a hidden page
                 b.evaluate('() => { window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; }')
@@ -327,20 +332,47 @@ try:
                 ok = c1[1] - c0[1] < 10 and cwait > 3000 \
                     and t1[0] - t0[0] >= 150 and t1[1] - t0[1] >= 150 and worst < 3000 and len(common) >= 4 and len(same) == len(common)
             else:
+                # desync / resynchidden: Bert's world draws one extra random number
+                if ENDING == 'resynchidden':
+                    b.evaluate('() => { window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; }')
+                    a.wait_for_timeout(1000)
                 b.evaluate('() => window.anGame.world.rand.next()')
-                ta, tb = box(a, 'Anna'), box(b, 'Bert'); print('told:', ta, tb); a.screenshot(path=f'{out}-desync.png')
-                # both save a report (it waits for the agreed snapshot), then the reports are compared
+                if ENDING == 'resynchidden':
+                    # Bert's page stays without frames until the resync is done on both sides
+                    rs = None
+                    for _ in range(60):
+                        a.wait_for_timeout(250)
+                        rs = [pg.evaluate('() => window.anGame.lockstep.resyncs') for pg in (a, b)]
+                        if rs == [1, 1]: break
+                    print('resyncs with Bert hidden:', rs, '; ticks', tick(a), tick(b))
+                    b.evaluate('() => { window.requestAnimationFrame = window.__raf; requestAnimationFrame(t => window.anGame.frame(t)); }')
+                ta, tb = told(a, 'Anna'), told(b, 'Bert'); print('told:', ta, tb); a.screenshot(path=f'{out}-resync.png')
+                # both save a report (each world from just before the resync), then they are compared
                 files = []
                 for pg, who in ((a, 'anna'), (b, 'bert')):
                     with pg.expect_download(timeout=40000) as dl:
                         click(pg, 'text', 'Bericht speichern', 300)
                     path = f'{out}-{who}-{dl.value.suggested_filename}'; dl.value.save_as(path); files.append(path)
                     print(who, 'saved', dl.value.suggested_filename, '; box:', (texts(pg) or [None, ''])[1].split(chr(10))[-1])
-                a.screenshot(path=f'{out}-desync-saved.png')
+                a.screenshot(path=f'{out}-resync-saved.png')
                 diff = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', 'tools/desync-diff.ts', *files, '12'], cwd=REPO, capture_output=True, text=True).stdout
                 print(diff)
-                ok = all('Spielstände weichen ab' in x[1] for x in (ta, tb)) and 'FIRST DIFFERENT HASH' in diff and 'agreed)' in diff \
-                    and 'commands: identical' in diff and 'differing parts: rand' in diff
+                for pg in (a, b):
+                    if (texts(pg) or [None])[0] == 'MESSAGEBOX': click(pg, 'text', 'OK', 300)
+                # afterwards the games agree again (a checkpoint every 4 s at normal speed)
+                a.wait_for_timeout(16000)
+                print('ticks', tick(a), tick(b))
+                info = [pg.evaluate('() => { const l = window.anGame.lockstep; return { resyncs: l.resyncs, failed: l.resyncFailed, log: l.log.resyncs, desync: l.desync }; }') for pg in (a, b)]
+                print('resync state:', info)
+                stop_tick = info[0]['log'][0]['tick'] if info[0]['log'] else 10**9
+                ha, hb = (pg.evaluate('() => window.__hashes') for pg in (a, b))
+                after = sorted((k for k in set(ha) & set(hb) if int(k) > stop_tick), key=int)
+                same = [k for k in after if ha[k] == hb[k]]
+                print(f'stop tick {stop_tick}; hash checkpoints after it: {len(after)}, identical: {len(same)}')
+                ok = all('wurden abgeglichen' in x[1] for x in (ta, tb)) and 'FIRST DIFFERENT HASH' in diff and 'agreed)' in diff \
+                    and 'commands: identical' in diff and 'differing parts: rand' in diff and 'resyncs (A): after tick' in diff \
+                    and all(x['resyncs'] == 1 and x['failed'] == 0 and x['desync'] is None for x in info) \
+                    and info[0]['log'] == info[1]['log'] and info[0]['log'][0]['from'] == 0 and len(after) >= 3 and len(same) == len(after)
             for l in logs: print(l)
             print('PASS' if ok else 'FAIL')
             br.close()

@@ -13,12 +13,12 @@ import { SpriteAtlas, SpriteBatch, Compositor, type SpriteDraw } from './sprites
 import { generateTerrain, computeLight, relight, CLASS_TILESET, type Terrain } from '../world/terrain.ts';
 import { type PopulateResult } from '../world/populate.ts';
 import { buildGeneratedWorld, isGeneratedWorld } from '../world/free-play.ts';
-import { addonTerrainFromStored, aoPickTables } from '../world/addon-terrain.ts';
+import { addonTerrainFromStored, aoPickTables, type AddonTerrain } from '../world/addon-terrain.ts';
 import { animalTypeCount } from '../formats/addon.ts';
 import type { DvmFile } from '../formats/mission.ts';
 import { World, SUB, TICK_MS, Kind, peaceTicks, difficultyOf, type Entity } from '../engine/world.ts';
 import type { Mission } from '../formats/mission.ts';
-import { Lockstep } from '../net/lockstep.ts';
+import { Lockstep, type ResyncHooks } from '../net/lockstep.ts';
 import type { DesyncReport, ReportMeta } from '../net/desync-report.ts';
 import { NetClient, versionText } from './net.ts';
 import type { DataPrints, GameSetup, RoomInfo, ServerMsg } from '../net/protocol.ts';
@@ -237,6 +237,9 @@ class Game implements HudHost {
   /** front end: a menu covers the screen, skip rendering */
   hidden = false;
   private netOff: (() => void) | null = null;
+  /** network games: the terrain as generated or loaded, before the world changed it (a resync
+   *  rebuilds the world on a copy of it, net/lockstep.ts) */
+  private pristine: { height: Uint16Array; cls: Uint8Array; tile: Uint8Array; island?: Uint8Array } | null = null;
 
   /** load mission `index` (position in play order); player = race to control, default the mission's human race */
   /** `humans`: races played by people (multiplayer); default = the mission's own setting */
@@ -286,6 +289,8 @@ class Game implements HudHost {
 
     const objs = populated ? populated.objects : file ? file.objects : await this.data.map(m);
     const races = m.races.map(r => (humans ? { ...r, computer: r.present && !humans.includes(r.race) } : r));
+    const island = (terrain as Partial<AddonTerrain>).island;
+    this.pristine = humans ? { height: terrain.height.slice(), cls: terrain.cls.slice(), tile: terrain.tile.slice(), ...(island ? { island: island.slice() } : {}) } : null;
     const extras = populated ? { lists: populated.lists, camera: [0, 0] as [number, number], orders: [] } : file ? file.extras : await this.data.mapExtras(m);
     const world = snapshot ? World.restore(terrain, ed ? { ...snapshot, edition: ed } : snapshot, this.data.rules, this.data.weapons)
       : new World(terrain, objs, this.data.rules, { races, costs: this.data.researchCosts, edition: ed ?? edition(),
@@ -673,7 +678,11 @@ class Game implements HudHost {
       while (this.acc >= this.tickMs) {
         const ms = this.tickMs;
         if (this.lockstep) {
-          if (!this.lockstep.step()) {   // waiting for others
+          const resyncs = this.lockstep.resyncs;
+          const stepped = this.lockstep.step();
+          // a resync's hold is no waiting for players: the waiting box counts from here
+          if (this.lockstep.resyncs !== resyncs) this.stallSince = 0;
+          if (!stepped) {   // waiting for others (or for a resync's world)
             if (!this.stallSince) this.stallSince = performance.now();
             this.acc = Math.min(this.acc, ms);
             break;
@@ -719,10 +728,63 @@ class Game implements HudHost {
   /** the report's snapshot at the agreed tick (or its stand-in) exists */
   get desyncReady(): boolean { return !!this.lockstep?.log.ready; }
 
+  /** network games: how long the game has been stopped for a resync, waiting for the source's
+   *  world (null: not stopped) */
+  resyncWait(): number | null {
+    return this.lockstep?.holding && this.stallSince ? performance.now() - this.stallSince : null;
+  }
+
+  /** network games: the resyncs this game took part in (0 outside one) */
+  get resyncs(): number { return this.lockstep?.resyncs ?? 0; }
+  get resyncFailed(): number { return this.lockstep?.resyncFailed ?? 0; }
+
+  /**
+   * How this page takes part in resyncs (net/lockstep.ts): the world is rebuilt on a copy of the
+   * untouched terrain (the running world's ground edits must not stay under the new one), and only
+   * once it stands does it replace the running world. Fog, camera, speed and the lockstep's queues
+   * stay; what the view kept about objects is checked against the new world.
+   */
+  private resyncHooks(): ResyncHooks {
+    return {
+      restore: snap => {
+        const p = this.pristine, old = this.world, t0 = this.terrain;
+        if (!p || !old || !t0) throw new Error('no game to resync');
+        const t: Terrain = { ...t0, height: p.height.slice(), cls: p.cls.slice(), tile: p.tile.slice(), ...(p.island ? { island: p.island.slice() } : {}) };
+        const w = World.restore(t, snap, this.data.rules, this.data.weapons);
+        w.netHost = old.netHost;
+        return w;
+      },
+      adopted: w => {
+        const t = w.terrain;
+        this.world = w;
+        this.terrain = t;
+        this.light = computeLight(t);
+        this.groundTop = groundTop(t);
+        this.terrainR.setTerrain(t, this.light);
+        this.minimap.setTerrain(t, this.data.terrainSets);
+        w.groundEvents.length = 0;
+        this.fogVersion = -1;
+        this.drawn = [];
+        this.fx.clear();
+        this.displays.prune(id => !!w.get(id));
+        this.pruneSelection(w);
+        this.founding = null;
+        this.patrol = null;
+        if (!w.economy.towns.some(x => x.id === this.currentTown && x.alive && x.race === this.player)) {
+          this.currentTown = w.economy.towns.find(x => x.race === this.player && x.alive)?.id ?? -1;
+        }
+        this.cursorEntities = w.entities.length;
+        this.cursorPeace = w.peace();
+        this.recomputeCursor();
+        void this.looks.ensure(w.entities.map(e => e.oid));
+      },
+    };
+  }
+
   /** network games: how long this page has been waiting for other players' commands, and for
    *  whom (slots; this page's own slot = its connection to the server stalls); null = not waiting */
   stall(): { ms: number; slots: number[]; unheard: number[] } | null {
-    if (!this.lockstep || !this.stallSince) return null;
+    if (!this.lockstep || !this.stallSince || this.lockstep.holding) return null;
     const slots = this.lockstep.waitingFor();
     return { ms: performance.now() - this.stallSince, slots, unheard: slots.filter(s => !this.lockstep!.heardFrom(s)) };
   }
@@ -736,8 +798,9 @@ class Game implements HudHost {
 
   private drawFrame(t: number): void {
     if (!this.paused && !this.hidden) this.scroll();
-    const w = this.world;
     this.advance(t, 250);
+    // after the step: a resync may have replaced the world
+    const w = this.world;
     if (this.hidden) return;
     // ground changed by foundations and worn paths (units-and-jobs.md 6.6, 4.5)
     if (w && w.groundEvents.length && this.terrain && this.light) {
@@ -1250,6 +1313,7 @@ class Game implements HudHost {
     this.lockstep = null;
     this.world = null;
     this.terrain = null;
+    this.pristine = null;
     this.selected.clear();
     this.placing = -1;
     this.box = null;
@@ -1294,7 +1358,7 @@ class Game implements HudHost {
       await this.loadMission(c, setup.mission ?? 0, races[you], undefined, races.slice(0, players), undefined, editionOf(setup));
     }
     this.world!.netHost = races[0];   // slot 0 hosts: its speed command counts, no cheats (economy.md 1.2)
-    this.lockstep = new Lockstep(this.world!, you, players, msg => net.send(msg), races);
+    this.lockstep = new Lockstep(this.world!, you, players, msg => net.send(msg), races, this.resyncHooks());
     for (const m of early) this.lockstep.receive(m);
     status(t('Mehrspieler: {0} Spieler, du bist Spieler {1} ({2})', players, you + 1, raceName(this.player)));
   }
@@ -1309,7 +1373,7 @@ class Game implements HudHost {
     this.netOff = net.on(msg => { if (this.lockstep) { this.lockstep.receive(msg); this.pump(); } else early.push(msg); });
     await this.loadMission(c, 0, slotRaces[you], undefined, slotRaces, m, ed);
     this.world!.netHost = slotRaces[0];
-    this.lockstep = new Lockstep(this.world!, you, slotRaces.length, msg => net.send(msg), slotRaces);
+    this.lockstep = new Lockstep(this.world!, you, slotRaces.length, msg => net.send(msg), slotRaces, this.resyncHooks());
     for (const msg of early) this.lockstep.receive(msg);
     this.stallSince = 0;
     this.tickerOff?.();

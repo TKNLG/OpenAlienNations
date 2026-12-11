@@ -199,6 +199,8 @@ const TEXTS: Record<string, [string, string]> = {
   'Warte auf den Server': ['Waiting for the server', 'En attente du serveur'],
   'Warte auf den Gastgeber': ['Waiting for the host', "En attente de l'hôte"],
   'Entfernen': ['Remove', 'Retirer'],
+  'Spielstände werden abgeglichen …': ['Synchronising the games …', 'Synchronisation des parties …'],
+  'Die Spielstände wichen voneinander ab und wurden abgeglichen.': ['The games had drifted apart and have been synchronised again.', 'Les parties avaient divergé et ont été resynchronisées.'],
   'Bitte speichert beide einen Bericht.': ['Both players, please save a report.', 'Chaque joueur doit enregistrer un rapport.'],
   'Bericht speichern': ['Save report', 'Enregistrer le rapport'],
   'Der Bericht wird erstellt …': ['Creating the report …', 'Création du rapport …'],

@@ -1,7 +1,8 @@
 // Desync reports (docs/architecture/multiplayer.md "Leaving, lost connections, desyncs";
 // desktop-client.md 5.6). Lockstep records what each tick received and the state at each
 // hash checkpoint; after the server's first desync message every player takes a world snapshot
-// at the same agreed tick. Two players' reports, compared with `compareReports`
+// at the same agreed tick: the tick the first resync stops at (before the world is replaced),
+// or without a resync SNAPSHOT_AFTER ticks after the desync. Two players' reports, compared with `compareReports`
 // (tools/desync-diff.ts), show where the games parted: a command that differs, the first
 // checkpoint whose hash differs and the parts of the world behind it, and the fields that
 // differ in the snapshots.
@@ -11,9 +12,9 @@
 import type { Command, World, WorldSnapshot } from '../engine/world.ts';
 
 export const REPORT_FORMAT = 'oan-desync';
-/** the agreed snapshot is taken this many ticks after the first diverging checkpoint: the same
- *  tick for every player, and still ahead of all of them when the server's message arrives
- *  (lockstep keeps them within a few ticks of each other) */
+/** without a resync the agreed snapshot is taken this many ticks after the first diverging
+ *  checkpoint: the same tick for every player, and still ahead of all of them when the server's
+ *  message arrives (lockstep keeps them within a few ticks of each other) */
 export const SNAPSHOT_AFTER = 100;
 const MAX_BATCHES = 200_000;
 const MAX_CHECKPOINTS = 20_000;
@@ -42,9 +43,13 @@ export interface DesyncReport {
   batches: [number, number, Command[]][];
   /** the log hit its size limit; later batches are missing */
   truncated: boolean;
-  /** 'agreed': at the desync tick + SNAPSHOT_AFTER (comparable between players); 'now': the
-   *  game never got there (it stopped) or was past it, taken when the report was made */
+  /** 'agreed': at the first resync's tick, before the world was replaced, or without one at the
+   *  desync tick + SNAPSHOT_AFTER (comparable between players); 'now': the game never got there
+   *  (it stopped) or was past it, taken when the report was made */
   snapshot: { tick: number; at: 'agreed' | 'now'; world: WorldSnapshot } | null;
+  /** the resyncs: the tick each stopped at and the slot whose world everyone took (absent in
+   *  reports of builds without resyncs) */
+  resyncs?: { tick: number; from: number }[];
 }
 
 /** what the page adds to the log (the machine and the start) */
@@ -57,6 +62,9 @@ export class NetLog {
   truncated = false;
   first: { tick: number; hashes: Record<number, number> } | null = null;
   snapshot: DesyncReport['snapshot'] = null;
+  readonly resyncs: { tick: number; from: number }[] = [];
+  /** the tick of the agreed snapshot (set by the first desync, moved to the first resync's) */
+  private agreed = Infinity;
 
   /** a slot's batch as lockstep applies it at `tick` */
   applied(tick: number, slot: number, cmds: Command[]): void {
@@ -68,8 +76,8 @@ export class NetLog {
   /** after each step; `hash` at a checkpoint (the one sent to the server), else null */
   stepped(w: World, hash: number | null): void {
     if (hash !== null && this.checkpoints.length < MAX_CHECKPOINTS) this.checkpoints.push({ tick: w.tick, hash, parts: w.digests() });
-    if (this.first && !this.snapshot && w.tick >= this.first.tick + SNAPSHOT_AFTER) {
-      this.snapshot = { tick: w.tick, at: w.tick === this.first.tick + SNAPSHOT_AFTER ? 'agreed' : 'now', world: w.snapshot() };
+    if (this.first && !this.snapshot && w.tick >= this.agreed) {
+      this.snapshot = { tick: w.tick, at: w.tick === this.agreed ? 'agreed' : 'now', world: w.snapshot() };
     }
   }
 
@@ -77,9 +85,22 @@ export class NetLog {
   desync(m: { tick: number; hashes: Record<number, number> }, w: World): void {
     if (this.first) return;
     this.first = { tick: m.tick, hashes: { ...m.hashes } };
+    this.agreed = m.tick + SNAPSHOT_AFTER;
     // already past the agreed tick (should not happen): the snapshot now, marked as such
-    if (w.tick > m.tick + SNAPSHOT_AFTER) this.snapshot = { tick: w.tick, at: 'now', world: w.snapshot() };
+    if (w.tick > this.agreed) this.snapshot = { tick: w.tick, at: 'now', world: w.snapshot() };
   }
+
+  /** a resync stops every player after `tick`: the first one after the first desync moves the
+   *  agreed snapshot there (the worlds are replaced right after it); a player already there
+   *  takes it now */
+  resync(tick: number, w: World): void {
+    if (!this.first || this.snapshot || this.resyncs.length || tick > this.agreed) return;
+    this.agreed = tick;
+    if (w.tick === tick) this.snapshot = { tick, at: 'agreed', world: w.snapshot() };
+  }
+
+  /** a resync replaced the world after `tick` with slot `from`'s */
+  resynced(tick: number, from: number): void { this.resyncs.push({ tick, from }); }
 
   /** the agreed snapshot (or the one taken instead) exists */
   get ready(): boolean { return this.snapshot !== null; }
@@ -90,6 +111,7 @@ export class NetLog {
     return {
       format: REPORT_FORMAT, v: 1, ...meta,
       desync: this.first, checkpoints: this.checkpoints, batches: this.batches, truncated: this.truncated, snapshot,
+      resyncs: this.resyncs,
     };
   }
 }
@@ -110,6 +132,9 @@ export function compareReports(a: DesyncReport, b: DesyncReport, maxFields = 40)
   side('browser engine', r => r.engine);
   side('start', r => [r.start, r.slotRaces]);
   if (a.desync) out.push(`desync reported at tick ${a.desync.tick}: ${JSON.stringify(a.desync.hashes)}`);
+  for (const [n, r] of [['A', a], ['B', b]] as const) {
+    if (r.resyncs?.length) out.push(`resyncs (${n}): ${r.resyncs.map(x => `after tick ${x.tick} from slot ${x.from}`).join(', ')}`);
+  }
 
   // commands: both logs hold every batch applied up to their own last tick
   const lastTick = (r: DesyncReport) => Math.max(r.checkpoints.at(-1)?.tick ?? 0, r.snapshot?.tick ?? 0);

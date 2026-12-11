@@ -4,10 +4,11 @@ Deterministic lockstep over WebSocket. The server relays; it never simulates. Th
 the original's screens ([front-end.md](../ui/front-end.md) 3.13); computer players, starting
 before the session is full and passwords are our extensions (roadmap "Decided").
 
-Code: `src/net/protocol.ts` (messages), `src/server/lobby.ts` (rooms, relay),
+Code: `src/net/protocol.ts` (messages), `src/server/lobby.ts` (rooms, relay, resync),
 `src/client/net.ts` (socket), `src/client/frontend/multiplayer.ts` (screens),
 `src/client/frontend/freeplay.ts` `mpMission` (the record every client builds),
-`src/net/lockstep.ts` (lockstep driver), `Game.startLockstep` in `src/client/main.ts`.
+`src/net/lockstep.ts` (lockstep driver), `src/net/state-pack.ts` (a resync's world on the wire),
+`Game.startLockstep` in `src/client/main.ts`.
 
 ## Flow
 
@@ -53,13 +54,14 @@ Code: `src/net/protocol.ts` (messages), `src/server/lobby.ts` (rooms, relay),
    deterministic state like everything else.
 8. **Lockstep** (`src/net/lockstep.ts`):
    - Commands the player issues during tick T are sent as one batch for tick
-     `T + INPUT_DELAY_TICKS` (3 ticks = 150 ms). Every tick produces a batch, empty or not.
+     `T + INPUT_DELAY_TICKS` (3 ticks = 300 ms at normal speed). Every tick produces a batch,
+     empty or not.
    - The server forwards each batch to all room members, sender included, in arrival order.
    - A client simulates tick T only once it holds a batch from every human slot for T. It then
      applies them in slot order and steps the world. If a batch is missing, it waits: the game
      briefly pauses for everyone rather than diverging.
-   - Every `HASH_INTERVAL` ticks (40 = 2 s) each client sends its state hash. If hashes for a
-     tick differ, the server broadcasts `desync`.
+   - Every `HASH_INTERVAL` ticks (40 = 4 s at normal speed) each client sends its state hash. If
+     hashes for a tick differ, the server broadcasts `desync` and repairs it ("Resync" below).
    - Messages that arrive while a client is still loading the map are kept and handed to the
      lockstep driver first.
 9. **Leaving:** if a player disconnects, the others get `gone` and treat that slot's missing
@@ -108,21 +110,28 @@ message box over the running game, which goes on behind it:
   the players get `#195 "Der Server hat die Session beendet!"`, and OK leads to the main menu.
   On today's server the player who created the session is one player among others: when that
   player leaves, the rest play on.
-- **The states differ** (`desync`): a box with the tick, once per game; the game goes on
-  (it cannot be repaired). The box asks both players to save a report ("Bericht speichern",
-  a `.json.gz` download; `src/net/desync-report.ts`). Lockstep records every batch with
-  commands as it applies it, and at each hash checkpoint the hash and its parts
-  (`World.digests`: random state, objects, scheduler, economy, trade, diplomacy, computer
-  players, ships, territory, ground). After the server's first desync message every player
-  takes a world snapshot at the same agreed tick, 100 ticks after the diverging checkpoint;
-  "Bericht speichern" waits for it (about 10 s at normal speed, at most 30 s, else it takes
-  the current tick and says so). The report names no players (slots and races only) and adds
-  the build, the data fingerprints and the browser engine. `tools/desync-diff.ts A B` compares
-  two reports: the machines, the first command that differs, the first checkpoint whose hash
-  differs with the parts behind it, and the snapshot fields. A real divergence spreads within
-  a few hundred ticks (a shifted random number gave 1,674 differing fields 100 ticks later),
-  so the checkpoint parts and "commands identical" are the main pointers; replaying the start
-  and the command log on two installs, tick by tick, is the step after that.
+- **The states differ** (`desync`): the server resyncs the game ("Resync" below). While it
+  holds the game for longer than a second, a box says "Spielstände werden abgeglichen …" with
+  the time and "Spiel beenden". After the game's first resync every player is told once: "Die
+  Spielstände wichen voneinander ab und wurden abgeglichen." The box asks the players to save
+  a report ("Bericht speichern", a `.json.gz` download; `src/net/desync-report.ts`). Only when
+  no resync will come (the game's resyncs are used up) or one was called off do the players
+  get the plain warning "Achtung: Spielstände weichen ab (Tick n)" instead, once per game, with
+  the same report button; the game then goes on with each world as it is.
+  The report: lockstep records every batch with commands as it applies it, and at each hash
+  checkpoint the hash and its parts (`World.digests`: random state, objects, scheduler,
+  economy, trade, diplomacy, computer players, ships, territory, ground). After the server's
+  first desync message every player takes a world snapshot at the same agreed tick: the first
+  resync's stop tick, before the world is replaced (without a resync, 100 ticks after the
+  diverging checkpoint; "Bericht speichern" then waits for it, about 10 s at normal speed, at
+  most 30 s, else it takes the current tick and says so). The report names no players (slots
+  and races only) and adds the build, the data fingerprints, the browser engine and the
+  resyncs. `tools/desync-diff.ts A B` compares two reports: the machines, the first command
+  that differs, the first checkpoint whose hash differs with the parts behind it, and the
+  snapshot fields. A real divergence spreads quickly (a shifted random number gave 1,674
+  differing fields 100 ticks later, about 850 three ticks later), so the checkpoint parts and
+  "commands identical" are the main pointers; replaying the start and the command log on two
+  installs, tick by tick, is the step after that.
 - **Waiting for someone:** after 3 s without every player's commands for the next tick, a box
   names who is missing and counts the time ("Warte auf Bert (0:12)"), with the original's
   "Spiel beenden" (#69, behind the question #203). It closes when the game goes on, and gives
@@ -155,6 +164,43 @@ in a burst. A single-player game still stands still in a hidden page.
 the fallback that page stops and the other waits, with it both keep the full pace and every
 hash checkpoint agrees. (Headless Chromium here never hides a page, so the real trigger, a
 hidden tab or a minimised window, is checked on Windows.)
+
+## Resync
+
+A desync means the players' worlds have parted (a determinism bug, a changed client; a slow or
+interrupted connection only makes the game wait, because every batch arrives, in order). Lockstep
+cannot undo that by itself, so the server makes every player take one world:
+
+1. **Stop.** When the hashes of a checkpoint differ, the server broadcasts `desync` (with
+   `resync: 'now'`) and `resync { id, tick, from }`. The stop tick is the newest batch any
+   player has sent. No player can be past the oldest (simulating a tick needs every player's
+   batch for it), and none stops before the stop tick, so every player reaches it and stops
+   after it. Hashes up to the stop tick are no longer compared.
+2. **Source.** The lowest slot of the largest group of equal hashes; with two players (a tie)
+   slot 0. Whose world is "right" does not matter, only that everyone ends up with the same.
+3. **Send.** At the stop tick the source turns its world (the save snapshot plus the game speed)
+   into JSON, packs it (gzip, base64, parts of 48 KiB so each fits a lobby message: the server and
+   the desktop relay refuse messages over 64 KiB) and sends the parts as `state`. The server
+   relays them, in order and only from the source, to the others. A game 20 minutes in packs to
+   about 24 KB.
+4. **Rebuild.** Every player rebuilds the world from that JSON, the source too, so all worlds come
+   out of the same rebuild (`World.restore`, the savegame path, whose restored worlds run on
+   identically: `test/save-roundtrip.test.ts`). The world stands on a copy of the terrain as it
+   was before the world changed it (`Game.pristine`): the replaced world's worn paths and
+   levelled sites must not stay under the new one. Batches already received, the player's queued
+   commands, fog of war, camera and selection stay; the network host's race and the speed are
+   set again (they are not in the snapshot). Then the game goes on.
+
+Limits and failures (`LOBBY_LIMITS`): at most 10 resyncs per game, the next no sooner than 300
+ticks after the last stop tick (checkpoints inside that gap get `resync: 'later'`; a cause that
+stays would otherwise stop the game every few seconds); past the limit `desync` comes without
+`resync` and the players are warned. If the source's world has not arrived after 30 s, or its
+parts break the rules, the server calls the resync off (`resync` with `from` -1): everyone goes on
+with their own world. If the source leaves first, the next player (all are still stopped at the
+tick) sends its world instead. Nobody can be removed while a resync holds the game, and the hold
+does not count as silence afterwards. A page whose world cannot be rebuilt from the text goes on
+with its own world, and the next checkpoint finds the difference again.
+`PROTOCOL_VERSION` 2: builds with and without resync do not play together.
 
 ## Direct and LAN play (desktop build)
 
@@ -236,6 +282,13 @@ world, decide the same everywhere.
 - island free play (needs `AN_GOLD`): the start world is identical whichever race the client
   plays, and two clients stay in sync with a computer player.
 
+`test/resync.test.ts` runs real lockstep clients through the real lobby: two players part and agree
+again after the resync; a worn path of the replaced world is gone; of three players the two that
+agree give the world; the source leaving, a source that sends nothing (called off, nobody dropped
+meanwhile), the gap and the limit, and parts from the wrong player or out of order.
+`tools/mp_direct_browser_test.py ... desync` and `... resynchidden` (the same with one page
+without frames) play it through the menus of two desktop backends and compare the two reports.
+
 `tools/mp_lobby_browser_test.py <url> <out-prefix> [seconds] [addon]` plays the whole menu flow in
 two headless browsers (password create, wrong and right password, races, a computer seat, start,
 play) and compares state hashes at common ticks. `tools/mp_browser_test.py` drives the developer
@@ -243,7 +296,8 @@ lobby (`?dev`, campaign-mission rooms through `Game.startMultiplayer`).
 
 ## Later
 
-- Reconnect/resume: snapshot plus command log from the host.
+- Reconnect/resume: a world from another player plus the commands since (the resync's transfer
+  is the base).
 - Pause, game speed votes. The original has a network pause: the local pause command (message
   type 0x36, `004528b0`) makes the host broadcast "set paused" (0x50, `00457db0`) to every
   connection (fidelity audit T19). Not done here: our lockstep driver ties every batch to a world

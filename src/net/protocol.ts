@@ -104,7 +104,10 @@ export type ClientMsg =
   | { t: 'hash'; tick: number; hash: number }
   | { t: 'chat'; text: string }
   /** a running game waits for this player: drop it (the server decides, lobby.ts `drop`) */
-  | { t: 'drop'; slot: number };
+  | { t: 'drop'; slot: number }
+  /** a resync's source: one part of its packed world (net/state-pack.ts), in order; the server
+   *  relays it to the other players */
+  | { t: 'state'; id: number; part: number; parts: number; data: string };
 
 /** machine-readable reason of an `error` the client reacts to. 'data': the joiner's data
  *  fingerprint differs from the host's (or the add-on data is missing); 'connect': the player's
@@ -122,7 +125,16 @@ export type ServerMsg =
   | { t: 'start'; setup: GameSetup; players: number; you: number; seats: Seat[] }
   /** one player's commands for a tick, relayed to everyone (including the sender) */
   | { t: 'cmds'; slot: number; tick: number; cmds: Command[] }
-  | { t: 'desync'; tick: number; hashes: Record<number, number> }
+  /** the players' state hashes for `tick` differ. `resync`: 'now' = a `resync` follows; 'later' =
+   *  one follows at a later checkpoint (the last was too recent); absent = none will (the game's
+   *  resyncs are used up): the players are warned */
+  | { t: 'desync'; tick: number; hashes: Record<number, number>; resync?: 'now' | 'later' }
+  /** after a desync every player stops after tick `tick`; slot `from` sends its world of that
+   *  tick (`state`), everyone (`from` too) rebuilds the world from it and the game goes on.
+   *  `from` -1: this resync (`id`) is called off, every player goes on with its own world */
+  | { t: 'resync'; id: number; tick: number; from: number }
+  /** a part of the resync source's world, relayed */
+  | { t: 'state'; id: number; part: number; parts: number; data: string }
   | { t: 'gone'; slot: number }
   | { t: 'chat'; slot: number; name: string; text: string }
   /** `version`: with code 'version', the server's build version */

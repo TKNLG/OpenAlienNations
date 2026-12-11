@@ -93,8 +93,7 @@ start reading those bits, and other editions and modified files exist.
   drop it; there is no reconnect and no rate limit (5.6). The lobby hands the host role to the
   next member, but the relay runs in the host's process, so the game ends when that process
   stops.
-- **The input delay is 3 ticks**: 300 ms at normal speed (`TICK_MS` 100; multiplayer.md still
-  says 150 ms) but 75 ms at 4x, and the host can change the speed in a network game. Over the
+- **The input delay is 3 ticks**: 300 ms at normal speed (`TICK_MS` 100) but 75 ms at 4x, and the host can change the speed in a network game. Over the
   internet that causes stalls (5.6).
 
 ## 3. Options for the window
@@ -836,7 +835,10 @@ First multiplayer release:
 - **Desync:** a message plus "save a desync report" (start message, command log, hashes) for bug
   reports. *Done (multiplayer.md "Leaving, lost connections, desyncs"), with a world snapshot
   at a tick agreed by all players and the hash's parts at every checkpoint;
-  `tools/desync-diff.ts` compares two reports.*
+  `tools/desync-diff.ts` compares two reports.* Beyond the plan, asked for after the
+  report: *the server repairs a desync with a resync (multiplayer.md "Resync"): every player
+  stops at one tick and takes the world of the player most others agree with; the report keeps
+  each world from just before it.*
 
 Later:
 
@@ -996,7 +998,9 @@ Smallest step first. Each phase has an exit test.
   before the window appeared. The search now runs once per game folder and `config.json`
   remembers its result (`musicSearched`, `music`).
 - Open from 5.6 for the first internet release: the adaptive input delay. The desync report
-  is done (the box's "Bericht speichern", `tools/desync-diff.ts`). The stalled player screen is done: a box names who the game waits for, and after
+  is done (the box's "Bericht speichern", `tools/desync-diff.ts`), and a desync is repaired by
+  a resync (multiplayer.md "Resync"; through the menus with two desktop backends, also with one
+  page without frames, and with three players in the browser build). The stalled player screen is done: a box names who the game waits for, and after
   10 s any waiting player can remove them. Checked with two desktop backends through the menus
   (`tools/mp_direct_browser_test.py`, the `stall...` scenarios), once with three players in the
   browser build (a scratch script: the two left kept identical hashes), and on a dead line in

@@ -53,6 +53,8 @@ const STALL_BOX_MS = 3000;
  *  `DROP_FIRST_MS` while a missing player has sent nothing yet */
 const DROP_MS = 10_000;
 const DROP_FIRST_MS = 45_000;
+/** a resync's hold shows its box after this long (most take a fraction of a second) */
+const RESYNC_BOX_MS = 1000;
 
 interface SessionEntry { room: RoomInfo; host: LanHost | null; blocked: Blocked }
 
@@ -83,6 +85,9 @@ export class Multiplayer {
   /** the running game's players by slot */
   private slotNames = new Map<number, string>();
   private desyncShown = false;
+  /** the resyncs of the running game already noticed, and the tick of the last desync */
+  private resyncsSeen = 0;
+  private desyncTick = 0;
   /** notices waiting for the box in front of them to be closed */
   private notices: Notice[] = [];
   /** the notice whose box is shown */
@@ -612,19 +617,41 @@ export class Multiplayer {
   private checkStall(): void {
     // a notice's box replaced without its OK: show it again
     if (this.shown && !this.app.fe.boxOpen) { this.shown = null; this.nextNotice(); }
-    const s = this.playing ? this.app.hostNow()?.stall() : null;
-    if (!s || s.ms < STALL_BOX_MS || s.slots.length === 0) { this.stallBox?.close(); this.stallBox = null; return; }
+    const g = this.playing ? this.app.hostNow() : null;
+    // the first resync of a game is told once (the states differed, now they are the same again),
+    // with the report button: the report holds every player's world from just before it
+    if (g && g.resyncs > this.resyncsSeen) {
+      const first = this.resyncsSeen === 0;
+      this.resyncsSeen = g.resyncs;
+      if (first && !this.desyncShown) {
+        this.desyncShown = true;
+        this.notice(`${t('Die Spielstände wichen voneinander ab und wurden abgeglichen.')}\n${t('Bitte speichert beide einen Bericht.')}`, undefined, true);
+      }
+    }
+    // this page could not use a resync's world: the states still differ, as without a resync
+    if (g && g.resyncFailed > 0 && !this.desyncShown) {
+      this.desyncShown = true;
+      this.notice(`${t('Achtung: Spielstände weichen ab (Tick {0})', this.desyncTick)}\n${t('Bitte speichert beide einen Bericht.')}`, undefined, true);
+    }
+    const clock = (ms: number) => { const sec = Math.floor(ms / 1000); return `(${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')})`; };
+    // stopped for a resync (the source's world on its way): the same box, without Entfernen
+    const held = g?.resyncWait() ?? null;
+    const s = g && held === null ? g.stall() : null;
+    if (held === null ? !s || s.ms < STALL_BOX_MS || s.slots.length === 0 : held < RESYNC_BOX_MS) { this.stallBox?.close(); this.stallBox = null; return; }
     if (this.shown || this.notices.length) return;
-    const own = s.slots.includes(this.mySlot);
-    const who = own ? (this.mode === 'server' ? t('Warte auf den Server') : t('Warte auf den Gastgeber'))
-      : t('Warte auf {0}', s.slots.map(x => this.slotNames.get(x) ?? '?').join(', '));
-    const sec = Math.floor(s.ms / 1000);
-    const text = `${who} (${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')})`;
-    // a desktop host (slot 0 in the LAN and direct modes: remote players never create sessions,
-    // and a desktop host's session ends with it) is not offered: dropping it would end the
-    // session for everyone, which "Spiel beenden" already does for this player
-    const hostMissing = this.mode !== 'server' && s.slots.includes(0);
-    const drop = !own && !hostMissing && s.ms >= (s.unheard.length ? DROP_FIRST_MS : DROP_MS);
+    let text: string, drop = false;
+    if (held !== null || !s) text = `${t('Spielstände werden abgeglichen …')} ${clock(held ?? 0)}`;
+    else {
+      const own = s.slots.includes(this.mySlot);
+      const who = own ? (this.mode === 'server' ? t('Warte auf den Server') : t('Warte auf den Gastgeber'))
+        : t('Warte auf {0}', s.slots.map(x => this.slotNames.get(x) ?? '?').join(', '));
+      text = `${who} ${clock(s.ms)}`;
+      // a desktop host (slot 0 in the LAN and direct modes: remote players never create sessions,
+      // and a desktop host's session ends with it) is not offered: dropping it would end the
+      // session for everyone, which "Spiel beenden" already does for this player
+      const hostMissing = this.mode !== 'server' && s.slots.includes(0);
+      drop = !own && !hostMissing && s.ms >= (s.unheard.length ? DROP_FIRST_MS : DROP_MS);
+    }
     if (this.stallBox?.open && this.stallDrop === drop) { this.stallBox.setText(text); return; }
     if (!this.stallBox?.open && this.app.fe.boxOpen) return;
     this.stallBox?.close();
@@ -646,13 +673,17 @@ export class Multiplayer {
   private inGame(m: ServerMsg): boolean {
     if (!this.playing) return false;
     if (m.t === 'gone') { this.notice(format(this.s(194), this.slotNames.get(m.slot) ?? '?')); return true; }
-    if (m.t === 'desync') {
+    // the states differ: a resync repairs it (now or at a later checkpoint, checkStall tells of
+    // it); the players are warned only when no resync will come, or one was called off
+    if (m.t === 'desync') this.desyncTick = m.tick;
+    if ((m.t === 'desync' && !m.resync) || (m.t === 'resync' && m.from < 0)) {
       if (!this.desyncShown) {
         this.desyncShown = true;
         this.notice(`${t('Achtung: Spielstände weichen ab (Tick {0})', m.tick)}\n${t('Bitte speichert beide einen Bericht.')}`, undefined, true);
       }
       return true;
     }
+    if (m.t === 'desync' || m.t === 'resync' || m.t === 'state') return true;
     if (m.t === 'error' && m.code === 'connect' && (m.message === LOST_HOST || m.message === LOST_SERVER)) {
       // the session is over: only the box already shown stays in front of it
       this.notices = this.shown ? [this.shown] : [];
@@ -758,6 +789,8 @@ export class Multiplayer {
       : (this.room?.players ?? []).map((p, i) => [i, p.name] as [number, string]));
     this.playing = true;
     this.desyncShown = false;
+    this.resyncsSeen = 0;
+    this.desyncTick = 0;
     this.saving = false;
     this.reportMeta = {
       build: BUILD_VERSION, data: this.opts.data ?? null, engine: navigator.userAgent, created: '', slotRaces: slotRaces(seats),
